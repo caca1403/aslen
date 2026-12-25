@@ -1,84 +1,1713 @@
 package com.aslen.app.ui.components
 
+import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.aslen.app.model.AppSettings
 import com.aslen.app.model.DetectedPin
 import com.aslen.app.model.KaggleInsight
 import com.aslen.app.model.MythVerdict
 import com.aslen.app.model.UserProfile
 import com.aslen.app.ui.theme.AslenSpacing
 import com.aslen.app.ui.theme.AslenThemeTokens
+import com.aslen.app.ui.theme.HairlineBorder
+import com.aslen.app.ui.theme.KaggleIceBlue
+import com.aslen.app.ui.theme.MythCoral
+import com.aslen.app.ui.theme.ScienceEmerald
+import com.aslen.app.ui.theme.WarningAmber
 import com.aslen.app.ui.theme.accentColor
 import com.aslen.app.ui.theme.colors
+import com.aslen.app.ui.theme.parseHexColorSafe
+import com.aslen.app.ui.theme.tabular
+import java.io.File
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.sin
+
+// ---------------------------------------------------------------------------
+// Tactile Physics & Buttons
+// ---------------------------------------------------------------------------
 
 /**
- * Reusable Material 3 UI building blocks for Aslen.
- * Caller passes placement `modifier` to the root and supplies slot content.
+ * Adds Apple-style spring press-scale (`0.96f`) with subtle haptic confirmation.
+ * Uses [Modifier.composed] so callers can attach it concisely without ripple clutter.
  */
+fun Modifier.pressScaleHaptic(
+    enabled: Boolean = true,
+    onClick: () -> Unit
+): Modifier = composed {
+    val haptic = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (enabled && isPressed) 0.96f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "press_scale"
+    )
+    this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .clickable(
+            enabled = enabled,
+            interactionSource = interactionSource,
+            indication = null,
+            role = Role.Button
+        ) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        }
+}
+
+/**
+ * Crisp editorial off-white primary CTA (on dark) / obsidian ink CTA (on light).
+ */
+@Composable
+fun AslenPrimaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    enabled: Boolean = true,
+    fullWidth: Boolean = false
+) {
+    val container = if (enabled) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHighest
+    }
+    val content = if (enabled) {
+        MaterialTheme.colorScheme.onPrimary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+    }
+
+    Surface(
+        modifier = modifier
+            .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier)
+            .heightIn(min = 50.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .pressScaleHaptic(enabled = enabled, onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        color = container
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = content,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge,
+                color = content,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/**
+ * Flat elevated secondary button with crisp `1.dp` hairline border and zero drop shadow.
+ */
+@Composable
+fun AslenSecondaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    enabled: Boolean = true
+) {
+    val borderColor = AslenThemeTokens.semantic.hairlineBorderStrong
+    val content = if (enabled) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+    }
+
+    Surface(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .pressScaleHaptic(enabled = enabled, onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, borderColor)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = content,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge,
+                color = content,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/**
+ * Minimal hairline-bordered pill icon action button (e.g., Settings, Share, Close).
+ */
+@Composable
+fun AslenIconPillButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    tint: Color? = null,
+    containerColor: Color? = null,
+    borderColor: Color? = null
+) {
+    val resolvedContainer = containerColor ?: MaterialTheme.colorScheme.surfaceContainerHigh
+    val resolvedBorder = borderColor ?: AslenThemeTokens.semantic.hairlineBorder
+    val resolvedTint = tint ?: MaterialTheme.colorScheme.onSurface
+
+    Surface(
+        modifier = modifier
+            .heightIn(min = 40.dp)
+            .clip(CircleShape)
+            .pressScaleHaptic(onClick = onClick)
+            .semantics { this.contentDescription = contentDescription },
+        shape = CircleShape,
+        color = resolvedContainer,
+        border = BorderStroke(1.dp, resolvedBorder)
+    ) {
+        Row(
+            modifier = Modifier.padding(
+                horizontal = if (label != null) 14.dp else 10.dp,
+                vertical = 8.dp
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = resolvedTint,
+                modifier = Modifier.size(18.dp)
+            )
+            if (label != null) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = resolvedTint,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Surfaces & Atmospheric Backdrop
+// ---------------------------------------------------------------------------
+
+/**
+ * Signature flat luminance Bento card with `1.dp` hairline border and zero elevation shadow.
+ */
+@Composable
+fun EditorialCard(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 22.dp,
+    elevated: Boolean = false,
+    borderColor: Color = HairlineBorder,
+    containerColor: Color? = null,
+    contentPadding: PaddingValues = PaddingValues(18.dp),
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(cornerRadius)
+    val resolvedContainer = containerColor ?: if (elevated) {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    }
+    val resolvedBorder = if (borderColor == HairlineBorder) {
+        AslenThemeTokens.semantic.hairlineBorder
+    } else {
+        borderColor
+    }
+    val interactiveModifier = if (onClick != null) {
+        modifier
+            .clip(shape)
+            .pressScaleHaptic(onClick = onClick)
+    } else {
+        modifier
+    }
+
+    Surface(
+        modifier = interactiveModifier,
+        shape = shape,
+        color = resolvedContainer,
+        border = BorderStroke(1.dp, resolvedBorder),
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp
+    ) {
+        Column(
+            modifier = Modifier.padding(contentPadding),
+            content = content
+        )
+    }
+}
+
+/**
+ * Subtle `12%` opacity ambient radial glow at top-center over the obsidian canvas,
+ * dynamically tinted by the analyzed image's dominant palette color.
+ */
+@Composable
+fun AmbientGlowBackdrop(
+    dominantHex: String?,
+    modifier: Modifier = Modifier
+) {
+    val baseBg = MaterialTheme.colorScheme.background
+    val glowColor = remember(dominantHex) {
+        parseHexColorSafe(dominantHex.orEmpty(), fallback = ScienceEmerald)
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(baseBg)
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val radius = size.width.coerceAtLeast(360f) * 0.95f
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        glowColor.copy(alpha = 0.12f),
+                        glowColor.copy(alpha = 0.04f),
+                        Color.Transparent
+                    ),
+                    center = Offset(size.width * 0.5f, 0f),
+                    radius = radius
+                ),
+                size = size
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Shimmer Loading (Zero Spinners)
+// ---------------------------------------------------------------------------
+
+/**
+ * Smooth infinite linear-gradient shimmer block matching the Bento surface scale.
+ */
+@Composable
+fun AslenShimmerBlock(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 16.dp
+) {
+    val base = MaterialTheme.colorScheme.surfaceContainerHigh
+    val highlight = MaterialTheme.colorScheme.surfaceContainerHighest
+    val transition = rememberInfiniteTransition(label = "aslen_shimmer")
+    val progress by transition.animateFloat(
+        initialValue = -1f,
+        targetValue = 2f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1350, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "shimmer_x"
+    )
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(
+                brush = Brush.linearGradient(
+                    colorStops = arrayOf(
+                        0f to base,
+                        0.5f to highlight,
+                        1f to base
+                    ),
+                    start = Offset(progress * 600f, 0f),
+                    end = Offset((progress + 1f) * 600f, 180f)
+                )
+            )
+    )
+}
+
+/**
+ * Editorial Bento skeleton shown during multi-step vision + Gemini analysis.
+ * Replaces blocking spinners with structured layout anticipation.
+ */
+@Composable
+fun AnalysisShimmerSkeleton(
+    stepIndex: Int,
+    stepText: String,
+    modifier: Modifier = Modifier
+) {
+    val totalSteps = 4
+    val clampedStep = stepIndex.coerceIn(1, totalSteps)
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        EditorialCard(
+            elevated = true,
+            borderColor = AslenThemeTokens.semantic.hairlineBorderStrong,
+            contentPadding = PaddingValues(18.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PulseDot(color = ScienceEmerald)
+                    Text(
+                        text = "ANALİZ EDİLİYOR",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ScienceEmerald
+                    )
+                }
+                Text(
+                    text = "$clampedStep / $totalSteps",
+                    style = MaterialTheme.typography.labelMedium.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            AnimatedContent(
+                targetState = stepText,
+                transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
+                label = "step_text"
+            ) { text ->
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                repeat(totalSteps) { idx ->
+                    val active = idx < clampedStep
+                    val barColor by animateColorAsState(
+                        targetValue = if (active) ScienceEmerald else MaterialTheme.colorScheme.surfaceContainerHighest,
+                        animationSpec = tween(300),
+                        label = "step_bar"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(3.dp)
+                            .clip(CircleShape)
+                            .background(barColor)
+                    )
+                }
+            }
+        }
+
+        // Photo Bento skeleton
+        AslenShimmerBlock(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(188.dp),
+            cornerRadius = 22.dp
+        )
+
+        // Headline & summary Bento skeleton
+        EditorialCard(contentPadding = PaddingValues(18.dp)) {
+            AslenShimmerBlock(
+                modifier = Modifier
+                    .fillMaxWidth(0.35f)
+                    .height(14.dp),
+                cornerRadius = 8.dp
+            )
+            Spacer(Modifier.height(12.dp))
+            AslenShimmerBlock(
+                modifier = Modifier
+                    .fillMaxWidth(0.88f)
+                    .height(22.dp),
+                cornerRadius = 10.dp
+            )
+            Spacer(Modifier.height(10.dp))
+            AslenShimmerBlock(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(14.dp),
+                cornerRadius = 8.dp
+            )
+            Spacer(Modifier.height(6.dp))
+            AslenShimmerBlock(
+                modifier = Modifier
+                    .fillMaxWidth(0.68f)
+                    .height(14.dp),
+                cornerRadius = 8.dp
+            )
+        }
+
+        // Dual metric Bento tiles skeleton
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            AslenShimmerBlock(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(92.dp),
+                cornerRadius = 18.dp
+            )
+            AslenShimmerBlock(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(92.dp),
+                cornerRadius = 18.dp
+            )
+        }
+    }
+}
+
+@Composable
+private fun PulseDot(color: Color, modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "pulse_dot")
+    val alpha by transition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 750, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "pulse_alpha"
+    )
+    Box(
+        modifier = modifier
+            .size(8.dp)
+            .clip(CircleShape)
+            .background(color.copy(alpha = alpha))
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Profile Selector
+// ---------------------------------------------------------------------------
+
+/**
+ * Minimal horizontal pill selector with crisp framed active state, dot indicator, and haptics.
+ */
+@Composable
+fun ProfilePillSelector(
+    activeProfile: UserProfile,
+    onSelect: (UserProfile) -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp)
+) {
+    LazyRow(
+        modifier = modifier,
+        contentPadding = contentPadding,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        items(UserProfile.entries, key = { it.name }) { profile ->
+            val selected = profile == activeProfile
+            val bg by animateColorAsState(
+                targetValue = if (selected) {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                } else {
+                    Color.Transparent
+                },
+                animationSpec = tween(220),
+                label = "profile_bg"
+            )
+            val borderCol by animateColorAsState(
+                targetValue = if (selected) {
+                    AslenThemeTokens.semantic.hairlineBorderStrong
+                } else {
+                    AslenThemeTokens.semantic.hairlineBorder
+                },
+                animationSpec = tween(220),
+                label = "profile_border"
+            )
+            val textCol by animateColorAsState(
+                targetValue = if (selected) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                animationSpec = tween(220),
+                label = "profile_text"
+            )
+            val dotColor = when (profile) {
+                UserProfile.QUICK_20S -> ScienceEmerald
+                UserProfile.ELDER_60 -> WarningAmber
+                UserProfile.CHILD -> KaggleIceBlue
+                UserProfile.DEEP_SCIENCE -> MaterialTheme.colorScheme.onSurface
+            }
+
+            Surface(
+                modifier = Modifier
+                    .heightIn(min = 38.dp)
+                    .clip(CircleShape)
+                    .pressScaleHaptic { onSelect(profile) },
+                shape = CircleShape,
+                color = bg,
+                border = BorderStroke(1.dp, borderCol)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(if (selected) dotColor else dotColor.copy(alpha = 0.35f))
+                    )
+                    Text(
+                        text = profile.title,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = textCol,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Interactive Pinned Photo
+// ---------------------------------------------------------------------------
+
+/**
+ * Full-bleed rounded photo canvas with numbered editorial pins and a dark translucent
+ * overlay caption chip synchronized to [selectedPinId].
+ */
+@Composable
+fun InteractivePinnedPhoto(
+    bitmap: Bitmap?,
+    pins: List<DetectedPin>,
+    selectedPinId: Int?,
+    onSelectPin: (DetectedPin) -> Unit,
+    modifier: Modifier = Modifier,
+    height: Dp = 264.dp
+) {
+    val activePin = remember(pins, selectedPinId) {
+        pins.firstOrNull { it.id == selectedPinId } ?: pins.firstOrNull()
+    }
+    val outerShape = RoundedCornerShape(22.dp)
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+            .clip(outerShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(1.dp, AslenThemeTokens.semantic.hairlineBorder, outerShape)
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = "İncelenen fotoğraf",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            // Subtle bottom scrim for translucent overlay caption legibility
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(104.dp)
+                    .align(Alignment.BottomCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.68f))
+                        )
+                    )
+            )
+        } else {
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Image,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(32.dp)
+                )
+                Text(
+                    text = "Görsel önizlemesi yok",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        pins.forEach { pin ->
+            val isSelected = activePin?.id == pin.id
+            val pinSize by animateDpAsState(
+                targetValue = if (isSelected) 34.dp else 28.dp,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = Spring.StiffnessMedium
+                ),
+                label = "pin_size"
+            )
+            val pinBg by animateColorAsState(
+                targetValue = if (isSelected) Color(0xFFFAFAFA) else Color(0xCC09090B),
+                animationSpec = tween(200),
+                label = "pin_bg"
+            )
+            val pinFg by animateColorAsState(
+                targetValue = if (isSelected) Color(0xFF09090B) else Color(0xFFFAFAFA),
+                animationSpec = tween(200),
+                label = "pin_fg"
+            )
+            val borderCol by animateColorAsState(
+                targetValue = if (isSelected) ScienceEmerald else Color.White.copy(alpha = 0.36f),
+                animationSpec = tween(200),
+                label = "pin_ring"
+            )
+            val xOff = maxWidth * pin.normX.coerceIn(0.06f, 0.94f) - pinSize / 2
+            val bottomClearance = if (activePin != null) 78.dp else 12.dp
+            val yOff = maxHeight * pin.normY.coerceIn(0.08f, 0.92f) - pinSize / 2
+
+            Box(
+                modifier = Modifier
+                    .offset(
+                        x = xOff.coerceIn(10.dp, (maxWidth - pinSize - 10.dp).coerceAtLeast(10.dp)),
+                        y = yOff.coerceIn(10.dp, (maxHeight - pinSize - bottomClearance).coerceAtLeast(10.dp))
+                    )
+                    .size(pinSize)
+                    .clip(CircleShape)
+                    .background(pinBg)
+                    .border(if (isSelected) 2.dp else 1.dp, borderCol, CircleShape)
+                    .pressScaleHaptic { onSelectPin(pin) }
+                    .semantics { contentDescription = "Etiket ${pin.id}: ${pin.label}" },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "${pin.id}",
+                    style = MaterialTheme.typography.labelMedium.tabular(),
+                    fontWeight = FontWeight.Bold,
+                    color = pinFg
+                )
+            }
+        }
+
+        // Translucent overlay caption chip
+        if (activePin != null) {
+            AnimatedContent(
+                targetState = activePin,
+                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                label = "pin_caption"
+            ) { pin ->
+                val chipShape = RoundedCornerShape(14.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(chipShape)
+                        .background(Color(0xCC121216))
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), chipShape)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .background(ScienceEmerald.copy(alpha = 0.18f))
+                            .border(1.dp, ScienceEmerald.copy(alpha = 0.5f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "${pin.id}",
+                            style = MaterialTheme.typography.labelSmall.tabular(),
+                            fontWeight = FontWeight.Bold,
+                            color = ScienceEmerald
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = pin.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color(0xFFFAFAFA),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (pin.detail.isNotBlank()) {
+                            Text(
+                                text = pin.detail,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFFA1A1AA),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    if (pin.confidence > 0f) {
+                        Text(
+                            text = "%${(pin.confidence * 100f).toInt().coerceIn(0, 100)}",
+                            style = MaterialTheme.typography.labelSmall.tabular(),
+                            color = Color(0xFFD4D4D8)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Semantic Verdict & Confidence
+// ---------------------------------------------------------------------------
+
+/**
+ * Crisp editorial pill badge representing a [MythVerdict].
+ */
+@Composable
+fun VerdictPill(
+    verdict: MythVerdict,
+    modifier: Modifier = Modifier
+) {
+    val accent = verdict.accentColor()
+    val (container, _) = verdict.colors()
+    val icon = when (verdict) {
+        MythVerdict.TRUE -> Icons.Rounded.Verified
+        MythVerdict.PARTIAL -> Icons.Rounded.WarningAmber
+        MythVerdict.MYTH -> Icons.Rounded.ErrorOutline
+        MythVerdict.INFO -> Icons.Rounded.Info
+    }
+
+    Surface(
+        modifier = modifier,
+        shape = CircleShape,
+        color = container,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = verdict.label,
+                style = MaterialTheme.typography.labelSmall,
+                color = accent,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+/**
+ * Semantic animated verification confidence bar with tabular percentage readout.
+ */
+@Composable
+fun VerificationConfidenceBar(
+    verdict: MythVerdict,
+    confidencePercent: Int,
+    modifier: Modifier = Modifier
+) {
+    val clamped = confidencePercent.coerceIn(0, 100)
+    val animatedFraction by animateFloatAsState(
+        targetValue = clamped / 100f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessLow
+        ),
+        label = "confidence_bar"
+    )
+    val accent = when (verdict) {
+        MythVerdict.TRUE -> ScienceEmerald
+        MythVerdict.PARTIAL -> WarningAmber
+        MythVerdict.MYTH -> MythCoral
+        MythVerdict.INFO -> KaggleIceBlue
+    }
+    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics { contentDescription = "Doğrulama güveni yüzde $clamped" },
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "GÜVEN DÜZEYİ",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = "%$clamped",
+                style = MaterialTheme.typography.titleMedium.tabular(),
+                fontWeight = FontWeight.SemiBold,
+                color = accent
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(CircleShape)
+                .background(trackColor)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(animatedFraction.coerceAtLeast(0.02f))
+                    .height(6.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(accent.copy(alpha = 0.72f), accent)
+                        )
+                    )
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Kaggle Data Science Card
+// ---------------------------------------------------------------------------
+
+/**
+ * Bento card showcasing a [KaggleInsight] with Ice Blue `#38BDF8` highlight bar
+ * and tabular numeric readouts.
+ */
+@Composable
+fun KaggleHistogramCard(
+    insight: KaggleInsight,
+    modifier: Modifier = Modifier
+) {
+    val formattedValue = remember(insight.observedValue) {
+        if (insight.observedValue % 1.0 == 0.0) {
+            insight.observedValue.toInt().toString()
+        } else {
+            String.format(Locale.US, "%.1f", insight.observedValue)
+        }
+    }
+
+    EditorialCard(
+        modifier = modifier.fillMaxWidth(),
+        cornerRadius = 22.dp,
+        elevated = false,
+        borderColor = KaggleIceBlue.copy(alpha = 0.22f),
+        contentPadding = PaddingValues(18.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(KaggleIceBlue.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.BarChart,
+                        contentDescription = null,
+                        tint = KaggleIceBlue,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Column {
+                    Text(
+                        text = "KAGGLE REFERANS",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = KaggleIceBlue
+                    )
+                    Text(
+                        text = insight.domain,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Surface(
+                shape = CircleShape,
+                color = KaggleIceBlue.copy(alpha = 0.12f),
+                border = BorderStroke(1.dp, KaggleIceBlue.copy(alpha = 0.3f))
+            ) {
+                Text(
+                    text = "%${insight.percentile} dilim",
+                    style = MaterialTheme.typography.labelSmall.tabular(),
+                    color = KaggleIceBlue,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = insight.metricName,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = formattedValue,
+                        style = MaterialTheme.typography.headlineMedium.tabular(),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.alignByBaseline()
+                    )
+                    if (insight.unit.isNotBlank()) {
+                        Text(
+                            text = insight.unit,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.alignByBaseline()
+                        )
+                    }
+                }
+            }
+            Text(
+                text = "n=${insight.recordCount}",
+                style = MaterialTheme.typography.labelSmall.tabular(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        if (insight.histogramBins.isNotEmpty()) {
+            Spacer(Modifier.height(16.dp))
+            AslenHistogramChart(insight = insight)
+        }
+
+        if (insight.interpretation.isNotBlank()) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = insight.interpretation,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Floating Glass TTS Mini-Player
+// ---------------------------------------------------------------------------
+
+/**
+ * Spotify / Apple Music style floating translucent glass TTS mini-player with
+ * a 5-bar minimal animated waveform when [isSpeaking] is true.
+ */
+@Composable
+fun FloatingGlassTtsBar(
+    title: String,
+    isSpeaking: Boolean,
+    profile: UserProfile,
+    onToggleSpeak: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val rateLabel = remember(profile.ttsRate) {
+        String.format(Locale.US, "%.2gx", profile.ttsRate)
+    }
+    val glassShape = RoundedCornerShape(20.dp)
+    val glassBg = AslenThemeTokens.semantic.glassSurface
+    val borderCol = if (isSpeaking) {
+        ScienceEmerald.copy(alpha = 0.36f)
+    } else {
+        AslenThemeTokens.semantic.hairlineBorderStrong
+    }
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding(),
+        shape = glassShape,
+        color = glassBg,
+        border = BorderStroke(1.dp, borderCol),
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            FiveBarWaveform(
+                isAnimating = isSpeaking,
+                activeColor = ScienceEmerald,
+                idleColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (isSpeaking) "SESLİ ANLATILIYOR" else "SESLİ DİNLE",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isSpeaking) ScienceEmerald else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = title.ifBlank { profile.title },
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, AslenThemeTokens.semantic.hairlineBorder)
+            ) {
+                Text(
+                    text = rateLabel,
+                    style = MaterialTheme.typography.labelSmall.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (isSpeaking) ScienceEmerald else MaterialTheme.colorScheme.primary
+                    )
+                    .pressScaleHaptic(onClick = onToggleSpeak)
+                    .semantics {
+                        contentDescription = if (isSpeaking) "Sesli anlatımı durdur" else "Sesli anlatımı başlat"
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (isSpeaking) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                    contentDescription = null,
+                    tint = if (isSpeaking) Color(0xFF042419) else MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FiveBarWaveform(
+    isAnimating: Boolean,
+    activeColor: Color,
+    idleColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val phase = if (isAnimating) {
+        val transition = rememberInfiniteTransition(label = "tts_wave")
+        val value by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1100, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "tts_phase"
+        )
+        value
+    } else {
+        0f
+    }
+
+    val restHeights = listOf(0.32f, 0.58f, 0.42f, 0.68f, 0.28f)
+    Row(
+        modifier = modifier
+            .width(26.dp)
+            .height(22.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        restHeights.forEachIndexed { idx, baseFraction ->
+            val fraction = if (isAnimating) {
+                val wave = (sin(phase + idx * 1.1f) + 1f) * 0.5f
+                (0.24f + wave * 0.72f).coerceIn(0.22f, 0.98f)
+            } else {
+                baseFraction
+            }
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(20.dp * fraction)
+                    .clip(CircleShape)
+                    .background(if (isAnimating) activeColor else idleColor)
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Bottom Sheets (Poster Preview & Quick API Settings)
+// ---------------------------------------------------------------------------
+
+/**
+ * Magazine-quality live preview sheet for the generated 1080×1350 (4:5) PNG infographic poster.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PosterPreviewBottomSheet(
+    posterFile: File?,
+    isGenerating: Boolean,
+    onDismiss: () -> Unit,
+    onShare: (File) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        scrimColor = AslenThemeTokens.semantic.scrim,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 12.dp, bottom = 6.dp)
+                    .width(36.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f))
+            )
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "POSTER ÖNİZLEME",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ScienceEmerald
+                    )
+                    Text(
+                        text = "1080 × 1350 · İnfografik Kart",
+                        style = MaterialTheme.typography.titleMedium.tabular(),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                AslenIconPillButton(
+                    icon = Icons.Rounded.Close,
+                    contentDescription = "Kapat",
+                    onClick = onDismiss
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(4f / 5f)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .border(1.dp, AslenThemeTokens.semantic.hairlineBorderStrong, RoundedCornerShape(18.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                when {
+                    isGenerating -> {
+                        AslenShimmerBlock(
+                            modifier = Modifier.fillMaxSize(),
+                            cornerRadius = 18.dp
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = AslenThemeTokens.semantic.glassSurface,
+                            border = BorderStroke(1.dp, AslenThemeTokens.semantic.hairlineBorderStrong)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                PulseDot(color = ScienceEmerald)
+                                Text(
+                                    text = "Poster hazırlanıyor…",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+
+                    posterFile != null && posterFile.exists() -> {
+                        AsyncImage(
+                            model = posterFile,
+                            contentDescription = "Aslen infografik poster önizlemesi",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+
+                    else -> {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Image,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(32.dp)
+                            )
+                            Text(
+                                text = "Poster oluşturulamadı",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                AslenSecondaryButton(
+                    text = "Kapat",
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f)
+                )
+                AslenPrimaryButton(
+                    text = "Paylaş",
+                    icon = Icons.Rounded.Share,
+                    enabled = !isGenerating && posterFile != null && posterFile.exists(),
+                    onClick = { posterFile?.let(onShare) },
+                    modifier = Modifier.weight(1.6f)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 1-tap API & model configuration bottom sheet accessible from every profile on the main screen.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun QuickApiSettingsSheet(
+    settings: AppSettings,
+    onDismiss: () -> Unit,
+    onSave: (AppSettings) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var apiKey by remember(settings.geminiApiKey) { mutableStateOf(settings.geminiApiKey) }
+    var workerUrl by remember(settings.workerUrl) { mutableStateOf(settings.workerUrl) }
+    var modelName by remember(settings.geminiModel) { mutableStateOf(settings.geminiModel) }
+    var showApiKey by remember { mutableStateOf(false) }
+
+    val modelPresets = listOf("gemini-3.5-flash", "gemini-2.5-flash", "gemini-2.5-pro")
+    val textFieldColors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        focusedBorderColor = ScienceEmerald.copy(alpha = 0.7f),
+        unfocusedBorderColor = AslenThemeTokens.semantic.hairlineBorder,
+        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+        focusedLabelColor = ScienceEmerald,
+        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        cursorColor = ScienceEmerald
+    )
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        scrimColor = AslenThemeTokens.semantic.scrim,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 12.dp, bottom = 6.dp)
+                    .width(36.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f))
+            )
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "HIZLI API AYARLARI",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = KaggleIceBlue
+                    )
+                    Text(
+                        text = "Gemini & Worker Bağlantısı",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                AslenIconPillButton(
+                    icon = Icons.Rounded.Close,
+                    contentDescription = "Kapat",
+                    onClick = onDismiss
+                )
+            }
+
+            OutlinedTextField(
+                value = apiKey,
+                onValueChange = { apiKey = it },
+                label = { Text("Gemini API Anahtarı") },
+                placeholder = { Text("AIza...") },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Key,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
+                trailingIcon = {
+                    IconButton(onClick = { showApiKey = !showApiKey }) {
+                        Icon(
+                            imageVector = if (showApiKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                            contentDescription = if (showApiKey) "Gizle" else "Göster",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                },
+                visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                colors = textFieldColors,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = workerUrl,
+                onValueChange = { workerUrl = it },
+                label = { Text("Worker URL (İsteğe Bağlı)") },
+                placeholder = { Text("https://aslen-worker.example.workers.dev") },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Cloud,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                colors = textFieldColors,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = modelName,
+                onValueChange = { modelName = it },
+                label = { Text("Gemini Modeli") },
+                placeholder = { Text("gemini-3.5-flash") },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                colors = textFieldColors,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(modelPresets) { preset ->
+                    val selected = modelName.trim() == preset
+                    Surface(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .pressScaleHaptic { modelName = preset },
+                        shape = CircleShape,
+                        color = if (selected) {
+                            ScienceEmerald.copy(alpha = 0.14f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            if (selected) ScienceEmerald.copy(alpha = 0.48f)
+                            else AslenThemeTokens.semantic.hairlineBorder
+                        )
+                    ) {
+                        Text(
+                            text = preset,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (selected) ScienceEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = AslenThemeTokens.semantic.hairlineBorder)
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Shield,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = "Anahtarların yalnızca bu cihazda saklanır, dışarı gönderilmez.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                AslenSecondaryButton(
+                    text = "İptal",
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f)
+                )
+                AslenPrimaryButton(
+                    text = "Kaydet",
+                    onClick = {
+                        onSave(
+                            settings.copy(
+                                geminiApiKey = apiKey.trim(),
+                                workerUrl = workerUrl.trim(),
+                                geminiModel = modelName.trim().ifBlank { "gemini-3.5-flash" }
+                            )
+                        )
+                        onDismiss()
+                    },
+                    modifier = Modifier.weight(1.5f)
+                )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Upgraded Shared Components (Backward-compatible with existing screens)
+// ---------------------------------------------------------------------------
+
 @Composable
 fun AslenSurfaceCard(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
-    border: BorderStroke? = null,
+    border: BorderStroke? = BorderStroke(1.dp, AslenThemeTokens.semantic.hairlineBorder),
     contentPadding: PaddingValues = PaddingValues(AslenSpacing.lg),
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = MaterialTheme.shapes.large
-    if (onClick != null) {
-        Surface(
-            onClick = onClick,
-            modifier = modifier,
-            shape = shape,
-            color = containerColor,
-            border = border
-        ) {
-            Column(modifier = Modifier.padding(contentPadding), content = content)
-        }
-    } else {
-        Surface(
-            modifier = modifier,
-            shape = shape,
-            color = containerColor,
-            border = border
-        ) {
-            Column(modifier = Modifier.padding(contentPadding), content = content)
-        }
+    val resolvedBorder = when {
+        border == null -> Color.Transparent
+        border.brush is androidx.compose.ui.graphics.SolidColor -> (border.brush as androidx.compose.ui.graphics.SolidColor).value
+        else -> AslenThemeTokens.semantic.hairlineBorder
     }
+    EditorialCard(
+        modifier = modifier,
+        cornerRadius = 22.dp,
+        borderColor = resolvedBorder,
+        containerColor = containerColor,
+        contentPadding = contentPadding,
+        onClick = onClick,
+        content = content
+    )
 }
 
 @Composable
@@ -119,41 +1748,10 @@ fun AslenVerdictBadge(
     modifier: Modifier = Modifier,
     compact: Boolean = false
 ) {
-    val (container, content) = verdict.colors()
-    val icon = when (verdict) {
-        MythVerdict.TRUE -> Icons.Rounded.Verified
-        MythVerdict.PARTIAL -> Icons.Rounded.WarningAmber
-        MythVerdict.MYTH -> Icons.Rounded.ErrorOutline
-        MythVerdict.INFO -> Icons.Rounded.Info
-    }
-    Surface(
-        modifier = modifier,
-        shape = CircleShape,
-        color = container
-    ) {
-        Row(
-            modifier = Modifier.padding(
-                horizontal = if (compact) 10.dp else 12.dp,
-                vertical = if (compact) 4.dp else 6.dp
-            ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = content,
-                modifier = Modifier.size(if (compact) 14.dp else 16.dp)
-            )
-            Text(
-                text = verdict.label,
-                style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = content,
-                maxLines = 1
-            )
-        }
-    }
+    VerdictPill(
+        verdict = verdict,
+        modifier = modifier
+    )
 }
 
 @Composable
@@ -163,55 +1761,12 @@ fun AslenProfileSelector(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
-    LazyRow(
+    ProfilePillSelector(
+        activeProfile = selectedProfile,
+        onSelect = onSelect,
         modifier = modifier,
-        contentPadding = contentPadding,
-        horizontalArrangement = Arrangement.spacedBy(AslenSpacing.sm)
-    ) {
-        items(UserProfile.entries) { profile ->
-            val selected = profile == selectedProfile
-            val icon = when (profile) {
-                UserProfile.ELDER_60 -> Icons.Rounded.FormatSize
-                UserProfile.QUICK_20S -> Icons.Rounded.Bolt
-                UserProfile.CHILD -> Icons.Rounded.AutoStories
-                UserProfile.DEEP_SCIENCE -> Icons.Rounded.Insights
-            }
-            FilterChip(
-                selected = selected,
-                onClick = { onSelect(profile) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                },
-                label = {
-                    Text(
-                        text = profile.title,
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1
-                    )
-                },
-                colors = FilterChipDefaults.filterChipColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    labelColor = MaterialTheme.colorScheme.onSurface,
-                    iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer
-                ),
-                border = FilterChipDefaults.filterChipBorder(
-                    enabled = true,
-                    selected = selected,
-                    borderColor = MaterialTheme.colorScheme.outlineVariant,
-                    selectedBorderColor = MaterialTheme.colorScheme.primary
-                ),
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier.heightIn(min = 42.dp)
-            )
-        }
-    }
+        contentPadding = contentPadding
+    )
 }
 
 @Composable
@@ -219,8 +1774,8 @@ fun AslenStepRow(
     number: Int,
     text: String,
     modifier: Modifier = Modifier,
-    containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
-    contentColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    contentColor: Color = ScienceEmerald,
     large: Boolean = false
 ) {
     Row(
@@ -231,12 +1786,13 @@ fun AslenStepRow(
         Surface(
             modifier = Modifier.size(if (large) 32.dp else 26.dp),
             shape = CircleShape,
-            color = containerColor
+            color = containerColor,
+            border = BorderStroke(1.dp, AslenThemeTokens.semantic.hairlineBorderStrong)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Text(
                     text = "$number",
-                    style = if (large) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium,
+                    style = (if (large) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium).tabular(),
                     fontWeight = FontWeight.Bold,
                     color = contentColor
                 )
@@ -260,38 +1816,36 @@ fun AslenMetricTile(
     icon: ImageVector,
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
-    accentColor: Color = MaterialTheme.colorScheme.primary
+    accentColor: Color = ScienceEmerald
 ) {
-    Surface(
+    EditorialCard(
         modifier = modifier,
-        shape = MaterialTheme.shapes.medium,
-        color = containerColor
+        cornerRadius = 18.dp,
+        containerColor = containerColor,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = accentColor,
-                modifier = Modifier.size(20.dp)
-            )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = accentColor,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleLarge.tabular(),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -303,9 +1857,9 @@ fun AslenEmptyState(
     modifier: Modifier = Modifier,
     action: (@Composable () -> Unit)? = null
 ) {
-    AslenSurfaceCard(
+    EditorialCard(
         modifier = modifier.fillMaxWidth(),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        cornerRadius = 22.dp,
         contentPadding = PaddingValues(horizontal = 24.dp, vertical = 32.dp)
     ) {
         Column(
@@ -314,16 +1868,17 @@ fun AslenEmptyState(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Surface(
-                modifier = Modifier.size(56.dp),
+                modifier = Modifier.size(52.dp),
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, AslenThemeTokens.semantic.hairlineBorder)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(24.dp)
                     )
                 }
             }
@@ -347,104 +1902,20 @@ fun AslenEmptyState(
 
 @Composable
 fun AslenPinnedPhoto(
-    bitmap: android.graphics.Bitmap,
+    bitmap: Bitmap,
     pins: List<DetectedPin>,
     modifier: Modifier = Modifier,
-    height: Dp = 240.dp
+    height: Dp = 248.dp
 ) {
-    var selectedPin by remember(pins) { mutableStateOf(pins.firstOrNull()) }
-
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(AslenSpacing.sm)) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(height)
-                .clip(MaterialTheme.shapes.large)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-        ) {
-            Image(
-                bitmap = bitmap.asImageBitmap(),
-                contentDescription = "İncelenen fotoğraf",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-            pins.forEach { pin ->
-                val isSel = selectedPin?.id == pin.id
-                val pinSize by animateDpAsState(targetValue = if (isSel) 38.dp else 30.dp, label = "pin_size")
-                val bg by animateColorAsState(
-                    targetValue = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
-                    label = "pin_color"
-                )
-                val xOff = maxWidth * pin.normX - pinSize / 2
-                val yOff = maxHeight * pin.normY - pinSize / 2
-                Surface(
-                    modifier = Modifier
-                        .offset(
-                            x = xOff.coerceIn(8.dp, (maxWidth - pinSize - 8.dp).coerceAtLeast(8.dp)),
-                            y = yOff.coerceIn(8.dp, (maxHeight - pinSize - 8.dp).coerceAtLeast(8.dp))
-                        )
-                        .size(pinSize)
-                        .border(2.dp, MaterialTheme.colorScheme.surfaceContainerLowest, CircleShape)
-                        .clip(CircleShape)
-                        .clickable(role = Role.Button) { selectedPin = pin }
-                        .semantics { contentDescription = "Pin ${pin.id}: ${pin.label}" },
-                    shape = CircleShape,
-                    color = bg,
-                    shadowElevation = if (isSel) 6.dp else 2.dp
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = "${pin.id}",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondary
-                        )
-                    }
-                }
-            }
-        }
-
-        selectedPin?.let { pin ->
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surfaceContainerLow
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Surface(
-                        modifier = Modifier.size(26.dp),
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                "${pin.id}",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            pin.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            pin.detail,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        }
-    }
+    var selectedPinId by remember(pins) { mutableStateOf(pins.firstOrNull()?.id) }
+    InteractivePinnedPhoto(
+        bitmap = bitmap,
+        pins = pins,
+        selectedPinId = selectedPinId,
+        onSelectPin = { selectedPinId = it.id },
+        modifier = modifier,
+        height = height
+    )
 }
 
 @Composable
@@ -453,11 +1924,7 @@ fun AslenPercentileGauge(
     modifier: Modifier = Modifier
 ) {
     val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-    val activeColor = if (percentile >= 70) {
-        MaterialTheme.colorScheme.secondary
-    } else {
-        MaterialTheme.colorScheme.primary
-    }
+    val activeColor = if (percentile >= 70) WarningAmber else KaggleIceBlue
 
     Box(
         modifier = modifier
@@ -466,7 +1933,7 @@ fun AslenPercentileGauge(
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val strokeWidth = 8.dp.toPx()
+            val strokeWidth = 7.dp.toPx()
             val pad = strokeWidth / 2f + 2.dp.toPx()
             val arcSize = Size(size.width - pad * 2, size.height - pad * 2)
             drawArc(
@@ -491,12 +1958,12 @@ fun AslenPercentileGauge(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = "%$percentile",
-                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                style = MaterialTheme.typography.titleMedium.tabular(),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "dilim",
+                text = "DİLİM",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -504,7 +1971,7 @@ fun AslenPercentileGauge(
     }
 }
 
-/** Crisp native Compose histogram chart — zero WebView lag, instant render. */
+/** Crisp native Compose histogram chart with Ice Blue `#38BDF8` highlight bar. */
 @Composable
 fun AslenHistogramChart(
     insight: KaggleInsight,
@@ -514,19 +1981,19 @@ fun AslenHistogramChart(
     if (bins.isEmpty()) return
     val maxVal = (bins.maxOfOrNull { it.coerceAtLeast(1) } ?: 1).toFloat()
     val normalBar = MaterialTheme.colorScheme.surfaceContainerHighest
-    val activeBar = AslenThemeTokens.semantic.kaggle
+    val activeBar = KaggleIceBlue
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(148.dp)
+                .height(136.dp)
                 .semantics { contentDescription = "${insight.metricName} dağılım grafiği" }
         ) {
             val count = bins.size
-            val gap = 10.dp.toPx()
+            val gap = 8.dp.toPx()
             val barWidth = ((size.width - gap * (count - 1)) / count).coerceAtLeast(8.dp.toPx())
-            val maxBarHeight = size.height - 8.dp.toPx()
+            val maxBarHeight = size.height - 6.dp.toPx()
 
             bins.forEachIndexed { idx, value ->
                 val frac = (value / maxVal).coerceIn(0.08f, 1f)
@@ -537,7 +2004,7 @@ fun AslenHistogramChart(
                     color = if (idx == insight.highlightBinIndex) activeBar else normalBar,
                     topLeft = Offset(x, y),
                     size = Size(barWidth, h),
-                    cornerRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx())
+                    cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx())
                 )
             }
         }
@@ -549,9 +2016,9 @@ fun AslenHistogramChart(
                 val isUser = idx == insight.highlightBinIndex
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (isUser) FontWeight.Bold else FontWeight.Normal,
-                    color = if (isUser) AslenThemeTokens.semantic.kaggle else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall.tabular(),
+                    fontWeight = if (isUser) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isUser) activeBar else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1
                 )
             }
@@ -569,46 +2036,47 @@ fun AslenVerdictCard(
     large: Boolean = false
 ) {
     val (container, content) = verdict.colors()
-    Surface(
+    val accent = verdict.accentColor()
+
+    EditorialCard(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = container,
-        border = BorderStroke(1.dp, verdict.accentColor().copy(alpha = 0.28f))
+        cornerRadius = 22.dp,
+        containerColor = container,
+        borderColor = accent.copy(alpha = 0.28f),
+        contentPadding = PaddingValues(if (large) 20.dp else 16.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(if (large) 20.dp else 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                AslenVerdictBadge(verdict = verdict)
-                Text(
-                    text = "Doğru mu, Hurafe mi?",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = content
-                )
-            }
-            if (claim.isNotBlank()) {
-                Text(
-                    text = "“$claim”",
-                    style = if (large) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
-                    color = content
-                )
-            }
+            VerdictPill(verdict = verdict)
             Text(
-                text = explanation,
-                style = if (large) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
+                text = "DOĞRU MU, HURAFE Mİ?",
+                style = MaterialTheme.typography.labelSmall,
+                color = content.copy(alpha = 0.8f)
+            )
+        }
+        if (claim.isNotBlank()) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = "“$claim”",
+                style = if (large) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
                 color = content
             )
-            if (sources.isNotEmpty()) {
-                Text(
-                    text = "Kaynak: ${sources.joinToString(" · ")}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = content
-                )
-            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = explanation,
+            style = if (large) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
+            color = content.copy(alpha = 0.92f)
+        )
+        if (sources.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = "Kaynak: ${sources.joinToString(" · ")}",
+                style = MaterialTheme.typography.labelSmall,
+                color = content.copy(alpha = 0.72f)
+            )
         }
     }
 }

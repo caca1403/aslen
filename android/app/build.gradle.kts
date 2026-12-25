@@ -24,8 +24,8 @@ android {
         applicationId = "com.aslen.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
@@ -35,9 +35,22 @@ android {
         buildConfigField("String", "GEMINI_MODEL", "\"${propOrEnv("GEMINI_MODEL", "gemini-3.5-flash")}\"")
     }
 
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("aslen-dev.keystore")
+            storePassword = "aslen1234"
+            keyAlias = "aslendev"
+            keyPassword = "aslen1234"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
