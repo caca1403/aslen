@@ -571,6 +571,7 @@ private fun ChildResultContent(
 }
 
 /** 4) DERİN BİLİM: Native Compose Histogram + isteğe bağlı 3D görünüm + 4 aşamalı yol haritası + SQL/Pandas. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DeepScienceResultContent(
     result: AnalysisResult,
