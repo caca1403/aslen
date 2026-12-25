@@ -8,10 +8,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -57,20 +59,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.aslen.app.BuildConfig
 import com.aslen.app.model.AppSettings
 import com.aslen.app.model.UserProfile
 import com.aslen.app.ui.components.AslenPrimaryButton
-import com.aslen.app.ui.components.EditorialCard
 import com.aslen.app.ui.components.ProfilePillSelector
 import com.aslen.app.ui.components.pressScaleHaptic
 import com.aslen.app.ui.theme.AslenSpacing
@@ -130,7 +135,7 @@ fun SettingsScreen(
             start = AslenSpacing.screenHorizontal,
             end = AslenSpacing.screenHorizontal,
             top = AslenSpacing.lg,
-            bottom = AslenSpacing.bottomClearance
+            bottom = AslenSpacing.bottomClearance + 20.dp
         ),
         verticalArrangement = Arrangement.spacedBy(AslenSpacing.lg)
     ) {
@@ -157,11 +162,12 @@ fun SettingsScreen(
             }
         }
 
-        // Section 1 — ALWAYS VISIBLE ON EVERY PROFILE (no profile gating!)
+        // Section 1 — ALWAYS VISIBLE ON EVERY PROFILE (zero profile gating!)
         item(key = "settings_ai_connection") {
-            EditorialCard(
+            SettingsSpatialCard(
                 modifier = Modifier.fillMaxWidth(),
                 cornerRadius = 22.dp,
+                accentTopBorder = if (isLiveConnected) ScienceEmerald.copy(alpha = 0.42f) else WarningAmber.copy(alpha = 0.36f),
                 contentPadding = PaddingValues(18.dp)
             ) {
                 Row(
@@ -180,7 +186,15 @@ fun SettingsScreen(
                     Surface(
                         shape = CircleShape,
                         color = statusColor.copy(alpha = 0.14f),
-                        border = BorderStroke(1.dp, statusColor.copy(alpha = 0.36f))
+                        border = BorderStroke(
+                            1.dp,
+                            Brush.verticalGradient(
+                                listOf(
+                                    statusColor.copy(alpha = 0.56f),
+                                    statusColor.copy(alpha = 0.22f)
+                                )
+                            )
+                        )
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
@@ -294,8 +308,21 @@ fun SettingsScreen(
                             },
                             border = BorderStroke(
                                 1.dp,
-                                if (isSelected) ScienceEmerald.copy(alpha = 0.48f)
-                                else AslenThemeTokens.semantic.hairlineBorder
+                                if (isSelected) {
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            ScienceEmerald.copy(alpha = 0.65f),
+                                            ScienceEmerald.copy(alpha = 0.25f)
+                                        )
+                                    )
+                                } else {
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            Color.White.copy(alpha = 0.18f),
+                                            AslenThemeTokens.semantic.hairlineBorder
+                                        )
+                                    )
+                                }
                             )
                         ) {
                             Text(
@@ -371,7 +398,7 @@ fun SettingsScreen(
 
         // Section 2 — Experience & Voice
         item(key = "settings_experience") {
-            EditorialCard(
+            SettingsSpatialCard(
                 modifier = Modifier.fillMaxWidth(),
                 cornerRadius = 22.dp,
                 contentPadding = PaddingValues(vertical = 18.dp)
@@ -440,15 +467,70 @@ fun SettingsScreen(
         // Compact version footer
         item(key = "settings_footer") {
             Text(
-                text = "Aslen v${BuildConfig.VERSION_NAME} · Yerel-Öncelikli",
+                text = "Aslen v1.2.0 · Yerel-Öncelikli",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 4.dp)
             )
         }
+    }
+}
+
+@Composable
+private fun SettingsSpatialCard(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 22.dp,
+    accentTopBorder: Color? = null,
+    contentPadding: PaddingValues = PaddingValues(18.dp),
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val density = LocalDensity.current
+    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+    val topColor = accentTopBorder ?: Color.White.copy(alpha = 0.22f)
+    val rimBrush = remember(topColor) {
+        Brush.verticalGradient(
+            listOf(
+                topColor,
+                Color.White.copy(alpha = 0.05f)
+            )
+        )
+    }
+
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                cameraDistance = 14f * density.density
+            }
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(width = 1.dp, brush = rimBrush, shape = shape)
+    ) {
+        // Specular top-edge highlight line for tactile 3D glass rim depth
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .padding(horizontal = 24.dp)
+                .align(Alignment.TopCenter)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            Color.Transparent,
+                            (accentTopBorder ?: Color.White).copy(alpha = 0.30f),
+                            Color.Transparent
+                        )
+                    )
+                )
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(contentPadding),
+            content = content
+        )
     }
 }
 
@@ -472,7 +554,17 @@ private fun SettingsToggleRow(
             modifier = Modifier
                 .size(36.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .border(
+                    width = 1.dp,
+                    brush = Brush.verticalGradient(
+                        listOf(
+                            if (checked) ScienceEmerald.copy(alpha = 0.40f) else Color.White.copy(alpha = 0.16f),
+                            AslenThemeTokens.semantic.hairlineBorder
+                        )
+                    ),
+                    shape = RoundedCornerShape(12.dp)
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(

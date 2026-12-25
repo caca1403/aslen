@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,9 +18,13 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -59,18 +64,22 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.aslen.app.model.CompareCriterion
 import com.aslen.app.model.CompareResult
 import com.aslen.app.model.UserProfile
 import com.aslen.app.ui.AslenUiState
 import com.aslen.app.ui.components.AslenPrimaryButton
 import com.aslen.app.ui.components.AslenShimmerBlock
-import com.aslen.app.ui.components.EditorialCard
-import com.aslen.app.ui.components.pressScaleHaptic
 import com.aslen.app.ui.theme.AslenSpacing
 import com.aslen.app.ui.theme.AslenThemeTokens
 import com.aslen.app.ui.theme.ScienceEmerald
@@ -86,6 +95,7 @@ fun CompareScreen(
     onRunCompare: (String) -> Unit
 ) {
     var goal by remember { mutableStateOf("") }
+    val density = LocalDensity.current
 
     val pickA = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) onPickImage(true, uri)
@@ -116,7 +126,7 @@ fun CompareScreen(
             start = AslenSpacing.screenHorizontal,
             end = AslenSpacing.screenHorizontal,
             top = AslenSpacing.lg,
-            bottom = AslenSpacing.bottomClearance
+            bottom = AslenSpacing.bottomClearance + 20.dp
         ),
         verticalArrangement = Arrangement.spacedBy(AslenSpacing.lg)
     ) {
@@ -142,18 +152,27 @@ fun CompareScreen(
             }
         }
 
-        // Side-by-side 4:5 split comparison photo slots
+        // 3D Perspective Facing Cards (Slot A <-> floating VS medallion <-> Slot B)
         item(key = "compare_slots") {
-            Box(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(AslenSpacing.md)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     ComparePhotoSlot(
                         badge = "A",
                         label = "Fotoğraf A",
                         bitmap = state.compareBitmapA,
-                        modifier = Modifier.weight(1f),
+                        baseRotationY = 6f,
+                        baseRotationZ = -1.5f,
+                        modifier = Modifier
+                            .weight(1f)
+                            .zIndex(1f),
                         onClick = {
                             pickA.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -164,7 +183,11 @@ fun CompareScreen(
                         badge = "B",
                         label = "Fotoğraf B",
                         bitmap = state.compareBitmapB,
-                        modifier = Modifier.weight(1f),
+                        baseRotationY = -6f,
+                        baseRotationZ = 1.5f,
+                        modifier = Modifier
+                            .weight(1f)
+                            .zIndex(1f),
                         onClick = {
                             pickB.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -173,18 +196,58 @@ fun CompareScreen(
                     )
                 }
 
-                // Minimal centered VS hairline pill (flat, zero shadow)
-                Surface(
-                    modifier = Modifier.align(Alignment.Center),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, AslenThemeTokens.semantic.hairlineBorderStrong)
+                // Floating glass VS medallion suspended between both 3D cards
+                val medallionShape = CircleShape
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .zIndex(2f)
+                        .graphicsLayer {
+                            cameraDistance = 14f * density.density
+                            translationY = -2f * density.density
+                        }
+                        .size(48.dp)
+                        .clip(medallionShape)
+                        .background(
+                            Brush.radialGradient(
+                                listOf(
+                                    Color(0xF01C1C22),
+                                    Color(0xE6121216)
+                                )
+                            )
+                        )
+                        .border(
+                            width = 1.dp,
+                            brush = Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.34f),
+                                    ScienceEmerald.copy(alpha = 0.42f),
+                                    Color.White.copy(alpha = 0.08f)
+                                )
+                            ),
+                            shape = medallionShape
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
+                    // Inner subtle emerald glow ring
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(medallionShape)
+                            .background(
+                                Brush.radialGradient(
+                                    listOf(
+                                        ScienceEmerald.copy(alpha = 0.16f),
+                                        Color.Transparent
+                                    )
+                                )
+                            )
+                    )
                     Text(
                         text = "VS",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                        style = MaterialTheme.typography.labelMedium.tabular(),
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFFAFAFA)
                     )
                 }
             }
@@ -275,27 +338,141 @@ fun CompareScreen(
 }
 
 @Composable
-private fun ComparePhotoSlot(
-    badge: String,
-    label: String,
-    bitmap: Bitmap?,
+private fun SpatialRimCard(
     modifier: Modifier = Modifier,
-    onClick: () -> Unit
+    cornerRadius: Dp = 22.dp,
+    containerColor: Color? = null,
+    accentTopBorder: Color? = null,
+    contentPadding: PaddingValues = PaddingValues(18.dp),
+    content: @Composable ColumnScope.() -> Unit
 ) {
-    val outerShape = RoundedCornerShape(22.dp)
-    val borderColor = if (bitmap != null) {
-        AslenThemeTokens.semantic.hairlineBorderStrong
-    } else {
-        AslenThemeTokens.semantic.hairlineBorder
+    val density = LocalDensity.current
+    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+    val bg = containerColor ?: MaterialTheme.colorScheme.surfaceContainerLow
+    val topRimColor = accentTopBorder ?: Color.White.copy(alpha = 0.22f)
+    val rimBrush = remember(topRimColor) {
+        Brush.verticalGradient(
+            listOf(
+                topRimColor,
+                Color.White.copy(alpha = 0.06f)
+            )
+        )
     }
 
     Box(
         modifier = modifier
+            .graphicsLayer {
+                cameraDistance = 14f * density.density
+            }
+            .clip(shape)
+            .background(bg)
+            .border(width = 1.dp, brush = rimBrush, shape = shape)
+    ) {
+        // Specular top-edge highlight line for tactile 3D glass depth
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .padding(horizontal = 20.dp)
+                .align(Alignment.TopCenter)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            Color.Transparent,
+                            (accentTopBorder ?: Color.White).copy(alpha = 0.30f),
+                            Color.Transparent
+                        )
+                    )
+                )
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(contentPadding),
+            content = content
+        )
+    }
+}
+
+@Composable
+private fun ComparePhotoSlot(
+    badge: String,
+    label: String,
+    bitmap: Bitmap?,
+    baseRotationY: Float,
+    baseRotationZ: Float,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+
+    val animRotY by animateFloatAsState(
+        targetValue = if (isPressed) baseRotationY * 0.25f else baseRotationY,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "slot_rot_y"
+    )
+    val animRotZ by animateFloatAsState(
+        targetValue = if (isPressed) 0f else baseRotationZ,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "slot_rot_z"
+    )
+    val animRotX by animateFloatAsState(
+        targetValue = if (isPressed) 4f else 1.5f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "slot_rot_x"
+    )
+    val animScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.96f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "slot_scale"
+    )
+
+    val outerShape = remember { RoundedCornerShape(22.dp) }
+    val rimBrush = remember(bitmap != null) {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = if (bitmap != null) 0.30f else 0.22f),
+                Color.White.copy(alpha = if (bitmap != null) 0.10f else 0.05f)
+            )
+        )
+    }
+
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                cameraDistance = 14f * density.density
+                rotationY = animRotY
+                rotationZ = animRotZ
+                rotationX = animRotX
+                scaleX = animScale
+                scaleY = animScale
+            }
             .aspectRatio(4f / 5f)
             .clip(outerShape)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .border(1.dp, borderColor, outerShape)
-            .pressScaleHaptic(onClick = onClick)
+            .border(width = 1.dp, brush = rimBrush, shape = outerShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null
+            ) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
     ) {
         if (bitmap != null) {
             Image(
@@ -312,7 +489,7 @@ private fun ComparePhotoSlot(
                     .align(Alignment.BottomCenter)
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f))
+                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.68f))
                         )
                     )
             )
@@ -322,7 +499,7 @@ private fun ComparePhotoSlot(
                     .padding(10.dp),
                 shape = CircleShape,
                 color = Color(0xCC09090B),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f))
             ) {
                 Text(
                     text = "Değiştir",
@@ -332,6 +509,20 @@ private fun ComparePhotoSlot(
                 )
             }
         } else {
+            // Subtle inner glass gradient for empty 3D cards
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.04f),
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.06f)
+                            )
+                        )
+                    )
+            )
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -344,7 +535,16 @@ private fun ComparePhotoSlot(
                         .size(46.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .border(1.dp, AslenThemeTokens.semantic.hairlineBorder, CircleShape),
+                        .border(
+                            width = 1.dp,
+                            brush = Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.22f),
+                                    Color.White.copy(alpha = 0.05f)
+                                )
+                            ),
+                            shape = CircleShape
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -371,6 +571,22 @@ private fun ComparePhotoSlot(
             }
         }
 
+        // Specular top-edge sheen overlay on both populated and empty 3D facing cards
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(34.dp)
+                .align(Alignment.TopCenter)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = if (bitmap != null) 0.16f else 0.10f),
+                            Color.Transparent
+                        )
+                    )
+                )
+        )
+
         // Corner A / B badge pill
         Surface(
             modifier = Modifier
@@ -380,8 +596,8 @@ private fun ComparePhotoSlot(
             color = if (bitmap != null) Color(0xCC09090B) else MaterialTheme.colorScheme.surfaceContainerHigh,
             border = BorderStroke(
                 1.dp,
-                if (bitmap != null) Color.White.copy(alpha = 0.18f)
-                else AslenThemeTokens.semantic.hairlineBorder
+                if (bitmap != null) Color.White.copy(alpha = 0.24f)
+                else AslenThemeTokens.semantic.hairlineBorderStrong
             )
         ) {
             Text(
@@ -408,11 +624,10 @@ private fun CompareHintStrip(
     }
     val ready = hasA && hasB
 
-    EditorialCard(
+    SpatialRimCard(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = 18.dp,
-        borderColor = if (ready) ScienceEmerald.copy(alpha = 0.35f)
-        else AslenThemeTokens.semantic.hairlineBorder,
+        accentTopBorder = if (ready) ScienceEmerald.copy(alpha = 0.50f) else null,
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
     ) {
         Row(
@@ -442,10 +657,9 @@ private fun CompareLoadingSkeleton() {
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        EditorialCard(
+        SpatialRimCard(
             modifier = Modifier.fillMaxWidth(),
             cornerRadius = 22.dp,
-            borderColor = AslenThemeTokens.semantic.hairlineBorderStrong,
             contentPadding = PaddingValues(18.dp)
         ) {
             AslenShimmerBlock(
@@ -478,7 +692,7 @@ private fun CompareLoadingSkeleton() {
         }
 
         repeat(3) {
-            EditorialCard(
+            SpatialRimCard(
                 modifier = Modifier.fillMaxWidth(),
                 cornerRadius = 22.dp,
                 contentPadding = PaddingValues(16.dp)
@@ -531,12 +745,12 @@ private fun CompareResultContent(result: CompareResult) {
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(AslenSpacing.md)
     ) {
-        // Editorial winner summary Bento card (Emerald highlight)
-        EditorialCard(
+        // Editorial winner summary Bento card with crisp 3D Emerald specular rim
+        SpatialRimCard(
             modifier = Modifier.fillMaxWidth(),
             cornerRadius = 22.dp,
             containerColor = semantic.verifyTrueContainer,
-            borderColor = ScienceEmerald.copy(alpha = 0.36f),
+            accentTopBorder = ScienceEmerald.copy(alpha = 0.62f),
             contentPadding = PaddingValues(20.dp)
         ) {
             Row(
@@ -583,7 +797,7 @@ private fun CompareResultContent(result: CompareResult) {
                     Surface(
                         shape = CircleShape,
                         color = ScienceEmerald.copy(alpha = 0.12f),
-                        border = BorderStroke(1.dp, ScienceEmerald.copy(alpha = 0.3f))
+                        border = BorderStroke(1.dp, ScienceEmerald.copy(alpha = 0.34f))
                     ) {
                         Text(
                             text = result.aiEngineLabel,
@@ -669,9 +883,10 @@ private fun CompareCriterionSplitRow(criterion: CompareCriterion) {
         else -> winnerNorm
     }
 
-    EditorialCard(
+    SpatialRimCard(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = 22.dp,
+        accentTopBorder = if (!isTie) ScienceEmerald.copy(alpha = 0.36f) else null,
         contentPadding = PaddingValues(16.dp)
     ) {
         Row(
@@ -699,7 +914,7 @@ private fun CompareCriterionSplitRow(criterion: CompareCriterion) {
             ) {
                 Text(
                     text = winnerChipText,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.tabular(),
                     color = if (!isTie) ScienceEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                 )
@@ -737,7 +952,12 @@ private fun CompareSideCell(
 ) {
     val semantic = AslenThemeTokens.semantic
     val container = if (isWinner) semantic.verifyTrueContainer else MaterialTheme.colorScheme.surfaceContainerHigh
-    val borderColor = if (isWinner) ScienceEmerald.copy(alpha = 0.42f) else semantic.hairlineBorder
+    val borderBrush = Brush.verticalGradient(
+        listOf(
+            if (isWinner) ScienceEmerald.copy(alpha = 0.56f) else Color.White.copy(alpha = 0.16f),
+            if (isWinner) ScienceEmerald.copy(alpha = 0.18f) else semantic.hairlineBorder
+        )
+    )
     val badgeColor = if (isWinner) ScienceEmerald else MaterialTheme.colorScheme.onSurfaceVariant
     val valueColor = if (isWinner) semantic.onVerifyTrueContainer else MaterialTheme.colorScheme.onSurface
 
@@ -745,7 +965,7 @@ private fun CompareSideCell(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
             .background(container)
-            .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+            .border(1.dp, borderBrush, RoundedCornerShape(14.dp))
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {

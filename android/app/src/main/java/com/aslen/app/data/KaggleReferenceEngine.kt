@@ -2,13 +2,21 @@ package com.aslen.app.data
 
 import android.content.Context
 import com.aslen.app.model.AnalysisResult
+import com.aslen.app.model.DataScienceStep
 import com.aslen.app.model.KaggleInsight
+import com.aslen.app.model.KaggleQueryExample
 import com.aslen.app.model.MlProblemCard
 import com.aslen.app.model.VisionSummary
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.math.roundToInt
@@ -124,7 +132,7 @@ class KaggleReferenceEngine(private val context: Context) {
         }
 
         val roadmap = buildDefaultRoadmap(chosen, observedValue)
-        val queries = buildDefaultQueries(chosen, query)
+        val queries = buildDefaultQueries(chosen, query, observedValue)
 
         return KaggleInsight(
             datasetId = chosen.id,
@@ -150,26 +158,26 @@ class KaggleReferenceEngine(private val context: Context) {
     private fun buildDefaultRoadmap(
         chosen: KaggleDatasetEntry,
         observedValue: Double
-    ): List<com.aslen.app.model.DataScienceStep> = listOf(
-        com.aslen.app.model.DataScienceStep(
+    ): List<DataScienceStep> = listOf(
+        DataScienceStep(
             phase = "Aşama 1 · Keşif (EDA)",
             title = "Veri Setini İndir & Dağılımı İncele",
             action = "'${chosen.slug}' (${chosen.recordCount} kayıt) içindeki eksik değerleri, aykırı gözlemleri ve ${chosen.metricName} (gözlenen: ${formatNum(observedValue)} ${chosen.unit}) dağılımını çıkar.",
-            toolOrMethod = "Pandas · Sweetviz / Seaborn"
+            toolOrMethod = "kagglehub · Pandas · IQR"
         ),
-        com.aslen.app.model.DataScienceStep(
+        DataScienceStep(
             phase = "Aşama 2 · Özellikler",
             title = "Özellik Mühendisliği (Feature Engineering)",
             action = "${chosen.defaultMlProblem.features.joinToString(", ")} sütunlarından oran, etkileşim ve eşik bayrakları üret; görsellerde renk/doku vektörü çıkar.",
             toolOrMethod = "Scikit-Learn Pipeline · OpenCV/ML Kit"
         ),
-        com.aslen.app.model.DataScienceStep(
+        DataScienceStep(
             phase = "Aşama 3 · Modelleme",
             title = "Baseline + Güçlü Model Kıyaslaması",
             action = "Önce basit baseline kur, ardından ${chosen.defaultMlProblem.suggestedModel} ile 5-katlı çapraz doğrulama (Cross-Validation) yaparak hata farkını ölç.",
             toolOrMethod = chosen.defaultMlProblem.suggestedModel
         ),
-        com.aslen.app.model.DataScienceStep(
+        DataScienceStep(
             phase = "Aşama 4 · Yorum & Ürün",
             title = "Açıklanabilirlik & Benchmark Raporu",
             action = "${chosen.defaultMlProblem.evaluationMetric} metriğini raporla, SHAP ile en etkili değişkenleri görselleştir ve modeli hafif formatta (ONNX/TFLite) yayınla.",
@@ -179,75 +187,494 @@ class KaggleReferenceEngine(private val context: Context) {
 
     private fun buildDefaultQueries(
         chosen: KaggleDatasetEntry,
-        query: String
-    ): List<com.aslen.app.model.KaggleQueryExample> {
-        val encodedSearch = java.net.URLEncoder.encode(
+        query: String,
+        observedValue: Double
+    ): List<KaggleQueryExample> {
+        val encodedSearch = URLEncoder.encode(
             query.ifBlank { chosen.domain }.take(40),
             "UTF-8"
         )
         val searchUrl = "https://www.kaggle.com/search?q=$encodedSearch+in%3Adatasets"
+        val obsPy = formatPyNum(observedValue)
+        val medPy = formatPyNum(chosen.medianValue)
+        val evalMetric = chosen.defaultMlProblem.evaluationMetric
         return when (chosen.id) {
             "food" -> listOf(
-                com.aslen.app.model.KaggleQueryExample(
-                    title = "Yüksek Şekerli & Katkılı Ürün Filtreleme",
+                KaggleQueryExample(
+                    title = "1. Kaggle Veri Yükleme & Şeker/Katkı EDA (IQR)",
                     datasetSlug = chosen.slug,
-                    howItIsQueried = "Kaggle Notebook'larında ürünler Nutri-Score (A–E) ve 100g şeker/katkı sayısına göre gruplanıp persentil sırası çıkarılır.",
-                    codeSnippet = "df.groupby('nutrition_grade_fr')[['sugars_100g','additives_n']].agg(['median','count'])\ndf[df['sugars_100g'] > df['sugars_100g'].quantile(0.75)]",
+                    howItIsQueried = "Open Food Facts TSV verisi kagglehub ile indirilir; şeker ve katkı sayısının eksik oranı, medyan/Q1/Q3/IQR dağılımı ve bu gözlemin persentil konumu hesaplanır.",
+                    codeSnippet = """
+                        import glob, kagglehub, numpy as np, pandas as pd
+
+                        path = kagglehub.dataset_download("${chosen.slug}")
+                        tsv_files = glob.glob(f"{path}/**/*.tsv", recursive=True) + glob.glob(f"{path}/**/*.csv", recursive=True)
+                        sep = "\t" if tsv_files[0].endswith(".tsv") else ","
+                        use_cols = ["product_name", "categories_en", "nutrition_grade_fr", "sugars_100g", "additives_n", "fiber_100g", "saturated-fat_100g"]
+                        df = pd.read_csv(tsv_files[0], sep=sep, usecols=lambda c: c in use_cols, nrows=50000, low_memory=False)
+
+                        print(f"Boyut: {df.shape}")
+                        print("Eksik oran (%):\n", (df.isna().mean() * 100).round(1).sort_values(ascending=False))
+
+                        num = df["sugars_100g"].dropna().clip(0, 100)
+                        q1, med, q3 = num.quantile([0.25, 0.50, 0.75])
+                        iqr = q3 - q1
+                        upper = q3 + 1.5 * iqr
+                        observed_score = $obsPy  # Aslen etiket/şeker endeksi (referans medyan: $medPy)
+                        approx_pct = (num <= observed_score).mean() * 100
+                        print(f"Şeker Medyan={med:.1f}g | Q1={q1:.1f} | Q3={q3:.1f} | IQR={iqr:.1f} | Üst Eşik={upper:.1f}")
+                        print(f"Gözlenen skor ({observed_score:.1f}) yaklaşık persentil: %{approx_pct:.1f}")
+                    """.trimIndent(),
                     kaggleSearchUrl = chosen.url
                 ),
-                com.aslen.app.model.KaggleQueryExample(
-                    title = "Benzer Gıda & Etiket Veri Setlerini Keşfet",
-                    datasetSlug = "Kaggle Datasets Arama",
-                    howItIsQueried = "İçindekiler metni (TF-IDF) ile ürün risk sınıfı tahmin eden topluluk notebook'ları incelenir.",
-                    codeSnippet = "SELECT categories, AVG(sugars_100g), COUNT(*) FROM food_facts\nWHERE additives_n >= 3 GROUP BY categories ORDER BY 2 DESC;",
+                KaggleQueryExample(
+                    title = "2. Nutri-Score ML Pipeline · 5-Katlı CV & SHAP",
+                    datasetSlug = chosen.slug,
+                    howItIsQueried = "LightGBM ile 5-katlı StratifiedKFold doğrulama kurulur; $evalMetric metriği ve SHAP özellik önemleri raporlanır.",
+                    codeSnippet = """
+                        import numpy as np, pandas as pd
+                        from sklearn.model_selection import StratifiedKFold, train_test_split, cross_val_score
+                        from sklearn.pipeline import Pipeline
+                        from sklearn.impute import SimpleImputer
+                        from sklearn.preprocessing import RobustScaler
+                        from sklearn.metrics import classification_report, roc_auc_score
+                        from lightgbm import LGBMClassifier
+
+                        features = ["sugars_100g", "additives_n", "fiber_100g", "saturated-fat_100g"]
+                        sub = df.dropna(subset=["nutrition_grade_fr"]).copy()
+                        X = sub[[c for c in features if c in sub.columns]].apply(pd.to_numeric, errors="coerce")
+                        y = sub["nutrition_grade_fr"].str.lower().where(lambda s: s.isin(list("abcde"))).dropna()
+                        X = X.loc[y.index]
+
+                        pipe = Pipeline([
+                            ("imp", SimpleImputer(strategy="median")),
+                            ("scl", RobustScaler()),
+                            ("clf", LGBMClassifier(n_estimators=250, learning_rate=0.05, random_state=42, verbose=-1))
+                        ])
+                        cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+                        f1_scores = cross_val_score(pipe, X, y, cv=cv, scoring="f1_macro", n_jobs=-1)
+                        print(f"5-Fold Macro F1: {f1_scores.mean():.3f} ± {f1_scores.std():.3f}")
+
+                        X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2, stratify=y, random_state=42)
+                        pipe.fit(X_tr, y_tr)
+                        print(classification_report(y_te, pipe.predict(X_te), digits=3))
+                        print("ROC-AUC (ovr):", round(roc_auc_score(y_te, pipe.predict_proba(X_te), multi_class="ovr"), 3))
+                        print("Özellik Önemi:", dict(zip(X.columns, pipe.named_steps["clf"].feature_importances_)))
+                        # SHAP: import shap; sv = shap.TreeExplainer(pipe.named_steps["clf"]).shap_values(X_te.fillna(X_te.median()))
+                    """.trimIndent(),
+                    kaggleSearchUrl = chosen.url
+                ),
+                KaggleQueryExample(
+                    title = "3. DuckDB SQL · Kategori Risk & Katkı Profili",
+                    datasetSlug = "DuckDB SQL Analizi",
+                    howItIsQueried = "Büyük gıda tablolarında DuckDB SQL ile kategorilere göre ortalama/p90 şeker ve yüksek katkı içeren aşırı işlenmiş ürünler filtrelenir.",
+                    codeSnippet = """
+                        import duckdb
+
+                        con = duckdb.connect()
+                        con.register("food_facts", df)
+                        sql = '''
+                        WITH cleaned AS (
+                            SELECT COALESCE(categories_en, 'Unknown') AS category,
+                                   LOWER(nutrition_grade_fr) AS grade,
+                                   TRY_CAST(sugars_100g AS DOUBLE) AS sugar,
+                                   TRY_CAST(additives_n AS DOUBLE) AS additives
+                            FROM food_facts
+                            WHERE sugars_100g BETWEEN 0 AND 100
+                        )
+                        SELECT category,
+                               COUNT(*) AS n_products,
+                               ROUND(MEDIAN(sugar), 1) AS med_sugar_g,
+                               ROUND(QUANTILE_CONT(sugar, 0.90), 1) AS p90_sugar_g,
+                               ROUND(AVG(additives), 2) AS avg_additives,
+                               ROUND(100.0 * AVG(CASE WHEN grade IN ('d','e') THEN 1 ELSE 0 END), 1) AS high_risk_pct
+                        FROM cleaned
+                        GROUP BY category
+                        HAVING COUNT(*) >= 100
+                        ORDER BY high_risk_pct DESC, med_sugar_g DESC
+                        LIMIT 12;
+                        '''
+                        print(con.execute(sql).df().to_string(index=False))
+                    """.trimIndent(),
                     kaggleSearchUrl = searchUrl
                 )
             )
             "plant" -> listOf(
-                com.aslen.app.model.KaggleQueryExample(
-                    title = "Sağlıklı vs. Stresli Yaprak Sınıf Dağılımı",
+                KaggleQueryExample(
+                    title = "1. PlantVillage Yükleme & HSV Stres EDA (IQR)",
                     datasetSlug = chosen.slug,
-                    howItIsQueried = "PlantVillage üzerinde 38 bitki hastalığı sınıfı, HSV renk oranları ve EfficientNet embedding'leriyle ayrıştırılır.",
-                    codeSnippet = "df['is_healthy'] = df['label'].str.contains('healthy')\ndf.groupby('is_healthy')['yellow_ratio'].describe()",
+                    howItIsQueried = "PlantVillage görüntüleri kagglehub ile indirilir; HSV yeşil/sarı-kahve piksel oranları ölçülüp IQR dağılımıyla Aslen gözlemi (%${formatNum(observedValue)}) kıyaslanır.",
+                    codeSnippet = """
+                        import glob, os, cv2, kagglehub, numpy as np, pandas as pd
+
+                        path = kagglehub.dataset_download("${chosen.slug}")
+                        imgs = glob.glob(f"{path}/**/*.jpg", recursive=True) + glob.glob(f"{path}/**/*.JPG", recursive=True)
+                        rows = []
+                        for p in imgs[:1200]:
+                            bgr = cv2.imread(p)
+                            if bgr is None:
+                                continue
+                            hsv = cv2.cvtColor(cv2.resize(bgr, (160, 160)), cv2.COLOR_BGR2HSV)
+                            green = ((hsv[...,0] >= 35) & (hsv[...,0] <= 85) & (hsv[...,1] >= 40)).mean() * 100
+                            yellow = ((hsv[...,0] >= 12) & (hsv[...,0] < 35) & (hsv[...,1] >= 45)).mean() * 100
+                            label = os.path.basename(os.path.dirname(p))
+                            rows.append({"path": p, "label": label, "is_healthy": int("healthy" in label.lower()),
+                                         "green_pct": green, "yellow_brown_pct": yellow, "color_var": float(hsv[...,0].std())})
+
+                        df = pd.DataFrame(rows)
+                        q1, med, q3 = df["yellow_brown_pct"].quantile([0.25, 0.50, 0.75])
+                        observed_yellow = $obsPy  # Aslen ölçülen sararma oranı (%)
+                        print(f"Örnek: {len(df)} | Eksik: {df.isna().sum().sum()} | Sınıf sayısı: {df['label'].nunique()}")
+                        print(f"Sararma Medyan={med:.1f}% | Q1={q1:.1f}% | Q3={q3:.1f}% | IQR={q3-q1:.1f}%")
+                        print(f"Gözlenen ({observed_yellow:.1f}%) persentili: %{(df['yellow_brown_pct'] <= observed_yellow).mean()*100:.1f}")
+                    """.trimIndent(),
                     kaggleSearchUrl = chosen.url
                 ),
-                com.aslen.app.model.KaggleQueryExample(
-                    title = "Benzer Bitki Hastalığı Notebook'ları",
-                    datasetSlug = "Kaggle Datasets Arama",
-                    howItIsQueried = "Transfer learning (EfficientNet/ConvNeXt) ile yaprak stres sınıflandırması benchmark'lanır.",
-                    codeSnippet = "from sklearn.metrics import classification_report\nprint(classification_report(y_val, preds, digits=3))",
+                KaggleQueryExample(
+                    title = "2. HSV + LightGBM 5-Katlı CV & SHAP",
+                    datasetSlug = chosen.slug,
+                    howItIsQueried = "Görsel renk/doku öznitelikleri üzerinde 5-katlı StratifiedKFold ile $evalMetric hesaplanır ve en güçlü stres göstergeleri çıkarılır.",
+                    codeSnippet = """
+                        from sklearn.model_selection import StratifiedKFold, train_test_split, cross_val_score
+                        from sklearn.pipeline import Pipeline
+                        from sklearn.impute import SimpleImputer
+                        from sklearn.preprocessing import StandardScaler
+                        from sklearn.metrics import classification_report, f1_score
+                        from lightgbm import LGBMClassifier
+
+                        features = ["green_pct", "yellow_brown_pct", "color_var"]
+                        X, y = df[features], df["is_healthy"]
+
+                        pipe = Pipeline([
+                            ("imp", SimpleImputer(strategy="median")),
+                            ("scl", StandardScaler()),
+                            ("clf", LGBMClassifier(n_estimators=200, learning_rate=0.05, class_weight="balanced", random_state=42, verbose=-1))
+                        ])
+                        cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+                        wf1 = cross_val_score(pipe, X, y, cv=cv, scoring="f1_weighted", n_jobs=-1)
+                        acc = cross_val_score(pipe, X, y, cv=cv, scoring="accuracy", n_jobs=-1)
+                        print(f"5-Fold Weighted F1: {wf1.mean():.3f} ± {wf1.std():.3f} | Top-1 Acc: {acc.mean():.3f}")
+
+                        X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2, stratify=y, random_state=42)
+                        pipe.fit(X_tr, y_tr)
+                        print(classification_report(y_te, pipe.predict(X_te), target_names=["Stresli", "Sağlıklı"], digits=3))
+                        print("Önem:", dict(zip(features, pipe.named_steps["clf"].feature_importances_)))
+                        # SHAP: import shap; shap.TreeExplainer(pipe.named_steps["clf"]).shap_values(X_te)
+                        # Derin model için: timm.create_model("efficientnet_b0", pretrained=True, num_classes=38)
+                    """.trimIndent(),
+                    kaggleSearchUrl = chosen.url
+                ),
+                KaggleQueryExample(
+                    title = "3. OpenCV Kloroz Maskesi & Doku Özelliği Çıkarımı",
+                    datasetSlug = "OpenCV Görsel Özellikler",
+                    howItIsQueried = "Yaprak yüzeyinde kloroz (sararma), sağlıklı klorofil alanı, kenar yoğunluğu ve odak netliği (Laplacian) tek fonksiyonda hesaplanır.",
+                    codeSnippet = """
+                        import cv2, numpy as np
+
+                        def extract_leaf_features(img_path: str) -> dict:
+                            bgr = cv2.imread(img_path)
+                            if bgr is None:
+                                raise FileNotFoundError(img_path)
+                            bgr = cv2.resize(bgr, (256, 256))
+                            hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
+                            gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+
+                            leaf_mask = ((hsv[..., 1] > 35) & (hsv[..., 2] > 30)).astype(np.uint8)
+                            area = max(int(leaf_mask.sum()), 1)
+                            green_mask = ((hsv[..., 0] >= 35) & (hsv[..., 0] <= 85)) & (leaf_mask == 1)
+                            chlorosis_mask = ((hsv[..., 0] >= 12) & (hsv[..., 0] < 35)) & (leaf_mask == 1)
+                            edges = cv2.Canny(gray, 80, 160) & (leaf_mask * 255)
+
+                            return {
+                                "leaf_coverage_pct": round(100.0 * area / leaf_mask.size, 2),
+                                "healthy_green_pct": round(100.0 * green_mask.sum() / area, 2),
+                                "chlorosis_yellow_pct": round(100.0 * chlorosis_mask.sum() / area, 2),
+                                "texture_edge_density": round(100.0 * (edges > 0).sum() / area, 2),
+                                "blur_laplacian_var": round(float(cv2.Laplacian(gray, cv2.CV_64F).var()), 1),
+                            }
+
+                        # Örnek: print(extract_leaf_features(df["path"].iloc[0]))
+                    """.trimIndent(),
                     kaggleSearchUrl = searchUrl
                 )
             )
             "coffee_sleep" -> listOf(
-                com.aslen.app.model.KaggleQueryExample(
-                    title = "Kafein Saati & Uyku Kalitesi Korelasyonu",
+                KaggleQueryExample(
+                    title = "1. Uyku & Yaşam Tarzı EDA (kagglehub + IQR)",
                     datasetSlug = chosen.slug,
-                    howItIsQueried = "Kaggle'da uyku kalitesi puanı, stres düzeyi ve kafein/yaşam tarzı değişkenleriyle korelasyon ve SHAP analiziyle sorgulanır.",
-                    codeSnippet = "df.groupby('Stress Level')['Quality of Sleep'].mean()\ndf[['Sleep Duration','Stress Level','Quality of Sleep']].corr()",
+                    howItIsQueried = "Uyku kalitesi veri seti kagglehub ile çekilir; şekil, eksik oran, medyan/Q1/Q3/IQR dağılımı ve stres-uyku korelasyonu çıkarılır.",
+                    codeSnippet = """
+                        import glob, kagglehub, numpy as np, pandas as pd
+
+                        path = kagglehub.dataset_download("${chosen.slug}")
+                        csv_files = glob.glob(f"{path}/**/*.csv", recursive=True)
+                        df = pd.read_csv(csv_files[0])
+                        df.columns = [c.strip().lower().replace(" ", "_") for c in df.columns]
+
+                        print(f"Boyut: {df.shape}")
+                        print("Eksik oran (%):\n", (df.isna().mean() * 100).round(1))
+
+                        target = "quality_of_sleep" if "quality_of_sleep" in df.columns else df.select_dtypes("number").columns[0]
+                        q1, med, q3 = df[target].quantile([0.25, 0.50, 0.75])
+                        iqr = q3 - q1
+                        print(f"{target} -> Medyan={med:.2f} | Q1={q1:.2f} | Q3={q3:.2f} | IQR={iqr:.2f}")
+
+                        risk_score = $obsPy  # Aslen kafein-uyku risk skoru (referans medyan: $medPy)
+                        print(f"Gözlenen risk skoru ({risk_score:.1f}) medyan farkı: {risk_score - $medPy:+.1f} puan")
+                        num_cols = df.select_dtypes("number").columns
+                        print("\nSpearman Korelasyon:\n", df[num_cols].corr(method="spearman")[target].sort_values())
+                    """.trimIndent(),
                     kaggleSearchUrl = chosen.url
                 ),
-                com.aslen.app.model.KaggleQueryExample(
-                    title = "Benzer Uyku & Kafein Veri Setleri",
-                    datasetSlug = "Kaggle Datasets Arama",
-                    howItIsQueried = "Zaman dilimine göre uyku bozulma olasılığı XGBoost regresyonuyla modellenir.",
-                    codeSnippet = "SELECT stress_level, AVG(sleep_quality) FROM sleep_health\nGROUP BY stress_level ORDER BY stress_level;",
+                KaggleQueryExample(
+                    title = "2. Uyku Kalitesi Regresyon Pipeline · 5-Fold CV & SHAP",
+                    datasetSlug = chosen.slug,
+                    howItIsQueried = "Kategorik ve sayısal değişkenler ColumnTransformer ile işlenir; LightGBM Regressor 5-katlı KFold üzerinde $evalMetric ile ölçülür.",
+                    codeSnippet = """
+                        import numpy as np
+                        from sklearn.compose import ColumnTransformer
+                        from sklearn.preprocessing import OneHotEncoder, StandardScaler
+                        from sklearn.impute import SimpleImputer
+                        from sklearn.pipeline import Pipeline
+                        from sklearn.model_selection import KFold, train_test_split, cross_validate
+                        from sklearn.metrics import root_mean_squared_error, r2_score
+                        from lightgbm import LGBMRegressor
+
+                        drop_cols = [c for c in ["person_id", target] if c in df.columns]
+                        X, y = df.drop(columns=drop_cols), df[target]
+                        num_f = X.select_dtypes("number").columns.tolist()
+                        cat_f = X.select_dtypes(exclude="number").columns.tolist()
+
+                        prep = ColumnTransformer([
+                            ("num", Pipeline([("imp", SimpleImputer(strategy="median")), ("scl", StandardScaler())]), num_f),
+                            ("cat", Pipeline([("imp", SimpleImputer(strategy="most_frequent")), ("ohe", OneHotEncoder(handle_unknown="ignore"))]), cat_f),
+                        ])
+                        pipe = Pipeline([("prep", prep), ("reg", LGBMRegressor(n_estimators=220, learning_rate=0.05, random_state=42, verbose=-1))])
+                        cv = KFold(n_splits=5, shuffle=True, random_state=42)
+                        res = cross_validate(pipe, X, y, cv=cv, scoring=("neg_root_mean_squared_error", "r2"))
+                        print(f"5-Fold RMSE: {-res['test_neg_root_mean_squared_error'].mean():.3f} | R²: {res['test_r2'].mean():.3f}")
+
+                        X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2, random_state=42)
+                        pipe.fit(X_tr, y_tr)
+                        preds = pipe.predict(X_te)
+                        print(f"Hold-out RMSE={root_mean_squared_error(y_te, preds):.3f} | R²={r2_score(y_te, preds):.3f}")
+                        # SHAP: import shap; shap.TreeExplainer(pipe.named_steps["reg"]).shap_values(pipe.named_steps["prep"].transform(X_te))
+                    """.trimIndent(),
+                    kaggleSearchUrl = chosen.url
+                ),
+                KaggleQueryExample(
+                    title = "3. DuckDB SQL · Stres & Uyku Bozukluğu Segmentasyonu",
+                    datasetSlug = "DuckDB SQL Analizi",
+                    howItIsQueried = "Stres seviyesi ve uyku bozukluğu gruplarına göre ortalama uyku süresi, p25/p75 kalite bandı ve risk yüzdesi sorgulanır.",
+                    codeSnippet = """
+                        import duckdb
+
+                        con = duckdb.connect()
+                        con.register("sleep_tbl", df)
+                        cols = set(df.columns)
+                        disorder_col = "sleep_disorder" if "sleep_disorder" in cols else "'Genel'"
+                        duration_col = "sleep_duration" if "sleep_duration" in cols else target
+                        stress_col = "stress_level" if "stress_level" in cols else "0"
+
+                        sql = f'''
+                        SELECT {stress_col} AS stress_level,
+                               COALESCE(CAST({disorder_col} AS VARCHAR), 'None') AS sleep_disorder,
+                               COUNT(*) AS n_people,
+                               ROUND(AVG({duration_col}), 2) AS avg_duration_h,
+                               ROUND(QUANTILE_CONT({target}, 0.25), 2) AS q1_quality,
+                               ROUND(MEDIAN({target}), 2) AS med_quality,
+                               ROUND(QUANTILE_CONT({target}, 0.75), 2) AS q3_quality
+                        FROM sleep_tbl
+                        GROUP BY 1, 2
+                        ORDER BY stress_level DESC, med_quality ASC;
+                        '''
+                        print(con.execute(sql).df().to_string(index=False))
+                    """.trimIndent(),
+                    kaggleSearchUrl = searchUrl
+                )
+            )
+            "cosmetics" -> listOf(
+                KaggleQueryExample(
+                    title = "1. Kozmetik İçerik Karmaşıklığı EDA (IQR)",
+                    datasetSlug = chosen.slug,
+                    howItIsQueried = "Ürün içerik listesi parçalanıp bileşen sayısı, parfüm/sülfat/paraben bayrakları ve IQR dağılımı Aslen skoruyla kıyaslanır.",
+                    codeSnippet = """
+                        import glob, kagglehub, numpy as np, pandas as pd
+
+                        path = kagglehub.dataset_download("${chosen.slug}")
+                        csv_files = glob.glob(f"{path}/**/*.csv", recursive=True)
+                        df = pd.read_csv(csv_files[0])
+                        ing_col = next((c for c in df.columns if "ingredient" in c.lower()), df.columns[-1])
+                        txt = df[ing_col].fillna("").astype(str)
+
+                        df["ingredient_count"] = txt.apply(lambda s: len([t for t in s.split(",") if t.strip()]))
+                        df["fragrance_flag"] = txt.str.contains(r"fragrance|parfum|limonene|linalool", case=False, regex=True).astype(int)
+                        df["harsh_flag"] = txt.str.contains(r"paraben|sulfate|sodium lauryl|alcohol denat", case=False, regex=True).astype(int)
+                        df["active_acids"] = txt.str.contains(r"salicylic|glycolic|lactic|niacinamide|retinol", case=False, regex=True).astype(int)
+
+                        print(f"Boyut: {df.shape} | Eksik içerik: {(txt == '').mean()*100:.1f}%")
+                        q1, med, q3 = df["ingredient_count"].quantile([0.25, 0.50, 0.75])
+                        obs = $obsPy  # Aslen içerik karmaşıklık skoru (medyan referans: $medPy)
+                        print(f"Bileşen Medyan={med:.0f} | Q1={q1:.0f} | Q3={q3:.0f} | IQR={q3-q1:.0f}")
+                        print(f"Parfümlü oran: %{df['fragrance_flag'].mean()*100:.1f} | Aslen skor farkı: {obs - $medPy:+.1f}")
+                    """.trimIndent(),
+                    kaggleSearchUrl = chosen.url
+                ),
+                KaggleQueryExample(
+                    title = "2. TF-IDF + Logistic Regression · 5-Katlı CV",
+                    datasetSlug = chosen.slug,
+                    howItIsQueried = "İçindekiler metni TF-IDF n-gramları ve sayısal bayraklarla birleştirilir; $evalMetric ile hassas cilt uyumu tahminlenir.",
+                    codeSnippet = """
+                        import numpy as np
+                        from sklearn.compose import ColumnTransformer
+                        from sklearn.feature_extraction.text import TfidfVectorizer
+                        from sklearn.preprocessing import StandardScaler
+                        from sklearn.linear_model import LogisticRegression
+                        from sklearn.pipeline import Pipeline
+                        from sklearn.model_selection import StratifiedKFold, cross_validate
+
+                        target = "Sensitive" if "Sensitive" in df.columns else "fragrance_flag"
+                        y = df[target].fillna(0).astype(int)
+                        X = df[[ing_col, "ingredient_count", "active_acids"]].fillna({ing_col: ""})
+
+                        prep = ColumnTransformer([
+                            ("tfidf", TfidfVectorizer(ngram_range=(1, 2), max_features=2500, min_df=3), ing_col),
+                            ("num", StandardScaler(), ["ingredient_count", "active_acids"]),
+                        ])
+                        pipe = Pipeline([("prep", prep), ("clf", LogisticRegression(max_iter=1000, class_weight="balanced"))])
+                        cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+                        res = cross_validate(pipe, X, y, cv=cv, scoring=("roc_auc", "precision", "f1"))
+                        print(f"5-Fold ROC-AUC: {res['test_roc_auc'].mean():.3f} | Precision: {res['test_precision'].mean():.3f} | F1: {res['test_f1'].mean():.3f}")
+
+                        pipe.fit(X, y)
+                        vocab = np.array(list(pipe.named_steps["prep"].named_transformers_["tfidf"].get_feature_names_out()) + ["ingredient_count", "active_acids"])
+                        top_idx = np.argsort(pipe.named_steps["clf"].coef_[0])[-8:][::-1]
+                        print("En etkili bileşenler:", list(zip(vocab[top_idx], np.round(pipe.named_steps["clf"].coef_[0][top_idx], 2))))
+                    """.trimIndent(),
+                    kaggleSearchUrl = chosen.url
+                ),
+                KaggleQueryExample(
+                    title = "3. DuckDB SQL · Kategori Bazlı İçerik & Fiyat Riski",
+                    datasetSlug = "DuckDB SQL Analizi",
+                    howItIsQueried = "Kozmetik kategorileri medyan bileşen sayısı, parfüm oranı ve tahriş edici bayrak sıklığına göre sıralanır.",
+                    codeSnippet = """
+                        import duckdb
+
+                        con = duckdb.connect()
+                        con.register("cosmetics", df)
+                        cat_col = next((c for c in df.columns if c.lower() in ("label", "category", "product_type")), None)
+                        group_expr = f'"{cat_col}"' if cat_col else "'Tümü'"
+
+                        sql = f'''
+                        SELECT {group_expr} AS category,
+                               COUNT(*) AS products,
+                               ROUND(MEDIAN(ingredient_count), 1) AS med_ingredients,
+                               ROUND(QUANTILE_CONT(ingredient_count, 0.90), 1) AS p90_ingredients,
+                               ROUND(100.0 * AVG(fragrance_flag), 1) AS fragrance_pct,
+                               ROUND(100.0 * AVG(harsh_flag), 1) AS harsh_pct
+                        FROM cosmetics
+                        GROUP BY 1
+                        ORDER BY harsh_pct DESC, med_ingredients DESC
+                        LIMIT 12;
+                        '''
+                        print(con.execute(sql).df().to_string(index=False))
+                    """.trimIndent(),
                     kaggleSearchUrl = searchUrl
                 )
             )
             else -> listOf(
-                com.aslen.app.model.KaggleQueryExample(
-                    title = "${chosen.domain} Dağılım & Aykırı Değer Sorgusu",
+                KaggleQueryExample(
+                    title = "1. ${chosen.domain} Veri Yükleme & EDA (kagglehub + IQR)",
                     datasetSlug = chosen.slug,
-                    howItIsQueried = "Kaggle'da benzer sorular önce hedef metriğin çeyrekler arası dağılımı (IQR) ve grup ortalamalarıyla test edilir.",
-                    codeSnippet = "q1, q3 = df['metric'].quantile([0.25, 0.75])\noutliers = df[df['metric'] > q3 + 1.5 * (q3 - q1)]",
+                    howItIsQueried = "Veri seti kagglehub ile indirilir; şekil, eksik değer oranı, medyan/Q1/Q3/IQR dağılımı ve Aslen gözleminin (${formatNum(observedValue)} ${chosen.unit}) persentili hesaplanır.",
+                    codeSnippet = """
+                        import glob, kagglehub, numpy as np, pandas as pd
+
+                        path = kagglehub.dataset_download("${chosen.slug}")
+                        data_files = glob.glob(f"{path}/**/*.csv", recursive=True) + glob.glob(f"{path}/**/*.tsv", recursive=True)
+                        sep = "\t" if data_files[0].endswith(".tsv") else ","
+                        df = pd.read_csv(data_files[0], sep=sep, nrows=50000, low_memory=False)
+
+                        print(f"Boyut: {df.shape}")
+                        print("En çok eksik sütunlar (%):\n", (df.isna().mean() * 100).round(1).sort_values(ascending=False).head(8))
+
+                        num_cols = df.select_dtypes("number").columns.tolist()
+                        metric = num_cols[0]
+                        series = df[metric].dropna()
+                        q1, med, q3 = series.quantile([0.25, 0.50, 0.75])
+                        iqr = q3 - q1
+                        outliers = ((series < q1 - 1.5 * iqr) | (series > q3 + 1.5 * iqr)).sum()
+                        observed = $obsPy  # Aslen gözlenen değer (${chosen.unit})
+                        print(f"{metric} -> Medyan={med:.2f} | Q1={q1:.2f} | Q3={q3:.2f} | IQR={iqr:.2f} | Aykırı={outliers}")
+                        print(f"Aslen gözlem ({observed:.2f}) referans medyan ($medPy) farkı: {observed - $medPy:+.2f}")
+                    """.trimIndent(),
                     kaggleSearchUrl = chosen.url
                 ),
-                com.aslen.app.model.KaggleQueryExample(
-                    title = "Konuya Özel Kaggle Veri Seti Araması",
-                    datasetSlug = "Kaggle Datasets Arama",
-                    howItIsQueried = "Sorduğun soruya doğrudan uyan açık veri setleri ve yüksek oylu Kaggle Notebook'ları listelenir.",
-                    codeSnippet = "df.pivot_table(index='category', values='target', aggfunc=['mean','std','count'])",
+                KaggleQueryExample(
+                    title = "2. Baseline ML Pipeline · 5-Katlı CV & SHAP",
+                    datasetSlug = chosen.slug,
+                    howItIsQueried = "Sayısal ve kategorik sütunlar otomatik ayrıştırılıp 5-katlı çapraz doğrulama ile $evalMetric hesaplanır ve özellik önemleri çıkarılır.",
+                    codeSnippet = """
+                        from sklearn.compose import ColumnTransformer
+                        from sklearn.preprocessing import OneHotEncoder, StandardScaler
+                        from sklearn.impute import SimpleImputer
+                        from sklearn.pipeline import Pipeline
+                        from sklearn.model_selection import KFold, train_test_split, cross_validate
+                        from sklearn.ensemble import RandomForestRegressor
+                        from sklearn.metrics import mean_absolute_error, r2_score
+
+                        target = num_cols[0]
+                        sub = df.dropna(subset=[target]).sample(min(len(df), 10000), random_state=42)
+                        X, y = sub.drop(columns=[target]), sub[target]
+                        num_f = X.select_dtypes("number").columns.tolist()
+                        cat_f = [c for c in X.select_dtypes(exclude="number").columns if X[c].nunique() <= 30]
+
+                        prep = ColumnTransformer([
+                            ("num", Pipeline([("imp", SimpleImputer(strategy="median")), ("scl", StandardScaler())]), num_f),
+                            ("cat", Pipeline([("imp", SimpleImputer(strategy="most_frequent")), ("ohe", OneHotEncoder(handle_unknown="ignore"))]), cat_f),
+                        ])
+                        pipe = Pipeline([("prep", prep), ("model", RandomForestRegressor(n_estimators=200, random_state=42, n_jobs=-1))])
+                        cv = KFold(n_splits=5, shuffle=True, random_state=42)
+                        scores = cross_validate(pipe, X, y, cv=cv, scoring=("neg_mean_absolute_error", "r2"))
+                        print(f"5-Fold MAE: {-scores['test_neg_mean_absolute_error'].mean():.3f} | R²: {scores['test_r2'].mean():.3f}")
+
+                        X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2, random_state=42)
+                        pipe.fit(X_tr, y_tr)
+                        preds = pipe.predict(X_te)
+                        print(f"Test MAE={mean_absolute_error(y_te, preds):.3f} | R²={r2_score(y_te, preds):.3f}")
+                        # SHAP: import shap; shap.TreeExplainer(pipe.named_steps["model"]).shap_values(pipe.named_steps["prep"].transform(X_te[:200]))
+                    """.trimIndent(),
+                    kaggleSearchUrl = chosen.url
+                ),
+                KaggleQueryExample(
+                    title = "3. DuckDB SQL · Grup Bazlı Anomali & Mann-Whitney Testi",
+                    datasetSlug = "DuckDB + SciPy",
+                    howItIsQueried = "Kategorik gruplarda çeyrekler arası dağılım ve üst uç anomaliler DuckDB SQL ile çekilip istatistiksel fark p-değeriyle test edilir.",
+                    codeSnippet = """
+                        import duckdb
+                        from scipy.stats import mannwhitneyu
+
+                        con = duckdb.connect()
+                        con.register("tbl", df)
+                        cat_cols = [c for c in df.select_dtypes(exclude="number").columns if 2 <= df[c].nunique() <= 20]
+                        gcol = cat_cols[0] if cat_cols else None
+
+                        if gcol:
+                            sql = f'''
+                            SELECT "{gcol}" AS grp, COUNT(*) AS n,
+                                   ROUND(QUANTILE_CONT("{metric}", 0.25), 2) AS q1,
+                                   ROUND(MEDIAN("{metric}"), 2) AS median,
+                                   ROUND(QUANTILE_CONT("{metric}", 0.75), 2) AS q3
+                            FROM tbl WHERE "{metric}" IS NOT NULL
+                            GROUP BY 1 ORDER BY median DESC LIMIT 10;
+                            '''
+                            print(con.execute(sql).df().to_string(index=False))
+                            top2 = df[gcol].value_counts().index[:2]
+                            a = df.loc[df[gcol] == top2[0], metric].dropna()
+                            b = df.loc[df[gcol] == top2[1], metric].dropna()
+                            stat, pval = mannwhitneyu(a, b, alternative="two-sided")
+                            print(f"Mann-Whitney U ({top2[0]} vs {top2[1]}): U={stat:.0f}, p={pval:.4g}")
+                    """.trimIndent(),
                     kaggleSearchUrl = searchUrl
                 )
             )
@@ -288,27 +715,42 @@ class KaggleReferenceEngine(private val context: Context) {
      * 1 Tık Kaggle'a yüklenebilir standart ZIP paketi üretir:
      * - dataset-metadata.json
      * - labels.csv
-     * - images/ (varsa kaydedilmiş görseller)
+     * - images/obs_*.jpg (varsa kaydedilmiş görseller)
+     * - aslen_starter_notebook.ipynb (Jupyter Notebook v4)
+     * - README.md (Türkçe + İngilizce veri seti kartı)
      */
     fun exportKaggleZip(history: List<AnalysisResult>): File {
         val outFile = File(context.cacheDir, "aslen-kaggle-dataset-${System.currentTimeMillis()}.zip")
-        val metadataJson = """
-            {
-              "title": "Aslen Personal Observation & CV Dataset",
-              "id": "aslen-user/aslen-observations",
-              "licenses": [{"name": "CC0-1.0"}],
-              "description": "Aslen Android uygulaması ile toplanmış cihaz-içi ML Kit etiketli görsel ve veri bilimi gözlem seti."
-            }
-        """.trimIndent()
+        val metadataJson = JSONObject()
+            .put("title", "Aslen Personal Observation & CV Dataset")
+            .put("id", "aslen-user/aslen-observations")
+            .put(
+                "licenses",
+                JSONArray().put(JSONObject().put("name", "CC0-1.0"))
+            )
+            .put(
+                "description",
+                "Aslen Android uygulaması ile toplanmış cihaz-içi ML Kit etiketli görsel ve veri bilimi gözlem seti. " +
+                    "İçerik: labels.csv, images/, çalıştırılabilir aslen_starter_notebook.ipynb ve Türkçe/İngilizce README.md."
+            )
+            .toString(2)
 
         val csvBuilder = StringBuilder()
         csvBuilder.appendLine("id,timestamp_ms,title,domain,kaggle_ref_slug,observed_value,percentile,brightness,green_pct,yellow_brown_pct,myth_verdict,image_file")
+
+        val referencedSlugs = history
+            .mapNotNull { it.kaggleInsight?.slug?.takeIf(String::isNotBlank) }
+            .distinct()
+        val domains = history
+            .map { it.kaggleInsight?.domain?.takeIf(String::isNotBlank) ?: "Genel" }
+            .distinct()
 
         ZipOutputStream(FileOutputStream(outFile)).use { zos ->
             zos.putNextEntry(ZipEntry("dataset-metadata.json"))
             zos.write(metadataJson.toByteArray(Charsets.UTF_8))
             zos.closeEntry()
 
+            var imageCount = 0
             history.forEachIndexed { idx, item ->
                 val imgEntryName = item.imagePath?.let { path ->
                     val f = File(path)
@@ -317,19 +759,33 @@ class KaggleReferenceEngine(private val context: Context) {
                         zos.putNextEntry(ZipEntry(entry))
                         f.inputStream().use { it.copyTo(zos) }
                         zos.closeEntry()
+                        imageCount += 1
                         entry
                     } else ""
                 } ?: ""
 
-                val cleanTitle = item.title.replace("\"", "'").replace(",", " ")
+                val cleanTitle = item.title
+                    .replace("\r", " ")
+                    .replace("\n", " ")
+                    .replace("\"", "'")
+                    .replace(",", " ")
                 val insight = item.kaggleInsight
+                val cleanDomain = (insight?.domain ?: "Genel")
+                    .replace("\r", " ")
+                    .replace("\n", " ")
+                    .replace("\"", "'")
+                val cleanSlug = (insight?.slug ?: "")
+                    .replace("\r", " ")
+                    .replace("\n", " ")
+                    .replace("\"", "'")
+
                 csvBuilder.appendLine(
                     listOf(
                         item.id,
                         item.timestampMillis,
                         "\"$cleanTitle\"",
-                        "\"${insight?.domain ?: "Genel"}\"",
-                        "\"${insight?.slug ?: ""}\"",
+                        "\"$cleanDomain\"",
+                        "\"$cleanSlug\"",
                         insight?.observedValue ?: 0.0,
                         insight?.percentile ?: 50,
                         item.vision.brightnessScore,
@@ -344,10 +800,317 @@ class KaggleReferenceEngine(private val context: Context) {
             zos.putNextEntry(ZipEntry("labels.csv"))
             zos.write(csvBuilder.toString().toByteArray(Charsets.UTF_8))
             zos.closeEntry()
+
+            val notebookJson = buildStarterNotebookJson(history, referencedSlugs, domains, imageCount)
+            zos.putNextEntry(ZipEntry("aslen_starter_notebook.ipynb"))
+            zos.write(notebookJson.toByteArray(Charsets.UTF_8))
+            zos.closeEntry()
+
+            val readmeMd = buildReadmeMarkdown(history, referencedSlugs, domains, imageCount)
+            zos.putNextEntry(ZipEntry("README.md"))
+            zos.write(readmeMd.toByteArray(Charsets.UTF_8))
+            zos.closeEntry()
         }
         return outFile
     }
 
+    private fun buildStarterNotebookJson(
+        history: List<AnalysisResult>,
+        referencedSlugs: List<String>,
+        domains: List<String>,
+        imageCount: Int
+    ): String {
+        val primarySlug = referencedSlugs.firstOrNull() ?: "openfoodfacts/world-food-facts"
+        val slugListMarkdown = if (referencedSlugs.isEmpty()) {
+            "- `openfoodfacts/world-food-facts` (varsayılan referans / default reference)"
+        } else {
+            referencedSlugs.joinToString("\n") { "- `$it` (https://www.kaggle.com/datasets/$it)" }
+        }
+        val domainSummary = if (domains.isEmpty()) "Henüz kayıt yok / Empty" else domains.joinToString(", ")
+
+        val mdCell = makeMarkdownCell(
+            id = "aslen-overview",
+            text = """
+                # Aslen — Personal Observation & CV Starter Notebook
+
+                Bu notebook **Aslen** Android uygulaması tarafından dışa aktarılan gözlemleri keşfetmek, görselleştirmek ve referans Kaggle veri setleriyle kıyaslamak için otomatik üretilmiştir.
+                *This notebook was auto-generated by the Aslen Android app to explore observations, visualize on-device computer-vision metrics, and benchmark against reference Kaggle datasets.*
+
+                - **Toplam Gözlem / Observations:** `${history.size}`
+                - **Dahil Edilen Görsel / Images:** `$imageCount` (`images/obs_*.jpg`)
+                - **Alanlar / Domains:** $domainSummary
+
+                ## Referans Kaggle Veri Setleri / Referenced Kaggle Datasets
+                $slugListMarkdown
+            """.trimIndent()
+        )
+
+        val edaCell = makeCodeCell(
+            id = "aslen-eda",
+            code = """
+                import pandas as pd
+                import numpy as np
+                import matplotlib.pyplot as plt
+
+                plt.style.use("seaborn-v0_8-darkgrid" if "seaborn-v0_8-darkgrid" in plt.style.available else "default")
+
+                df = pd.read_csv("labels.csv")
+                print(f"Dataset shape: {df.shape}")
+                display(df.head(10))
+
+                print("\n--- Data Info ---")
+                df.info()
+
+                print("\n--- Missing Values ---")
+                print(df.isna().sum())
+
+                print("\n--- Numeric Summary ---")
+                display(df[["observed_value", "percentile", "brightness", "green_pct", "yellow_brown_pct"]].describe().round(2))
+
+                print("\n--- Domain Counts ---")
+                print(df["domain"].value_counts(dropna=False))
+
+                print("\n--- Myth Verdict Counts ---")
+                print(df["myth_verdict"].value_counts(dropna=False))
+            """.trimIndent()
+        )
+
+        val vizCell = makeCodeCell(
+            id = "aslen-viz",
+            code = """
+                # Distribution & percentile comparison across observed values and on-device CV metrics
+                fig, axes = plt.subplots(1, 3, figsize=(16, 4.5))
+
+                # 1) Observed value distribution with Q1 / Median / Q3
+                obs = df["observed_value"].dropna()
+                if len(obs) > 0:
+                    axes[0].hist(obs, bins=min(12, max(4, len(obs))), color="#38BDF8", edgecolor="#09090B", alpha=0.85)
+                    q1, med, q3 = obs.quantile([0.25, 0.50, 0.75])
+                    axes[0].axvline(med, color="#10B981", linestyle="--", linewidth=2, label=f"Median ({med:.1f})")
+                    axes[0].axvline(q1, color="#F59E0B", linestyle=":", linewidth=1.5, label=f"Q1 ({q1:.1f})")
+                    axes[0].axvline(q3, color="#EF4444", linestyle=":", linewidth=1.5, label=f"Q3 ({q3:.1f})")
+                    axes[0].legend(fontsize=8)
+                axes[0].set_title("Observed Value Distribution")
+                axes[0].set_xlabel("observed_value")
+
+                # 2) Percentile vs brightness scatter
+                scatter = axes[1].scatter(
+                    df["brightness"],
+                    df["percentile"],
+                    c=df["yellow_brown_pct"],
+                    cmap="YlOrBr",
+                    s=70,
+                    alpha=0.85,
+                    edgecolors="black",
+                    linewidth=0.5,
+                )
+                plt.colorbar(scatter, ax=axes[1], label="yellow_brown_pct")
+                axes[1].set_title("Brightness vs. Kaggle Percentile")
+                axes[1].set_xlabel("brightness (0-100)")
+                axes[1].set_ylabel("percentile (%)")
+
+                # 3) Average CV color ratios by domain
+                cv_means = df.groupby("domain")[["brightness", "green_pct", "yellow_brown_pct"]].mean()
+                if len(cv_means) > 0:
+                    cv_means.plot(kind="bar", ax=axes[2], color=["#38BDF8", "#10B981", "#F59E0B"])
+                    axes[2].tick_params(axis="x", rotation=25)
+                axes[2].set_title("Mean CV Metrics by Domain")
+                axes[2].set_ylabel("Score / Percent")
+
+                plt.tight_layout()
+                plt.show()
+
+                print("\n--- Correlation Matrix ---")
+                display(df[["observed_value", "percentile", "brightness", "green_pct", "yellow_brown_pct"]].corr().round(3))
+            """.trimIndent()
+        )
+
+        val mlCell = makeCodeCell(
+            id = "aslen-baseline-ml",
+            code = """
+                # Reference Kaggle benchmark via kagglehub + Scikit-learn baseline with cross-validation
+                import glob
+                try:
+                    import kagglehub
+                    ref_path = kagglehub.dataset_download("$primarySlug")
+                    ref_files = glob.glob(f"{ref_path}/**/*.csv", recursive=True) + glob.glob(f"{ref_path}/**/*.tsv", recursive=True)
+                    print(f"Downloaded reference dataset '$primarySlug' -> {len(ref_files)} tabular file(s) at {ref_path}")
+                    if ref_files:
+                        sep = "\t" if ref_files[0].endswith(".tsv") else ","
+                        ref_df = pd.read_csv(ref_files[0], sep=sep, nrows=5000, low_memory=False)
+                        print("Reference sample shape:", ref_df.shape)
+                except Exception as exc:
+                    print(f"kagglehub download skipped ({exc}). Continuing with local labels.csv.")
+
+                from sklearn.model_selection import cross_val_score, StratifiedKFold, KFold
+                from sklearn.ensemble import RandomForestClassifier, GradientBoostingRegressor
+                from sklearn.impute import SimpleImputer
+                from sklearn.pipeline import Pipeline
+
+                feature_cols = ["brightness", "green_pct", "yellow_brown_pct", "percentile"]
+                X = df[feature_cols].apply(pd.to_numeric, errors="coerce")
+
+                if len(df) < 6:
+                    print(f"Need at least 6 observations for reliable cross-validation (currently {len(df)}). Collect more items in Aslen!")
+                elif df["myth_verdict"].nunique() >= 2 and df["myth_verdict"].value_counts().min() >= 2:
+                    y = df["myth_verdict"].astype(str)
+                    n_splits = min(5, int(y.value_counts().min()))
+                    clf = Pipeline([
+                        ("imp", SimpleImputer(strategy="median")),
+                        ("rf", RandomForestClassifier(n_estimators=150, random_state=42, class_weight="balanced"))
+                    ])
+                    cv = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=42)
+                    scores = cross_val_score(clf, X, y, cv=cv, scoring="f1_weighted")
+                    print(f"RandomForestClassifier ({n_splits}-Fold Weighted F1): {scores.mean():.3f} ± {scores.std():.3f}")
+                    clf.fit(X, y)
+                    print("Feature importances:", dict(zip(feature_cols, clf.named_steps["rf"].feature_importances_.round(3))))
+                else:
+                    y = df["observed_value"].fillna(df["observed_value"].median())
+                    n_splits = min(5, len(df))
+                    reg = Pipeline([
+                        ("imp", SimpleImputer(strategy="median")),
+                        ("gbr", GradientBoostingRegressor(random_state=42))
+                    ])
+                    cv = KFold(n_splits=n_splits, shuffle=True, random_state=42)
+                    scores = cross_val_score(reg, X.drop(columns=["percentile"]), y, cv=cv, scoring="neg_mean_absolute_error")
+                    print(f"GradientBoostingRegressor ({n_splits}-Fold MAE): {-scores.mean():.3f} ± {scores.std():.3f}")
+                    reg.fit(X.drop(columns=["percentile"]), y)
+                    print("Feature importances:", dict(zip(feature_cols[:-1], reg.named_steps["gbr"].feature_importances_.round(3))))
+            """.trimIndent()
+        )
+
+        val notebook = JSONObject()
+            .put("nbformat", 4)
+            .put("nbformat_minor", 5)
+            .put(
+                "metadata",
+                JSONObject()
+                    .put(
+                        "kernelspec",
+                        JSONObject()
+                            .put("display_name", "Python 3")
+                            .put("language", "python")
+                            .put("name", "python3")
+                    )
+                    .put(
+                        "language_info",
+                        JSONObject()
+                            .put("name", "python")
+                            .put("version", "3.11")
+                            .put("mimetype", "text/x-python")
+                            .put("file_extension", ".py")
+                    )
+            )
+            .put(
+                "cells",
+                JSONArray()
+                    .put(mdCell)
+                    .put(edaCell)
+                    .put(vizCell)
+                    .put(mlCell)
+            )
+
+        return notebook.toString(2)
+    }
+
+    private fun makeMarkdownCell(id: String, text: String): JSONObject =
+        JSONObject()
+            .put("cell_type", "markdown")
+            .put("id", id)
+            .put("metadata", JSONObject())
+            .put("source", toNotebookSourceArray(text))
+
+    private fun makeCodeCell(id: String, code: String): JSONObject =
+        JSONObject()
+            .put("cell_type", "code")
+            .put("id", id)
+            .put("execution_count", JSONObject.NULL)
+            .put("metadata", JSONObject())
+            .put("outputs", JSONArray())
+            .put("source", toNotebookSourceArray(code))
+
+    private fun toNotebookSourceArray(content: String): JSONArray {
+        val lines = content.split("\n")
+        val arr = JSONArray()
+        lines.forEachIndexed { idx, line ->
+            arr.put(if (idx < lines.lastIndex) "$line\n" else line)
+        }
+        return arr
+    }
+
+    private fun buildReadmeMarkdown(
+        history: List<AnalysisResult>,
+        referencedSlugs: List<String>,
+        domains: List<String>,
+        imageCount: Int
+    ): String {
+        val exportedAt = SimpleDateFormat("yyyy-MM-dd HH:mm 'UTC'", Locale.US).format(Date())
+        val slugsBlock = if (referencedSlugs.isEmpty()) {
+            "- `openfoodfacts/world-food-facts`"
+        } else {
+            referencedSlugs.joinToString("\n") { "- `$it` — https://www.kaggle.com/datasets/$it" }
+        }
+        val domainText = if (domains.isEmpty()) "Genel / General" else domains.joinToString(", ")
+
+        return """
+            # Aslen Personal Observation & CV Dataset
+
+            > Dışa aktarım tarihi / Exported at: `$exportedAt` · Gözlem / Observations: `${history.size}` · Görsel / Images: `$imageCount` · Alanlar / Domains: $domainText
+
+            ## 🇹🇷 Türkçe — Genel Bakış
+            Bu ZIP paketi **Aslen** Android uygulaması tarafından üretilmiştir. Cihaz-içi Google ML Kit görsel ölçümleri, bilimsel doğrulama (hurafe/gerçek) kararları ve referans Kaggle dağılımındaki persentil konumları tek bir standart Kaggle veri seti yapısında sunulur.
+
+            ## 🇬🇧 English — Overview
+            This archive was exported by the **Aslen** Android app. It packages on-device Google ML Kit computer-vision metrics, fact-check verdicts, and benchmark percentiles against reference Kaggle datasets into a ready-to-upload Kaggle Dataset bundle.
+
+            ## Dosya Yapısı / File Structure
+            | Dosya / File | Açıklama / Description |
+            | --- | --- |
+            | `dataset-metadata.json` | Kaggle Datasets metadata tanımı / Kaggle metadata manifest (CC0-1.0) |
+            | `labels.csv` | Tüm gözlemlerin yapılandırılmış tablo verisi / Tabular observations & CV features |
+            | `images/obs_*.jpg` | Ekli gözlem fotoğrafları (varsa) / Captured observation images (if present) |
+            | `aslen_starter_notebook.ipynb` | EDA, görselleştirme, `kagglehub` kıyası ve baseline ML için hazır Jupyter Notebook v4 |
+            | `README.md` | Türkçe + İngilizce veri seti kartı / Bilingual dataset card |
+
+            ## `labels.csv` Sütun Sözlüğü / Column Dictionary
+            | Sütun / Column | Tip / Type | Açıklama / Description |
+            | --- | --- | --- |
+            | `id` | string | Gözlem kimliği / Short unique observation ID |
+            | `timestamp_ms` | int64 | Unix zaman damgası (ms) / Capture timestamp in milliseconds |
+            | `title` | string | Analiz başlığı / Analysis title |
+            | `domain` | string | Eşleşen veri alanı / Matched domain |
+            | `kaggle_ref_slug` | string | Kıyaslanan Kaggle veri seti slug'ı / Reference Kaggle dataset slug |
+            | `observed_value` | float | Gözlenen metrik değeri / Measured domain metric value |
+            | `percentile` | int | Referans dağılımdaki persentil (5–99) / Percentile rank in reference distribution |
+            | `brightness` | int | Cihaz-içi parlaklık skoru (0–100) / On-device brightness score |
+            | `green_pct` | int | Yeşil piksel oranı (%) / Green pixel ratio (%) |
+            | `yellow_brown_pct` | int | Sarı-kahve piksel oranı (%) / Yellow-brown pixel ratio (%) |
+            | `myth_verdict` | enum | Doğrulama sonucu (`TRUE`, `PARTIAL`, `MYTH`, `INFO`) |
+            | `image_file` | string | `images/obs_N.jpg` göreli yolu / Relative path inside archive |
+
+            ## Referans Kaggle Veri Setleri / Referenced Datasets
+            $slugsBlock
+
+            ## Kaggle & Google Colab Kullanımı / Quick Start
+            ### 1) Kaggle Datasets'e Yükleme / Upload to Kaggle Datasets
+            - **Web:** [kaggle.com/datasets](https://www.kaggle.com/datasets) → **New Dataset** → bu ZIP dosyasını sürükleyip bırakın.
+            - **CLI:**
+              ```bash
+              unzip aslen-kaggle-dataset-*.zip -d aslen-dataset
+              cd aslen-dataset
+              # dataset-metadata.json içindeki "id" alanını kendi kullanıcı adınızla güncelleyin
+              kaggle datasets create -p .
+              ```
+
+            ### 2) Starter Notebook'u Çalıştırma / Run `aslen_starter_notebook.ipynb`
+            - **Kaggle Notebooks:** Veri seti sayfasında **New Notebook** → **File → Import Notebook** → `aslen_starter_notebook.ipynb`.
+            - **Google Colab:** [colab.research.google.com](https://colab.research.google.com) → **Upload** → `aslen_starter_notebook.ipynb` ve yan panele `labels.csv` yükleyin.
+        """.trimIndent()
+    }
+
     private fun formatNum(v: Double): String =
-        if (v % 1.0 == 0.0) v.toInt().toString() else String.format("%.1f", v)
+        if (v % 1.0 == 0.0) v.toInt().toString() else String.format(Locale.US, "%.1f", v)
+
+    private fun formatPyNum(v: Double): String =
+        String.format(Locale.US, "%.2f", v)
 }

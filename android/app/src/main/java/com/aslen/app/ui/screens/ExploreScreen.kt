@@ -17,13 +17,13 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,6 +37,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.NorthEast
@@ -59,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -67,6 +69,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -80,13 +83,17 @@ import com.aslen.app.ui.components.AnalysisShimmerSkeleton
 import com.aslen.app.ui.components.AslenIconPillButton
 import com.aslen.app.ui.components.AslenPrimaryButton
 import com.aslen.app.ui.components.AslenSecondaryButton
+import com.aslen.app.ui.components.HandFanned3DDeck
 import com.aslen.app.ui.components.ProfilePillSelector
 import com.aslen.app.ui.components.QuickApiSettingsSheet
 import com.aslen.app.ui.components.pressScaleHaptic
 import com.aslen.app.ui.theme.AslenSpacing
 import com.aslen.app.ui.theme.AslenThemeTokens
+import com.aslen.app.ui.theme.KaggleIceBlue
 import com.aslen.app.ui.theme.ScienceEmerald
+import com.aslen.app.ui.theme.SurfaceCard
 import com.aslen.app.ui.theme.WarningAmber
+import com.aslen.app.ui.theme.tabular
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -143,7 +150,7 @@ fun ExploreScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(bottom = 28.dp),
+        contentPadding = PaddingValues(bottom = 36.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         // 1) Full-bleed Visual Editorial Hero fading seamlessly into Obsidian canvas
@@ -152,7 +159,7 @@ fun ExploreScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(316.dp)
+                    .height(312.dp)
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.aslen_hero_3d),
@@ -305,13 +312,11 @@ fun ExploreScreen(
             )
         }
 
-        // 3) Smoothly swapped Action Zone <-> Shimmer Analysis Skeleton (Zero Spinners)
+        // 3) Smoothly swapped Action Zone + 3D Deck <-> Shimmer Analysis Skeleton (Zero Spinners)
         item {
             AnimatedContent(
                 targetState = state.isAnalyzing,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = AslenSpacing.screenHorizontal),
+                modifier = Modifier.fillMaxWidth(),
                 transitionSpec = {
                     val bounce = spring<Float>(
                         dampingRatio = Spring.DampingRatioLowBouncy,
@@ -323,14 +328,34 @@ fun ExploreScreen(
                 label = "explore_analysis_state"
             ) { analyzing ->
                 if (analyzing) {
-                    AnalysisShimmerSkeleton(
-                        stepIndex = state.analyzeStepIndex + 1,
-                        stepText = state.analyzeStepText.ifBlank { "Görüntü ve kaynaklar inceleniyor…" }
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = AslenSpacing.screenHorizontal)
+                    ) {
+                        AnalysisShimmerSkeleton(
+                            stepIndex = state.analyzeStepIndex + 1,
+                            stepText = state.analyzeStepText.ifBlank { "Görüntü ve kaynaklar inceleniyor…" }
+                        )
+                    }
                 } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                        // Primary / Secondary Action Row
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                        // Primary / Secondary Action Row + Obsidian Query Input Bar inside 3D Spatial Plate
+                        val actionShape = RoundedCornerShape(24.dp)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = AslenSpacing.screenHorizontal)
+                                .spatialDepthRim(
+                                    cornerRadius = 24.dp,
+                                    rotationX = 1.4f,
+                                    topHighlightAlpha = 0.20f
+                                )
+                                .clip(actionShape)
+                                .background(SurfaceCard.copy(alpha = 0.92f))
+                                .padding(14.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -361,7 +386,6 @@ fun ExploreScreen(
                                 )
                             }
 
-                            // Sleek Obsidian Claim / Question Input Bar
                             OutlinedTextField(
                                 value = queryText,
                                 onValueChange = { queryText = it },
@@ -435,50 +459,73 @@ fun ExploreScreen(
                                     cursorColor = ScienceEmerald
                                 )
                             )
+                            }
                         }
 
-                        // 4) Curated Visual Editorial Sample Bento Grid (2x2)
+                        // 4) Tactile 3D Hand-Fanned Discovery Card Deck
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = AslenSpacing.screenHorizontal),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.Bottom
                             ) {
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
-                                        text = "ÖRNEK KEŞİFLER",
+                                        text = "3D KEŞİF DESTESİ",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = KaggleIceBlue
                                     )
                                     Text(
-                                        text = when (state.activeProfile) {
-                                            UserProfile.CHILD -> "Deneme resimleri"
-                                            UserProfile.ELDER_60 -> "Hazır örnekler"
-                                            else -> "Dokun ve canlı gör"
-                                        },
+                                        text = "Elde Tutulan Keşif Destesi",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = MaterialTheme.colorScheme.onBackground
                                     )
                                 }
-                            }
-
-                            val pairs = remember(samples) { samples.chunked(2) }
-                            pairs.forEach { rowItems ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    border = BorderStroke(1.dp, AslenThemeTokens.semantic.hairlineBorder)
                                 ) {
-                                    rowItems.forEach { scenario ->
-                                        EditorialSampleBentoCard(
-                                            scenario = scenario,
-                                            modifier = Modifier.weight(1f),
-                                            onClick = { onRunSample(scenario) }
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.AutoAwesome,
+                                            contentDescription = null,
+                                            tint = ScienceEmerald,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                        Text(
+                                            text = "${samples.size} Kart",
+                                            style = MaterialTheme.typography.labelSmall.tabular(),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
-                                    if (rowItems.size == 1) {
-                                        Spacer(Modifier.weight(1f))
-                                    }
                                 }
+                            }
+
+                            HandFanned3DDeck(
+                                items = samples,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = AslenSpacing.screenHorizontal),
+                                cardHeight = 300.dp,
+                                onCardSelected = onRunSample
+                            ) { sample, isFront, dragProgress ->
+                                val sampleIndex = remember(samples, sample.id) {
+                                    samples.indexOfFirst { it.id == sample.id }.coerceAtLeast(0)
+                                }
+                                SampleDeckCardFace(
+                                    sample = sample,
+                                    index = sampleIndex,
+                                    totalCount = samples.size,
+                                    isFront = isFront,
+                                    dragProgress = dragProgress
+                                )
                             }
                         }
                     }
@@ -497,90 +544,224 @@ fun ExploreScreen(
 }
 
 @Composable
-private fun EditorialSampleBentoCard(
-    scenario: SampleScenario,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
+private fun SampleDeckCardFace(
+    sample: SampleScenario,
+    index: Int,
+    totalCount: Int,
+    isFront: Boolean,
+    dragProgress: Float
 ) {
-    val drawableRes = when (scenario.id) {
+    val drawableRes = when (sample.id) {
         "coffee" -> R.drawable.card_coffee_3d
         "leaf" -> R.drawable.card_plant_3d
         "label" -> R.drawable.card_label_3d
         else -> R.drawable.card_myth_3d
     }
-    val shape = RoundedCornerShape(22.dp)
-
-    Surface(
-        modifier = modifier
-            .aspectRatio(0.88f)
-            .clip(shape)
-            .pressScaleHaptic(onClick = onClick),
-        shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, AslenThemeTokens.semantic.hairlineBorder),
-        shadowElevation = 0.dp,
-        tonalElevation = 0.dp
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Image(
-                painter = painterResource(id = drawableRes),
-                contentDescription = scenario.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+    val cardShape = RoundedCornerShape(24.dp)
+    val rimBrush = if (isFront) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = (0.30f + dragProgress * 0.16f).coerceAtMost(0.46f)),
+                ScienceEmerald.copy(alpha = 0.22f),
+                Color.White.copy(alpha = 0.06f)
             )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0f to Color.Black.copy(alpha = 0.16f),
-                                0.45f to Color.Transparent,
-                                1f to Color(0xEE09090B)
-                            )
+        )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.18f),
+                Color.White.copy(alpha = 0.05f)
+            )
+        )
+    }
+    val indexLabel = "${(index + 1).toString().padStart(2, '0')}/${totalCount.coerceAtLeast(1).toString().padStart(2, '0')}"
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(cardShape)
+            .background(SurfaceCard)
+            .border(1.dp, rimBrush, cardShape)
+    ) {
+        // Full-bleed photographic artwork
+        Image(
+            painter = painterResource(id = drawableRes),
+            contentDescription = sample.title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // Subtle top vignette for crisp glass pills
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(92.dp)
+                .align(Alignment.TopCenter)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color(0xB809090B),
+                            Color(0x4009090B),
+                            Color.Transparent
                         )
                     )
-            )
+                )
+        )
+
+        // Deep cinematic Obsidian bottom scrim for high-contrast typography
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color.Transparent,
+                            0.36f to Color(0x2809090B),
+                            0.68f to Color(0xCC09090B),
+                            1.0f to Color(0xF809090B)
+                        )
+                    )
+                )
+        )
+
+        // Top badges: Domain glass badge (left) & "Analiz Et" / "3D Deste" badge (right)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Surface(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(10.dp)
-                    .size(28.dp),
                 shape = CircleShape,
-                color = Color(0x99121216),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f))
+                color = Color(0xA8121216),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                shadowElevation = 0.dp,
+                tonalElevation = 0.dp
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Rounded.NorthEast,
-                        contentDescription = null,
-                        tint = Color(0xFFFAFAFA),
-                        modifier = Modifier.size(14.dp)
+                Text(
+                    text = sample.domainHint,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFFFAFAFA),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                )
+            }
+
+            if (isFront) {
+                Surface(
+                    shape = CircleShape,
+                    color = ScienceEmerald.copy(alpha = 0.94f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
+                    shadowElevation = 0.dp,
+                    tonalElevation = 0.dp
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Analiz Et",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = Color(0xFF042419),
+                            maxLines = 1
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.NorthEast,
+                            contentDescription = null,
+                            tint = Color(0xFF042419),
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
+                }
+            } else {
+                Surface(
+                    shape = CircleShape,
+                    color = Color(0xA8121216),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                    shadowElevation = 0.dp,
+                    tonalElevation = 0.dp
+                ) {
+                    Text(
+                        text = "3D Deste · $indexLabel",
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        color = Color(0xFFD4D4D8),
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                     )
                 }
             }
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+        }
+
+        // Bottom editorial typography
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = sample.title,
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.5).sp
+                ),
+                color = Color(0xFFFAFAFA),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = sample.subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color(0xFFE4E4E7).copy(alpha = 0.90f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(2.dp))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = Color(0x99121216),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
             ) {
                 Text(
-                    text = scenario.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = Color(0xFFFAFAFA),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = scenario.subtitle,
+                    text = sample.queryText,
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFFD4D4D8),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    color = Color(0xFFA1A1AA),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 )
             }
         }
     }
 }
+
+private fun Modifier.spatialDepthRim(
+    cornerRadius: Dp = 22.dp,
+    rotationX: Float = 0f,
+    rotationY: Float = 0f,
+    topHighlightAlpha: Float = 0.22f
+): Modifier = this
+    .graphicsLayer {
+        cameraDistance = 14f * density
+        this.rotationX = rotationX
+        this.rotationY = rotationY
+    }
+    .border(
+        width = 1.dp,
+        brush = Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = topHighlightAlpha),
+                Color.White.copy(alpha = 0.06f),
+                Color.White.copy(alpha = 0.02f)
+            )
+        ),
+        shape = RoundedCornerShape(cornerRadius)
+    )

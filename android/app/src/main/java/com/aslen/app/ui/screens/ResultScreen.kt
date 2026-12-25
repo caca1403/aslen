@@ -1,18 +1,17 @@
 package com.aslen.app.ui.screens
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
-import android.net.Uri
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -28,6 +27,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,17 +35,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Share
@@ -58,6 +59,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -67,28 +69,29 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aslen.app.model.AnalysisResult
-import com.aslen.app.model.KaggleInsight
 import com.aslen.app.model.MythVerdict
 import com.aslen.app.model.QuestionItem
 import com.aslen.app.model.UserProfile
 import com.aslen.app.ui.components.AmbientGlowBackdrop
 import com.aslen.app.ui.components.AslenIconPillButton
 import com.aslen.app.ui.components.AslenPrimaryButton
-import com.aslen.app.ui.components.AslenSecondaryButton
 import com.aslen.app.ui.components.AslenStepRow
 import com.aslen.app.ui.components.AslenVerdictCard
 import com.aslen.app.ui.components.EditorialCard
 import com.aslen.app.ui.components.FloatingGlassTtsBar
+import com.aslen.app.ui.components.HandFanned3DDeck
 import com.aslen.app.ui.components.InteractivePinnedPhoto
-import com.aslen.app.ui.components.KaggleHistogramCard
+import com.aslen.app.ui.components.KaggleWorkbenchSection
 import com.aslen.app.ui.components.PosterPreviewBottomSheet
 import com.aslen.app.ui.components.ProfilePillSelector
 import com.aslen.app.ui.components.VerdictPill
@@ -99,6 +102,7 @@ import com.aslen.app.ui.theme.AslenThemeTokens
 import com.aslen.app.ui.theme.KaggleIceBlue
 import com.aslen.app.ui.theme.MythCoral
 import com.aslen.app.ui.theme.ScienceEmerald
+import com.aslen.app.ui.theme.SurfaceCard
 import com.aslen.app.ui.theme.WarningAmber
 import com.aslen.app.ui.theme.parseHexColorSafe
 import com.aslen.app.ui.theme.tabular
@@ -119,14 +123,19 @@ fun ResultScreen(
     onSharePosterFile: (File) -> Unit,
     onExportKaggleZip: () -> Unit
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
 
     var selectedPinId by remember(result.id) { mutableStateOf(result.vision.pins.firstOrNull()?.id) }
     var activeModuleTab by remember(result.id) { mutableIntStateOf(0) }
+    var selectedMlProjectIndex by remember(result.id) { mutableIntStateOf(0) }
     var showPosterSheet by remember { mutableStateOf(false) }
     var isGeneratingPoster by remember { mutableStateOf(false) }
     var posterFile by remember(result.id) { mutableStateOf<File?>(null) }
+
+    val density = LocalDensity.current
+    val floatingHeaderOffsetPx = WindowInsets.statusBars.getTop(density) +
+        with(density) { 68.dp.roundToPx() }
 
     val dominantColor = remember(result.vision.dominantHex) {
         parseHexColorSafe(result.vision.dominantHex, fallback = ScienceEmerald)
@@ -158,6 +167,7 @@ fun ResultScreen(
 
         // 2) Scrollable Bento Editorial Content
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -190,7 +200,16 @@ fun ResultScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     if (bitmap != null) {
-                        Box(modifier = Modifier.fillMaxWidth()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .spatialDepthRim(
+                                    cornerRadius = 24.dp,
+                                    rotationX = 1.4f,
+                                    topHighlightAlpha = 0.24f
+                                )
+                                .clip(RoundedCornerShape(24.dp))
+                        ) {
                             InteractivePinnedPhoto(
                                 bitmap = bitmap,
                                 pins = result.vision.pins,
@@ -208,13 +227,15 @@ fun ResultScreen(
                     }
 
                     EditorialCard(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .spatialDepthRim(
+                                cornerRadius = 22.dp,
+                                topHighlightAlpha = 0.20f,
+                                accentTint = if (bitmap == null) dominantColor.copy(alpha = 0.34f) else null
+                            ),
                         cornerRadius = 22.dp,
-                        borderColor = if (bitmap == null) {
-                            dominantColor.copy(alpha = 0.28f)
-                        } else {
-                            AslenThemeTokens.semantic.hairlineBorder
-                        },
+                        borderColor = Color.Transparent,
                         contentPadding = PaddingValues(18.dp)
                     ) {
                         if (bitmap == null) {
@@ -279,8 +300,14 @@ fun ResultScreen(
                     EditorialCard(
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxHeight(),
+                            .fillMaxHeight()
+                            .spatialDepthRim(
+                                cornerRadius = 22.dp,
+                                rotationY = 2.4f,
+                                topHighlightAlpha = 0.20f
+                            ),
                         cornerRadius = 22.dp,
+                        borderColor = Color.Transparent,
                         contentPadding = PaddingValues(16.dp)
                     ) {
                         VerificationConfidenceBar(
@@ -311,8 +338,14 @@ fun ResultScreen(
                     EditorialCard(
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxHeight(),
+                            .fillMaxHeight()
+                            .spatialDepthRim(
+                                cornerRadius = 22.dp,
+                                rotationY = -2.4f,
+                                topHighlightAlpha = 0.20f
+                            ),
                         cornerRadius = 22.dp,
+                        borderColor = Color.Transparent,
                         contentPadding = PaddingValues(16.dp)
                     ) {
                         Text(
@@ -381,40 +414,134 @@ fun ResultScreen(
                 }
             }
 
-            // 3. Modüler Keşif Sekmeleri (compact pill switcher)
+            // 2.5) 1-Tap Ice Blue Discovery Strip for Data Science & Kaggle Studio
             item {
-                val tabs = listOf("Neden?", "Ne Yapmalıyım?", "Hurafe & Kaynak")
+                AnimatedVisibility(
+                    visible = activeModuleTab != 3,
+                    enter = fadeIn(tween(200)) + expandVertically(tween(220)),
+                    exit = fadeOut(tween(140)) + shrinkVertically(tween(180))
+                ) {
+                    val studioSubtitle = result.kaggleInsight?.let { insight ->
+                        "${insight.domain} · %${insight.percentile} persentil · Kod + .ipynb ZIP"
+                    } ?: "Notebook (.ipynb), CSV ve dataset metadata tek tıkla hazır"
+
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = AslenSpacing.screenHorizontal)
+                            .spatialDepthRim(
+                                cornerRadius = 18.dp,
+                                rotationX = 1.2f,
+                                topHighlightAlpha = 0.24f,
+                                accentTint = KaggleIceBlue.copy(alpha = 0.44f)
+                            )
+                            .clip(RoundedCornerShape(18.dp))
+                            .pressScaleHaptic {
+                                activeModuleTab = 3
+                                scope.launch {
+                                    listState.animateScrollToItem(
+                                        index = 5,
+                                        scrollOffset = -floatingHeaderOffsetPx
+                                    )
+                                }
+                            },
+                        shape = RoundedCornerShape(18.dp),
+                        color = KaggleIceBlue.copy(alpha = 0.11f),
+                        shadowElevation = 0.dp,
+                        tonalElevation = 0.dp
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(KaggleIceBlue.copy(alpha = 0.18f))
+                                    .border(1.dp, KaggleIceBlue.copy(alpha = 0.35f), RoundedCornerShape(11.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DataObject,
+                                    contentDescription = null,
+                                    tint = KaggleIceBlue,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(1.dp)
+                            ) {
+                                Text(
+                                    text = "Veri & Kaggle Stüdyosunu Aç",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = KaggleIceBlue,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = studioSubtitle,
+                                    style = MaterialTheme.typography.bodySmall.tabular(),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = null,
+                                tint = KaggleIceBlue,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 3. 4 Sleek Editorial Pill Tabs (ALWAYS visible on EVERY profile)
+            item {
+                val tabs = listOf("Neden?", "Çözüm", "Hurafe", "Veri & Kaggle")
+                val weights = listOf(0.90f, 0.88f, 0.88f, 1.48f)
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = AslenSpacing.screenHorizontal),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     tabs.forEachIndexed { idx, label ->
                         val selected = activeModuleTab == idx
+                        val isKaggleTab = idx == 3
+
                         val bg by animateColorAsState(
-                            targetValue = if (selected) {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                            } else {
-                                Color.Transparent
+                            targetValue = when {
+                                selected && isKaggleTab -> KaggleIceBlue.copy(alpha = 0.16f)
+                                selected -> MaterialTheme.colorScheme.surfaceContainerHigh
+                                else -> Color.Transparent
                             },
                             animationSpec = tween(200),
                             label = "module_tab_bg"
                         )
                         val border by animateColorAsState(
-                            targetValue = if (selected) {
-                                AslenThemeTokens.semantic.hairlineBorderStrong
-                            } else {
-                                AslenThemeTokens.semantic.hairlineBorder
+                            targetValue = when {
+                                selected && isKaggleTab -> KaggleIceBlue.copy(alpha = 0.55f)
+                                selected -> AslenThemeTokens.semantic.hairlineBorderStrong
+                                isKaggleTab -> KaggleIceBlue.copy(alpha = 0.24f)
+                                else -> AslenThemeTokens.semantic.hairlineBorder
                             },
                             animationSpec = tween(200),
                             label = "module_tab_border"
                         )
                         val textCol by animateColorAsState(
-                            targetValue = if (selected) {
-                                MaterialTheme.colorScheme.onSurface
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                            targetValue = when {
+                                selected && isKaggleTab -> KaggleIceBlue
+                                selected -> MaterialTheme.colorScheme.onSurface
+                                isKaggleTab -> KaggleIceBlue.copy(alpha = 0.86f)
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
                             },
                             animationSpec = tween(200),
                             label = "module_tab_text"
@@ -422,7 +549,7 @@ fun ResultScreen(
 
                         Surface(
                             modifier = Modifier
-                                .weight(1f)
+                                .weight(weights[idx])
                                 .clip(RoundedCornerShape(14.dp))
                                 .pressScaleHaptic { activeModuleTab = idx },
                             shape = RoundedCornerShape(14.dp),
@@ -432,7 +559,7 @@ fun ResultScreen(
                             tonalElevation = 0.dp
                         ) {
                             Box(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -441,6 +568,7 @@ fun ResultScreen(
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                     color = textCol,
                                     maxLines = 1,
+                                    softWrap = false,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
@@ -468,68 +596,34 @@ fun ResultScreen(
                     label = "result_module_content"
                 ) { tab ->
                     when (tab) {
-                        0 -> WhyQuestionsModule(
+                        0 -> WhyQuestionsDeckModule(
+                            resultId = result.id,
                             questions = result.questions,
-                            isElder = activeProfile == UserProfile.ELDER_60
+                            isElder = activeProfile == UserProfile.ELDER_60,
+                            onStartMlProject = { qIndex ->
+                                selectedMlProjectIndex = qIndex
+                                activeModuleTab = 3
+                                scope.launch {
+                                    listState.animateScrollToItem(
+                                        index = 5,
+                                        scrollOffset = -floatingHeaderOffsetPx
+                                    )
+                                }
+                            }
                         )
                         1 -> ActionPlanModule(
                             result = result,
                             isElder = activeProfile == UserProfile.ELDER_60
                         )
-                        else -> MythAndSourcesModule(result = result)
-                    }
-                }
-            }
-
-            // 4. Alt Bölüm — Kaggle Veri Seti Köprüsü & Tek Tık ZIP Export
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = AslenSpacing.screenHorizontal),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    val insight = result.kaggleInsight
-                    if (insight != null) {
-                        KaggleBridgeSection(
-                            insight = insight,
-                            isDeepScience = activeProfile == UserProfile.DEEP_SCIENCE,
-                            onOpenUrl = { url ->
-                                runCatching {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                                }
-                            },
-                            onCopyCode = { code ->
-                                val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                cb.setPrimaryClip(ClipData.newPlainText("aslen_kaggle_code", code))
-                            },
+                        2 -> MythAndSourcesModule(
+                            result = result,
+                            confidencePercent = confidencePercent
+                        )
+                        else -> KaggleStudioTabModule(
+                            result = result,
+                            initialMlIndex = selectedMlProjectIndex,
                             onExportKaggleZip = onExportKaggleZip
                         )
-                    } else {
-                        EditorialCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            borderColor = KaggleIceBlue.copy(alpha = 0.28f),
-                            contentPadding = PaddingValues(18.dp)
-                        ) {
-                            Text(
-                                text = "KAGGLE VERİ SETİ KÖPRÜSÜ",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = KaggleIceBlue
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = "Tüm analiz hafızanı tek tıkla Kaggle uyumlu ZIP paketi olarak dışa aktar.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(Modifier.height(12.dp))
-                            AslenPrimaryButton(
-                                text = "Kaggle ZIP Dışa Aktar",
-                                icon = Icons.Rounded.Download,
-                                fullWidth = true,
-                                onClick = onExportKaggleZip
-                            )
-                        }
                     }
                 }
             }
@@ -619,159 +713,317 @@ fun ResultScreen(
 }
 
 @Composable
-private fun WhyQuestionsModule(
+private fun WhyQuestionsDeckModule(
+    resultId: String,
     questions: List<QuestionItem>,
-    isElder: Boolean
+    isElder: Boolean,
+    onStartMlProject: (Int) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (questions.isEmpty()) {
-            EditorialCard(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = "Bu inceleme için ek merak sorusu oluşturulmadı.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+    val depthByQuestion = remember(resultId) { mutableStateMapOf<String, Int>() }
+
+    if (questions.isEmpty()) {
+        EditorialCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .spatialDepthRim(cornerRadius = 22.dp, topHighlightAlpha = 0.20f),
+            cornerRadius = 22.dp,
+            borderColor = Color.Transparent,
+            contentPadding = PaddingValues(18.dp)
+        ) {
+            Text(
+                text = "MERAK DESTESİ",
+                style = MaterialTheme.typography.labelSmall,
+                color = ScienceEmerald
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "Bu inceleme için ek merak sorusu oluşturulmadı.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    } else {
+        HandFanned3DDeck(
+            items = questions,
+            modifier = Modifier.fillMaxWidth(),
+            cardHeight = 396.dp,
+            onCardSelected = { q ->
+                val current = depthByQuestion[q.question] ?: 0
+                depthByQuestion[q.question] = (current + 1) % 3
             }
-        } else {
-            questions.forEach { q ->
-                EditorialQuestionDepthCard(q = q, isElder = isElder)
+        ) { q, isFront, dragProgress ->
+            val qIndex = remember(questions, q.question) {
+                questions.indexOfFirst { it.question == q.question }.coerceAtLeast(0)
             }
+            val selectedDepth = depthByQuestion[q.question] ?: 0
+
+            Question3DDeckCardFace(
+                q = q,
+                index = qIndex,
+                totalCount = questions.size,
+                selectedDepth = selectedDepth,
+                isFront = isFront,
+                dragProgress = dragProgress,
+                isElder = isElder,
+                onSelectDepth = { newDepth -> depthByQuestion[q.question] = newDepth },
+                onStartMlProject = { onStartMlProject(qIndex) }
+            )
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EditorialQuestionDepthCard(
+private fun Question3DDeckCardFace(
     q: QuestionItem,
-    isElder: Boolean
+    index: Int,
+    totalCount: Int,
+    selectedDepth: Int,
+    isFront: Boolean,
+    dragProgress: Float,
+    isElder: Boolean,
+    onSelectDepth: (Int) -> Unit,
+    onStartMlProject: () -> Unit
 ) {
-    var depth by remember(q.question) { mutableIntStateOf(0) }
     val depths = listOf("30 sn", "Orta", "Derin")
-
-    EditorialCard(
-        modifier = Modifier.fillMaxWidth(),
-        cornerRadius = 22.dp,
-        contentPadding = PaddingValues(18.dp)
-    ) {
-        Text(
-            text = q.question,
-            style = if (isElder) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface
+    val cardShape = RoundedCornerShape(24.dp)
+    val indexLabel = "${(index + 1).toString().padStart(2, '0')}/${totalCount.coerceAtLeast(1).toString().padStart(2, '0')}"
+    val rimBrush = if (isFront) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = (0.28f + dragProgress * 0.16f).coerceAtMost(0.46f)),
+                ScienceEmerald.copy(alpha = (0.36f + dragProgress * 0.22f).coerceAtMost(0.60f)),
+                Color.White.copy(alpha = 0.06f)
+            )
         )
-        Spacer(Modifier.height(12.dp))
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.16f),
+                Color.White.copy(alpha = 0.04f)
+            )
+        )
+    }
 
-        // Compact 30sn / Orta / Derin pill switcher
-        Row(
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(cardShape)
+            .background(SurfaceCard)
+            .border(1.dp, rimBrush, cardShape)
+    ) {
+        // Subtle editorial top emerald tint for active card depth
+        Box(
             modifier = Modifier
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .border(1.dp, AslenThemeTokens.semantic.hairlineBorder, CircleShape)
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                .fillMaxWidth()
+                .height(84.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            ScienceEmerald.copy(alpha = if (isFront) 0.14f else 0.04f),
+                            Color.Transparent
+                        )
+                    )
+                )
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 18.dp, vertical = 16.dp)
         ) {
-            depths.forEachIndexed { idx, label ->
-                val selected = depth == idx
-                val bg by animateColorAsState(
-                    targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                    animationSpec = tween(200),
-                    label = "depth_bg"
-                )
-                val fg by animateColorAsState(
-                    targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    animationSpec = tween(200),
-                    label = "depth_fg"
-                )
+            // Top Meta Row: Card index + inline depth hint
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Surface(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .pressScaleHaptic { depth = idx },
                     shape = CircleShape,
-                    color = bg,
-                    shadowElevation = 0.dp,
-                    tonalElevation = 0.dp
+                    color = ScienceEmerald.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, ScienceEmerald.copy(alpha = 0.34f))
                 ) {
                     Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = fg,
-                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp)
+                        text = indexLabel,
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        color = ScienceEmerald,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
-            }
-        }
 
-        Spacer(Modifier.height(12.dp))
-
-        val answer = when (depth) {
-            0 -> q.shortAnswer30s
-            1 -> q.mediumAnswer
-            else -> q.deepAnswer
-        }
-        AnimatedContent(
-            targetState = answer,
-            transitionSpec = {
-                val bounce = spring<Float>(
-                    dampingRatio = Spring.DampingRatioLowBouncy,
-                    stiffness = Spring.StiffnessMediumLow
-                )
-                (fadeIn(tween(220)) + androidx.compose.animation.scaleIn(initialScale = 0.98f, animationSpec = bounce)) togetherWith
-                    fadeOut(tween(150))
-            },
-            label = "depth_answer"
-        ) { text ->
-            Text(
-                text = text,
-                style = if (isElder) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        }
-
-        if (q.whatIfNot.isNotBlank()) {
-            Spacer(Modifier.height(12.dp))
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = ScienceEmerald.copy(alpha = 0.1f),
-                border = BorderStroke(1.dp, ScienceEmerald.copy(alpha = 0.28f))
-            ) {
+                // Inline 30 sn · Orta · Derin depth pill switcher
                 Row(
-                    modifier = Modifier.padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.Top
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .border(1.dp, AslenThemeTokens.semantic.hairlineBorder, CircleShape)
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Lightbulb,
-                        contentDescription = null,
-                        tint = ScienceEmerald,
-                        modifier = Modifier
-                            .padding(top = 2.dp)
-                            .size(16.dp)
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = "YA OLMASAYDI?",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ScienceEmerald
+                    depths.forEachIndexed { idx, label ->
+                        val selected = selectedDepth == idx
+                        val bg by animateColorAsState(
+                            targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                            animationSpec = tween(180),
+                            label = "card_depth_bg"
                         )
-                        Text(
-                            text = q.whatIfNot,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface
+                        val fg by animateColorAsState(
+                            targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            animationSpec = tween(180),
+                            label = "card_depth_fg"
                         )
+                        Surface(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .pressScaleHaptic { onSelectDepth(idx) },
+                            shape = CircleShape,
+                            color = bg,
+                            shadowElevation = 0.dp,
+                            tonalElevation = 0.dp
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = fg,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        if (q.sources.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+
+            // Bold question title
+            Text(
+                text = q.question,
+                style = if (isElder) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
+
             Spacer(Modifier.height(10.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+
+            // Concise readable answer (scrollable for deep answers)
+            val answer = when (selectedDepth) {
+                0 -> q.shortAnswer30s
+                1 -> q.mediumAnswer
+                else -> q.deepAnswer
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
             ) {
-                q.sources.forEach { src ->
-                    MetaChip(src)
+                AnimatedContent(
+                    targetState = answer,
+                    transitionSpec = {
+                        val bounce = spring<Float>(
+                            dampingRatio = Spring.DampingRatioLowBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
+                        (fadeIn(tween(200)) + scaleIn(initialScale = 0.98f, animationSpec = bounce)) togetherWith
+                            fadeOut(tween(140))
+                    },
+                    label = "deck_depth_answer"
+                ) { text ->
+                    Text(
+                        text = text,
+                        style = if (isElder) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f)
+                    )
+                }
+            }
+
+            // Compact "Ya Olmasaydı?" callout box
+            if (q.whatIfNot.isNotBlank()) {
+                Spacer(Modifier.height(10.dp))
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = ScienceEmerald.copy(alpha = 0.11f),
+                    border = BorderStroke(1.dp, ScienceEmerald.copy(alpha = 0.30f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Lightbulb,
+                            contentDescription = null,
+                            tint = ScienceEmerald,
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .size(15.dp)
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(
+                                text = "YA OLMASAYDI?",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = ScienceEmerald
+                            )
+                            Text(
+                                text = q.whatIfNot,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 1-tap ML Project launcher jumping straight to Veri & Kaggle tab
+            Spacer(Modifier.height(10.dp))
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(13.dp))
+                    .pressScaleHaptic(onClick = onStartMlProject),
+                shape = RoundedCornerShape(13.dp),
+                color = KaggleIceBlue.copy(alpha = 0.13f),
+                border = BorderStroke(1.dp, KaggleIceBlue.copy(alpha = 0.38f)),
+                shadowElevation = 0.dp,
+                tonalElevation = 0.dp
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DataObject,
+                            contentDescription = null,
+                            tint = KaggleIceBlue,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "Bu Sorudan ML Projesi Başlat",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = KaggleIceBlue,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                        contentDescription = null,
+                        tint = KaggleIceBlue,
+                        modifier = Modifier.size(15.dp)
+                    )
                 }
             }
         }
@@ -792,8 +1044,15 @@ private fun ActionPlanModule(
     }
 
     EditorialCard(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .spatialDepthRim(
+                cornerRadius = 22.dp,
+                topHighlightAlpha = 0.20f,
+                accentTint = urgencyColor.copy(alpha = 0.30f)
+            ),
         cornerRadius = 22.dp,
+        borderColor = Color.Transparent,
         contentPadding = PaddingValues(18.dp)
     ) {
         Row(
@@ -881,7 +1140,10 @@ private fun ActionPlanModule(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MythAndSourcesModule(result: AnalysisResult) {
+private fun MythAndSourcesModule(
+    result: AnalysisResult,
+    confidencePercent: Int
+) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AslenVerdictCard(
             verdict = result.mythCheck.verdict,
@@ -890,10 +1152,27 @@ private fun MythAndSourcesModule(result: AnalysisResult) {
             sources = emptyList()
         )
 
+        EditorialCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .spatialDepthRim(cornerRadius = 22.dp, topHighlightAlpha = 0.20f),
+            cornerRadius = 22.dp,
+            borderColor = Color.Transparent,
+            contentPadding = PaddingValues(16.dp)
+        ) {
+            VerificationConfidenceBar(
+                verdict = result.mythCheck.verdict,
+                confidencePercent = confidencePercent
+            )
+        }
+
         if (result.mythCheck.sources.isNotEmpty()) {
             EditorialCard(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .spatialDepthRim(cornerRadius = 22.dp, topHighlightAlpha = 0.20f),
                 cornerRadius = 22.dp,
+                borderColor = Color.Transparent,
                 contentPadding = PaddingValues(16.dp)
             ) {
                 Text(
@@ -926,8 +1205,11 @@ private fun MythAndSourcesModule(result: AnalysisResult) {
 
         if (result.vision.labels.isNotEmpty() || result.vision.ocrText.isNotBlank()) {
             EditorialCard(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .spatialDepthRim(cornerRadius = 22.dp, topHighlightAlpha = 0.20f),
                 cornerRadius = 22.dp,
+                borderColor = Color.Transparent,
                 contentPadding = PaddingValues(16.dp)
             ) {
                 Text(
@@ -978,188 +1260,55 @@ private fun MythAndSourcesModule(result: AnalysisResult) {
 }
 
 @Composable
-private fun KaggleBridgeSection(
-    insight: KaggleInsight,
-    isDeepScience: Boolean,
-    onOpenUrl: (String) -> Unit,
-    onCopyCode: (String) -> Unit,
+private fun KaggleStudioTabModule(
+    result: AnalysisResult,
+    initialMlIndex: Int,
     onExportKaggleZip: () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Native Ice Blue Kaggle Histogram Card
-        KaggleHistogramCard(insight = insight)
-
-        // One-tap Dataset Link & Kaggle ZIP Export Row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            AslenSecondaryButton(
-                text = "Veri Seti",
-                icon = Icons.AutoMirrored.Rounded.OpenInNew,
-                onClick = { onOpenUrl(insight.url) },
-                modifier = Modifier.weight(1f)
-            )
-            Surface(
-                modifier = Modifier
-                    .weight(1.35f)
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .pressScaleHaptic(onClick = onExportKaggleZip),
-                shape = RoundedCornerShape(16.dp),
-                color = KaggleIceBlue.copy(alpha = 0.16f),
-                border = BorderStroke(1.dp, KaggleIceBlue.copy(alpha = 0.45f)),
-                shadowElevation = 0.dp,
-                tonalElevation = 0.dp
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Download,
-                        contentDescription = null,
-                        tint = KaggleIceBlue,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = "Kaggle ZIP Export",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = KaggleIceBlue,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+    val insight = result.kaggleInsight
+    if (insight != null) {
+        val safeMlIndex = if (insight.mlCards.isNotEmpty()) {
+            initialMlIndex.coerceAtLeast(0) % insight.mlCards.size
+        } else {
+            0
         }
-
-        // ML Problem Card Preview
-        insight.mlCards.firstOrNull()?.let { card ->
-            EditorialCard(
-                modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 22.dp,
-                borderColor = KaggleIceBlue.copy(alpha = 0.2f),
-                contentPadding = PaddingValues(16.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
-                        contentDescription = null,
-                        tint = KaggleIceBlue,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = "ML PROBLEM KARTI",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = KaggleIceBlue
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = card.question,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "${card.taskType} · Hedef: ${card.target}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = KaggleIceBlue
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "Model: ${card.suggestedModel} · Metrik: ${card.evaluationMetric}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        // Extra code snippet for Deep Science profile
-        if (isDeepScience) {
-            insight.kaggleQueries.firstOrNull()?.let { qEx ->
-                var copied by remember(qEx.codeSnippet) { mutableStateOf(false) }
-                EditorialCard(
-                    modifier = Modifier.fillMaxWidth(),
+        KaggleWorkbenchSection(
+            insight = insight,
+            onExportKaggleZip = onExportKaggleZip,
+            initialMlIndex = safeMlIndex,
+            modifier = Modifier.fillMaxWidth()
+        )
+    } else {
+        EditorialCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .spatialDepthRim(
                     cornerRadius = 22.dp,
-                    borderColor = AslenThemeTokens.semantic.hairlineBorder,
-                    contentPadding = PaddingValues(16.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Code,
-                                contentDescription = null,
-                                tint = KaggleIceBlue,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = qEx.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Surface(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .pressScaleHaptic {
-                                    onCopyCode(qEx.codeSnippet)
-                                    copied = true
-                                },
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            border = BorderStroke(1.dp, AslenThemeTokens.semantic.hairlineBorder)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
-                                    contentDescription = null,
-                                    tint = if (copied) ScienceEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Text(
-                                    text = if (copied) "Kopyalandı" else "Kopyala",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (copied) ScienceEmerald else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        color = AslenThemeTokens.semantic.codeSurface
-                    ) {
-                        Text(
-                            text = qEx.codeSnippet,
-                            color = AslenThemeTokens.semantic.onCodeSurface,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.5.sp,
-                            lineHeight = 17.sp,
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
-                }
-            }
+                    topHighlightAlpha = 0.22f,
+                    accentTint = KaggleIceBlue.copy(alpha = 0.36f)
+                ),
+            cornerRadius = 22.dp,
+            borderColor = Color.Transparent,
+            contentPadding = PaddingValues(18.dp)
+        ) {
+            Text(
+                text = "KAGGLE VERİ & NOTEBOOK STÜDYOSU",
+                style = MaterialTheme.typography.labelSmall,
+                color = KaggleIceBlue
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "Bu inceleme için özel dağılım verisi bulunamadı; yine de tüm analiz hafızanı .ipynb + CSV ZIP paketi olarak dışa aktarabilirsin.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(14.dp))
+            AslenPrimaryButton(
+                text = "Kaggle ZIP + Notebook İndir",
+                icon = Icons.Rounded.Download,
+                fullWidth = true,
+                onClick = onExportKaggleZip
+            )
         }
     }
 }
@@ -1181,3 +1330,27 @@ private fun MetaChip(text: String) {
         )
     }
 }
+
+private fun Modifier.spatialDepthRim(
+    cornerRadius: Dp = 22.dp,
+    rotationX: Float = 0f,
+    rotationY: Float = 0f,
+    topHighlightAlpha: Float = 0.22f,
+    accentTint: Color? = null
+): Modifier = this
+    .graphicsLayer {
+        cameraDistance = 14f * density
+        this.rotationX = rotationX
+        this.rotationY = rotationY
+    }
+    .border(
+        width = 1.dp,
+        brush = Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = topHighlightAlpha),
+                accentTint ?: Color.White.copy(alpha = 0.06f),
+                Color.White.copy(alpha = 0.02f)
+            )
+        ),
+        shape = RoundedCornerShape(cornerRadius)
+    )

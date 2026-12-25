@@ -77,7 +77,7 @@ class GeminiFlashClient {
         val effectiveWorker = settings.workerUrl.trim().ifBlank { BuildConfig.WORKER_URL.trim() }
         val effectiveKey = settings.geminiApiKey.trim().ifBlank { BuildConfig.GEMINI_API_KEY.trim() }
         val rawModel = settings.geminiModel.trim().ifBlank { BuildConfig.GEMINI_MODEL.ifBlank { "gemini-3.5-flash" } }
-        val effectiveModel = if (rawModel.startsWith("gemini-2.5")) "gemini-3.5-flash" else rawModel
+        val effectiveModel = rawModel
 
         val prompt = buildAnalysisPrompt(query, profile, vision, kaggle)
 
@@ -170,7 +170,7 @@ class GeminiFlashClient {
         val effectiveWorker = settings.workerUrl.trim().ifBlank { BuildConfig.WORKER_URL.trim() }
         val effectiveKey = settings.geminiApiKey.trim().ifBlank { BuildConfig.GEMINI_API_KEY.trim() }
         val rawModel = settings.geminiModel.trim().ifBlank { BuildConfig.GEMINI_MODEL.ifBlank { "gemini-3.5-flash" } }
-        val effectiveModel = if (rawModel.startsWith("gemini-2.5")) "gemini-3.5-flash" else rawModel
+        val effectiveModel = rawModel
 
         val localCriteria = listOf(
             CompareCriterion(
@@ -357,9 +357,11 @@ class GeminiFlashClient {
         - Etiketler: ${vision.labels.joinToString().ifBlank { "Yok (metin sorgusu)" }}
         - Okunan Metin (OCR): ${vision.ocrText.take(500).ifBlank { "Yok" }}
         - Renk/Işık Notu: ${vision.colorNote.ifBlank { "Yok" }}
+        - Sayısal CV Metrikleri: parlaklık=${vision.brightnessScore}/100, yeşil=%${vision.greenRatioPercent}, sarı/kahve=%${vision.yellowBrownRatioPercent}
         KAGGLE VERİ BAĞLAMI:
         - Alan: ${kaggle.domain} (${kaggle.slug}, ${kaggle.recordCount} kayıt)
         - Persentil: %${kaggle.percentile} (${kaggle.metricName}: ${kaggle.observedValue} ${kaggle.unit})
+        - Referans ML Yaklaşımı: ${kaggle.mlCards.firstOrNull()?.suggestedModel ?: "LightGBM"} | Metrik: ${kaggle.mlCards.firstOrNull()?.evaluationMetric ?: "F1 / RMSE"}
 
         DÖNDÜRECEĞİN JSON ŞEMASI:
         {
@@ -390,26 +392,29 @@ class GeminiFlashClient {
             "explanation": "Kısa, kanıtlı doğrulama",
             "sources": ["WHO / EFSA / TÜBİTAK / akademik kaynak"]
           },
-          "dataScienceProjectTitle": "Bu fotoğraf ve 3 sorudan doğan somut Veri Bilimi proje başlığı",
+          "dataScienceProjectTitle": "Doğrudan bu fotoğraf/soru ve CV metriklerinden doğan, portföylük ve somut Veri Bilimi proje başlığı (jenerik olmasın)",
           "dataScienceRoadmap": [
             {
-              "phase": "Aşama 1 · Veri & EDA",
-              "title": "Kısa adım başlığı",
-              "action": "Bu konuya özel hangi veri toplanır, hangi sütunlara bakılır",
-              "toolOrMethod": "Pandas / OpenCV / Kaggle"
+              "phase": "Aşama 1 · Veri Toplama & EDA",
+              "title": "Kısa, net adım başlığı",
+              "action": "Kullanılacak Kaggle veri seti, incelenecek gerçek sütun adları, eksik veri/IQR aykırı değer analizi ve gözlenen ${kaggle.observedValue} ${kaggle.unit} değeriyle kıyaslama stratejisi (2-3 somut cümle)",
+              "toolOrMethod": "kagglehub · Pandas · Seaborn / IQR"
             }
           ],
           "kaggleQueries": [
             {
-              "title": "Kaggle'da benzer soru nasıl sorgulanır?",
-              "datasetSlug": "gerçek veya arama terimi",
-              "howItIsQueried": "Veri bilimcilerin bu soruyu Kaggle veri setinde nasıl sorduğu (1-2 cümle)",
-              "codeSnippet": "2 satırlık gerçek Pandas veya SQL sorgu örneği",
-              "kaggleSearchUrl": "https://www.kaggle.com/search?q=..."
+              "title": "1. Kaggle Veri Yükleme & EDA (veya 2. Baseline ML + 5-Katlı CV / 3. DuckDB SQL veya OpenCV Özellik Çıkarımı)",
+              "datasetSlug": "${kaggle.slug}",
+              "howItIsQueried": "Bu betiğin kullanıcının fotoğrafı/sorusuyla doğrudan nasıl eşleştiğini ve hangi hipotezi/metriği test ettiğini açıklayan 1-2 cümle",
+              "codeSnippet": "15-25 satırlık GERÇEK, ÇALIŞTIRILABİLİR, çok satırlı Python kodu (JSON içinde \\n ile kaçışlı!). 1-2 satırlık oyuncak/stub kod YASAK. Script 1: kagglehub.dataset_download('${kaggle.slug}') + pandas yükleme + shape, eksik oran, medyan/Q1/Q3/IQR ve gözlenen değer persentil kıyası. Script 2: scikit-learn Pipeline + StratifiedKFold/KFold 5-katlı CV + LightGBM/RandomForest/LogisticRegression + değerlendirme metriği + özellik önemi/SHAP notu. Script 3 (isteğe bağlı, domain'e uygunsa): DuckDB SQL veya OpenCV görsel özellik çıkarımı.",
+              "kaggleSearchUrl": "https://www.kaggle.com/datasets/${kaggle.slug}"
             }
           ]
         }
-        Not: "questions" dizisinde tam 3 özgün soru, "dataScienceRoadmap" dizisinde tam 4 aşamalı proje ilerleme yönü, "kaggleQueries" dizisinde tam 2 somut Kaggle sorgu örneği üret.
+        VERİ BİLİMİ & KAGGLE KALİTE KURALLARI:
+        - "questions" dizisinde tam 3 özgün soru üret.
+        - "dataScienceRoadmap" dizisinde tam 4 detaylı aşama üret: (1) Aşama 1 · Veri Toplama & EDA, (2) Aşama 2 · Özellik Mühendisliği, (3) Aşama 3 · Modelleme & 5-Katlı CV, (4) Aşama 4 · Açıklanabilirlik (SHAP) & Ürünleştirme.
+        - "kaggleQueries" dizisinde tam 2 veya 3 adet, her biri 15-25 satırlık çalıştırılabilir Python betiği üret; tek/iki satırlık örnekler, sahte API'ler veya placeholder '...' bırakma. JSON içinde satır sonlarını \\n ile düzgün kaçışla ve çift tırnak çatışması yaratma.
     """.trimIndent()
 
     private fun parseVerdict(raw: String): MythVerdict {
