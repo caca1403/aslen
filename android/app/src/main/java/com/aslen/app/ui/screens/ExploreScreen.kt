@@ -2,36 +2,25 @@ package com.aslen.app.ui.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.NorthEast
-import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -44,7 +33,10 @@ import com.aslen.app.R
 import com.aslen.app.model.SampleScenario
 import com.aslen.app.model.UserProfile
 import com.aslen.app.ui.AslenUiState
-import com.aslen.app.ui.components.GlassCard
+import com.aslen.app.ui.components.AslenProfileSelector
+import com.aslen.app.ui.components.AslenSectionHeader
+import com.aslen.app.ui.components.AslenSurfaceCard
+import com.aslen.app.ui.theme.AslenSpacing
 import java.io.File
 
 @Composable
@@ -53,12 +45,10 @@ fun ExploreScreen(
     samples: List<SampleScenario>,
     onSelectProfile: (UserProfile) -> Unit,
     onImagePicked: (Uri, String) -> Unit,
-    onCameraCaptured: (Bitmap, String) -> Unit,
     onAskText: (String) -> Unit,
     onRunSample: (SampleScenario) -> Unit
 ) {
     val context = LocalContext.current
-    val isDark = state.activeProfile != UserProfile.ELDER_60 && state.settings.darkTheme
     var queryText by remember { mutableStateOf("") }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
 
@@ -92,293 +82,256 @@ fun ExploreScreen(
         if (granted) launchFullResCamera()
     }
 
-    val minButtonHeight = if (state.activeProfile == UserProfile.ELDER_60) 58.dp else 50.dp
+    val isElder = state.activeProfile == UserProfile.ELDER_60
+    val buttonMinHeight = if (isElder) 60.dp else 52.dp
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentPadding = PaddingValues(
+            horizontal = AslenSpacing.screenHorizontal,
+            vertical = AslenSpacing.lg
+        ),
+        verticalArrangement = Arrangement.spacedBy(AslenSpacing.xl)
     ) {
-        // 0) Dosya başlığı: marka adı + ince ayıraç, rozet/parlama yok
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom
-            ) {
-                Text(
-                    text = "Aslen",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = when (state.activeProfile) {
-                        UserProfile.CHILD -> "Bir resme bak, sana anlatalım"
-                        UserProfile.ELDER_60 -> "Fotoğrafını koy, sonucunu gösterelim"
-                        UserProfile.QUICK_20S -> "Fotoğraf koy, cevabı anında al"
-                        UserProfile.DEEP_SCIENCE -> "Kanıt dosyası · cihaz içi ölçüm + kaynak"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        // 1) Dosya kapağı: cam hero DEĞİL, kenarlıklı kâğıt kapak + iki düz düğme
-        item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f))
-                    .border(
-                        BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant),
-                        RoundedCornerShape(8.dp)
-                    )
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Text(
-                        text = "Her şeyin aslı,\ntek karede.",
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = when (state.activeProfile) {
-                            UserProfile.CHILD -> "Bir resim çek ya da merak ettiğin şeyi yaz. Sana hikaye gibi anlatalım."
-                            UserProfile.ELDER_60 -> "Fotoğrafınızı koyun ya da sorunuzu yazın. Sonucu büyük ve net gösterelim."
-                            UserProfile.QUICK_20S -> "Fotoğrafı koy ya da soruyu yaz. Cevabı anında, kısa ve net al."
-                            UserProfile.DEEP_SCIENCE -> "Fotoğrafı koy ya da iddiayı yaz. Önce cihazında ölçer, sonra kanıtıyla açıklar."
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = {
-                                val hasPerm = ContextCompat.checkSelfPermission(
-                                    context,
-                                    Manifest.permission.CAMERA
-                                ) == PackageManager.PERMISSION_GRANTED
-                                if (hasPerm) launchFullResCamera()
-                                else cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                            },
-                            modifier = Modifier
-                                .weight(1.35f)
-                                .heightIn(min = minButtonHeight),
-                            shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
-                            )
-                        ) {
-                            Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(19.dp))
-                            Spacer(Modifier.width(7.dp))
-                            Text(
-                                if (state.activeProfile == UserProfile.CHILD) "Resim Çek" else "Fotoğraf çek",
-                                fontWeight = FontWeight.Bold, maxLines = 1
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .weight(0.85f)
-                                .heightIn(min = minButtonHeight)
-                                .clip(RoundedCornerShape(8.dp))
-                                .border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
-                                .clickable {
-                                    galleryLauncher.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                    )
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    Icons.Rounded.PhotoLibrary,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    if (state.activeProfile == UserProfile.CHILD) "Hazır Resim Seç" else "Galeriden seç",
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold,
-                                    style = MaterialTheme.typography.labelLarge
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 2) Soru / iddia satırı: kenarlıklı düz form alanı
-        item {
-            GlassCard(
-                isDark = isDark,
-                cornerRadius = 8.dp,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(modifier = Modifier.weight(1f).padding(vertical = 8.dp)) {
-                        if (queryText.isEmpty()) {
-                            Text(
-                                text = when (state.activeProfile) {
-                                    UserProfile.CHILD -> "Merak ettiğin şeyi yaz…"
-                                    UserProfile.ELDER_60 -> "Sormak istediğiniz soruyu yazın…"
-                                    else -> "Bir iddia, etiket veya merak ettiğin soruyu yaz…"
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        BasicTextField(
-                            value = queryText,
-                            onValueChange = { queryText = it },
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                color = MaterialTheme.colorScheme.onSurface
-                            ),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            maxLines = 3,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.primary)
-                            .clickable(enabled = !state.isAnalyzing) { onAskText(queryText) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.ArrowForward,
-                            contentDescription = "İncele",
-                            tint = MaterialTheme.colorScheme.onPrimary
-                        )
-                    }
-                }
-            }
-        }
-
-        // 3) Profil seçici: hap değil, dosyaya işlenen dikdörtgen etiketler
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(UserProfile.entries) { profile ->
-                        val selected = state.activeProfile == profile
-                        val bg = if (selected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.surface
-                        }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(bg)
-                                .border(
-                                    1.dp,
-                                    if (selected) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.surfaceVariant,
-                                    RoundedCornerShape(8.dp)
-                                )
-                                .clickable { onSelectProfile(profile) }
-                                .padding(horizontal = 14.dp, vertical = 9.dp)
-                        ) {
-                            Text(
-                                text = profile.title,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (selected) MaterialTheme.colorScheme.onPrimary
-                                else MaterialTheme.colorScheme.onSurface,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                            )
-                        }
-                    }
-                }
-                Text(
-                    text = state.activeProfile.subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        // 4) 4 adımlı inceleme durumu
-        if (state.isAnalyzing) {
-            item {
-                GlassCard(isDark = isDark, cornerRadius = 8.dp, modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        LinearProgressIndicator(
-                            progress = { (state.analyzeStepIndex + 1) / 4f },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(8.dp)),
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = state.analyzeStepText,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-            }
-        }
-
-        // 5) Örnek dosyalar başlığı
+        // 1) Editorial Brand Header
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = when (state.activeProfile) {
-                        UserProfile.CHILD -> "Deneme resimleri"
-                        UserProfile.ELDER_60 -> "Örnekler"
-                        else -> "Örnek dosyalar"
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = if (state.activeProfile == UserProfile.CHILD) "Birine dokun, görelim"
-                    else "Birine dokun, incelemeyi başlat",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "Aslen",
+                        style = MaterialTheme.typography.displaySmall,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = state.activeProfile.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2
+                    )
+                }
             }
+        }
+
+        // 2) Profile Mode Selector (Single-tap audience adaptation)
+        item {
+            AslenProfileSelector(
+                selectedProfile = state.activeProfile,
+                onSelect = onSelectProfile,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        // 3) Hero Capture Card — single unmistakable primary action
+        item {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.extraLarge,
+                color = MaterialTheme.colorScheme.primaryContainer
+            ) {
+                Column(
+                    modifier = Modifier.padding(AslenSpacing.xl),
+                    verticalArrangement = Arrangement.spacedBy(AslenSpacing.md)
+                ) {
+                    Text(
+                        text = "Her şeyin aslı,\ntek karede.",
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Text(
+                        text = when (state.activeProfile) {
+                            UserProfile.CHILD -> "Bir resim çek ya da merak ettiğin şeyi sor. Sana hikâye gibi anlatalım."
+                            UserProfile.ELDER_60 -> "Fotoğrafınızı çekin ya da sorunuzu yazın. Büyük ve sesli gösterelim."
+                            UserProfile.QUICK_20S -> "Fotoğraf veya soru ver; 20 saniyede net özet ve 3 adım al."
+                            UserProfile.DEEP_SCIENCE -> "Fotoğrafı cihaz içi ölçümle tara, Kaggle dağılımı ve kaynakla incele."
+                        },
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+
+                    Spacer(Modifier.height(AslenSpacing.xs))
+
+                    // Primary CTA
+                    Button(
+                        onClick = {
+                            val hasPerm = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.CAMERA
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (hasPerm) launchFullResCamera()
+                            else cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = buttonMinHeight),
+                        shape = MaterialTheme.shapes.medium,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CameraAlt,
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = if (state.activeProfile == UserProfile.CHILD) "Resim Çek" else "Fotoğraf Çek ve İncele",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    // Secondary tonal CTA
+                    FilledTonalButton(
+                        onClick = {
+                            galleryLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = if (isElder) 56.dp else 48.dp),
+                        shape = MaterialTheme.shapes.medium,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            contentColor = MaterialTheme.colorScheme.primary
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PhotoLibrary,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Galeriden Fotoğraf Seç",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                }
+            }
+        }
+
+        // 4) Clean Question / Claim Input
+        item {
+            OutlinedTextField(
+                value = queryText,
+                onValueChange = { queryText = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = {
+                    Text(
+                        text = when (state.activeProfile) {
+                            UserProfile.CHILD -> "Merak ettiğin bir soru yaz…"
+                            UserProfile.ELDER_60 -> "Sormak istediğiniz soruyu yazın…"
+                            else -> "Bir iddia, etiket veya soru yaz…"
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                trailingIcon = {
+                    FilledIconButton(
+                        onClick = { if (queryText.isNotBlank()) onAskText(queryText) },
+                        enabled = !state.isAnalyzing && queryText.isNotBlank(),
+                        modifier = Modifier
+                            .padding(end = 4.dp)
+                            .size(40.dp),
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                            contentDescription = "İncele"
+                        )
+                    }
+                },
+                singleLine = true,
+                shape = MaterialTheme.shapes.large,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                )
+            )
+        }
+
+        // 5) Live 4-Step Analysis Progress (transparent waiting UX)
+        item {
+            AnimatedVisibility(visible = state.isAnalyzing) {
+                AslenSurfaceCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = state.analyzeStepText.ifBlank { "İnceleniyor…" },
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "${(state.analyzeStepIndex + 1).coerceIn(1, 4)}/4",
+                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { ((state.analyzeStepIndex + 1) / 4f).coerceIn(0.1f, 1f) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(CircleShape),
+                            color = MaterialTheme.colorScheme.secondary,
+                            trackColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                        )
+                    }
+                }
+            }
+        }
+
+        // 6) Sample Discovery Grid (2-column editorial photo cards)
+        item {
+            AslenSectionHeader(
+                title = when (state.activeProfile) {
+                    UserProfile.CHILD -> "Deneme resimleri"
+                    UserProfile.ELDER_60 -> "Hazır örnekler"
+                    else -> "Örnek keşifler"
+                },
+                subtitle = "Dokun ve Aslen'i tek saniyede canlı gör"
+            )
         }
 
         val pairs = samples.chunked(2)
         items(pairs) { rowItems ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(AslenSpacing.md)
             ) {
                 rowItems.forEach { scenario ->
-                    Bento3DScenarioCard(
+                    SampleEditorialCard(
                         scenario = scenario,
-                        isDark = isDark,
                         enabled = !state.isAnalyzing,
                         modifier = Modifier.weight(1f),
                         onClick = { onRunSample(scenario) }
@@ -389,13 +342,14 @@ fun ExploreScreen(
                 }
             }
         }
+
+        item { Spacer(Modifier.height(AslenSpacing.sm)) }
     }
 }
 
 @Composable
-private fun Bento3DScenarioCard(
+private fun SampleEditorialCard(
     scenario: SampleScenario,
-    isDark: Boolean,
     enabled: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
@@ -407,18 +361,19 @@ private fun Bento3DScenarioCard(
         else -> R.drawable.card_myth_3d
     }
 
-    GlassCard(
-        isDark = isDark,
-        cornerRadius = 22.dp,
-        modifier = modifier
-            .height(212.dp)
-            .clickable(enabled = enabled) { onClick() }
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(126.dp)
+                    .aspectRatio(1.22f)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             ) {
                 Image(
                     painter = painterResource(id = drawableRes),
@@ -426,44 +381,34 @@ private fun Bento3DScenarioCard(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.Transparent, Color(0x99070B11))
-                            )
-                        )
-                )
-                Box(
+                Surface(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(10.dp)
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(Color(0x99070B11))
-                        .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape),
-                    contentAlignment = Alignment.Center
+                        .size(30.dp),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f)
                 ) {
-                    Icon(
-                        Icons.Rounded.NorthEast,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(15.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.NorthEast,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 13.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.SpaceBetween
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Text(
                     text = scenario.title,
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

@@ -1,18 +1,25 @@
 package com.aslen.app.ui.screens
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.aslen.app.BuildConfig
 import com.aslen.app.model.AppSettings
 import com.aslen.app.model.UserProfile
+import com.aslen.app.ui.components.AslenSectionHeader
+import com.aslen.app.ui.components.AslenSurfaceCard
+import com.aslen.app.ui.theme.AslenSpacing
 
 @Composable
 fun SettingsScreen(
@@ -25,97 +32,139 @@ fun SettingsScreen(
     var model by remember(settings.geminiModel) { mutableStateOf(settings.geminiModel) }
     var darkTheme by remember(settings.darkTheme) { mutableStateOf(settings.darkTheme) }
     var autoSpeakElder by remember(settings.autoSpeakElder) { mutableStateOf(settings.autoSpeakElder) }
+    var showApiKey by remember { mutableStateOf(false) }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentPadding = PaddingValues(
+            horizontal = AslenSpacing.screenHorizontal,
+            vertical = AslenSpacing.lg
+        ),
+        verticalArrangement = Arrangement.spacedBy(AslenSpacing.lg)
     ) {
         item {
-            Text(
-                if (profile == UserProfile.DEEP_SCIENCE) "Ayarlar & AI Motoru" else "Ayarlar",
-                style = MaterialTheme.typography.headlineSmall
-            )
-            Text(
-                when (profile) {
-                    UserProfile.CHILD -> "Renk ve ses ayarlarını buradan yapabilirsin."
-                    UserProfile.ELDER_60 -> "Renk ve ses ayarlarını buradan yapabilirsiniz."
-                    UserProfile.DEEP_SCIENCE ->
-                        "Tek ana motor: Google Gemini Flash (AI Studio Free Tier) veya ücretsiz Cloudflare Worker URL'i."
-                    else -> "Renk ve ses ayarlarını buradan yapabilirsin."
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        // Teknik bağlantı alanları yalnızca Derin Bilim profiline gösterilir.
-        if (profile == UserProfile.DEEP_SCIENCE) {
-        item {
-            Card(
-                shape = RoundedCornerShape(8.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant)
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(
-                        value = workerUrl,
-                        onValueChange = { workerUrl = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Cloudflare Worker URL (Önerilen — Sıfır Anahtar)") },
-                        placeholder = { Text("https://aslen-ai.<hesap>.workers.dev") },
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = apiKey,
-                        onValueChange = { apiKey = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Veya doğrudan Gemini AI Studio API Key") },
-                        placeholder = { Text(if (BuildConfig.GEMINI_API_KEY.isNotBlank()) "Derleme anahtarı gömülü" else "AIza...") },
-                        visualTransformation = PasswordVisualTransformation(),
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = model,
-                        onValueChange = { model = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Gemini Model Adı") },
-                        placeholder = { Text("gemini-3.5-flash") },
-                        singleLine = true
-                    )
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = if (profile == UserProfile.DEEP_SCIENCE) "Ayarlar & AI Motoru" else "Ayarlar",
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    text = when (profile) {
+                        UserProfile.DEEP_SCIENCE -> "Gemini Flash API, Cloudflare Worker ve görünüm tercihleri."
+                        else -> "Görünüm ve sesli anlatım ayarların."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
-        } // teknik alanlar yalnızca Derin Bilim'de
 
         item {
-            Card(
-                shape = RoundedCornerShape(8.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant)
+            AslenSectionHeader(title = "Görünüm & Ses")
+        }
+
+        item {
+            AslenSurfaceCard(
+                modifier = Modifier.fillMaxWidth(),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                contentPadding = PaddingValues(vertical = 4.dp)
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Koyu arka plan", style = MaterialTheme.typography.titleSmall)
-                            Text("Büyük Yazı profilinde yazılar net görünsün diye açık renk kalır", style = MaterialTheme.typography.bodySmall)
-                        }
-                        Switch(checked = darkTheme, onCheckedChange = { darkTheme = it })
+                ListItem(
+                    modifier = Modifier.clickable(role = Role.Switch) { darkTheme = !darkTheme },
+                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    leadingContent = {
+                        Icon(
+                            imageVector = if (darkTheme) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    },
+                    headlineContent = { Text("Koyu Tema", style = MaterialTheme.typography.titleSmall) },
+                    supportingContent = { Text("Büyük Yazı profilinde yüksek kontrast için açık tema korunur") },
+                    trailingContent = {
+                        Switch(checked = darkTheme, onCheckedChange = null)
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Sesli anlatım", style = MaterialTheme.typography.titleSmall)
-                            Text("Sonuç açıldığında özet sesli okunur", style = MaterialTheme.typography.bodySmall)
-                        }
-                        Switch(checked = autoSpeakElder, onCheckedChange = { autoSpeakElder = it })
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
+                ListItem(
+                    modifier = Modifier.clickable(role = Role.Switch) { autoSpeakElder = !autoSpeakElder },
+                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    leadingContent = {
+                        Icon(
+                            imageVector = Icons.Rounded.RecordVoiceOver,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    },
+                    headlineContent = { Text("Otomatik Sesli Anlatım", style = MaterialTheme.typography.titleSmall) },
+                    supportingContent = { Text("Sonuç açıldığında özet metni Türkçe olarak sesli okunur") },
+                    trailingContent = {
+                        Switch(checked = autoSpeakElder, onCheckedChange = null)
+                    }
+                )
+            }
+        }
+
+        if (profile == UserProfile.DEEP_SCIENCE) {
+            item {
+                AslenSectionHeader(
+                    title = "Yapay Zekâ Bağlantısı",
+                    subtitle = "Anahtar yalnızca cihazında saklanır"
+                )
+            }
+            item {
+                AslenSurfaceCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OutlinedTextField(
+                            value = workerUrl,
+                            onValueChange = { workerUrl = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Cloudflare Worker URL") },
+                            placeholder = { Text("https://aslen-ai.<hesap>.workers.dev") },
+                            leadingIcon = { Icon(Icons.Rounded.Cloud, contentDescription = null) },
+                            singleLine = true,
+                            shape = MaterialTheme.shapes.medium
+                        )
+                        OutlinedTextField(
+                            value = apiKey,
+                            onValueChange = { apiKey = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Gemini AI Studio API Key") },
+                            placeholder = {
+                                Text(if (BuildConfig.GEMINI_API_KEY.isNotBlank()) "Derleme anahtarı gömülü" else "AIza...")
+                            },
+                            leadingIcon = { Icon(Icons.Rounded.Key, contentDescription = null) },
+                            trailingIcon = {
+                                IconButton(onClick = { showApiKey = !showApiKey }) {
+                                    Icon(
+                                        imageVector = if (showApiKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        contentDescription = if (showApiKey) "Gizle" else "Göster"
+                                    )
+                                }
+                            },
+                            visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
+                            singleLine = true,
+                            shape = MaterialTheme.shapes.medium
+                        )
+                        OutlinedTextField(
+                            value = model,
+                            onValueChange = { model = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Gemini Model Adı") },
+                            placeholder = { Text("gemini-3.5-flash") },
+                            leadingIcon = { Icon(Icons.Rounded.Memory, contentDescription = null) },
+                            singleLine = true,
+                            shape = MaterialTheme.shapes.medium
+                        )
                     }
                 }
             }
@@ -134,11 +183,17 @@ fun SettingsScreen(
                         )
                     )
                 },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                shape = RoundedCornerShape(14.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp),
+                shape = MaterialTheme.shapes.medium
             ) {
-                Text("Ayarları Kaydet")
+                Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Ayarları Kaydet", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
             }
         }
+
+        item { Spacer(Modifier.height(AslenSpacing.sm)) }
     }
 }

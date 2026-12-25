@@ -1,29 +1,28 @@
 package com.aslen.app.ui.screens
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.FolderZip
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.aslen.app.model.AnalysisResult
 import com.aslen.app.model.MythVerdict
 import com.aslen.app.model.UserProfile
 import com.aslen.app.ui.AslenUiState
+import com.aslen.app.ui.components.*
+import com.aslen.app.ui.theme.AslenSpacing
+import com.aslen.app.ui.theme.AslenThemeTokens
 
 @Composable
 fun HistoryScreen(
     state: AslenUiState,
-    onOpenItem: (AnalysisResult) -> Unit,
+    onOpenItem: (com.aslen.app.model.AnalysisResult) -> Unit,
     onDeleteItem: (String) -> Unit,
     onExportKaggleZip: () -> Unit
 ) {
@@ -35,49 +34,84 @@ fun HistoryScreen(
                 it.oneLineSummary.contains(search, ignoreCase = true)
         }
     }
-    val totalMinutesSaved = state.history.sumOf { it.estimatedMinutesSaved }
-    val mythCount = state.history.count { it.mythCheck.verdict == MythVerdict.MYTH }
+    val totalMinutesSaved = remember(state.history) { state.history.sumOf { it.estimatedMinutesSaved } }
+    val mythCount = remember(state.history) { state.history.count { it.mythCheck.verdict == MythVerdict.MYTH } }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentPadding = PaddingValues(
+            horizontal = AslenSpacing.screenHorizontal,
+            vertical = AslenSpacing.lg
+        ),
+        verticalArrangement = Arrangement.spacedBy(AslenSpacing.lg)
     ) {
         item {
-            Text(
-                if (state.activeProfile == UserProfile.CHILD) "Sakladıklarım" else "Kaydettiklerim",
-                style = MaterialTheme.typography.headlineSmall
-            )
-            Text(
-                if (state.activeProfile == UserProfile.CHILD)
-                    "Daha önce baktığın resimler burada saklanır."
-                else "Yalnızca telefonunda tutulan geçmişin.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        // Önce -> Sonra Zaman Tasarrufu & Hurafe Paneli
-        item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                MetricBox("Kayıtlı Analiz", "${state.history.size}", Modifier.weight(1f))
-                MetricBox("Zaman Kazancı", "~$totalMinutesSaved dk", Modifier.weight(1f))
-                MetricBox("Yanlış Bilinen", "$mythCount", Modifier.weight(1f))
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = if (state.activeProfile == UserProfile.CHILD) "Sakladıklarım" else "Hafıza",
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    text = "Tüm keşiflerin hesap olmadan yalnızca cihazında saklanır.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
-        // Veri dışa aktarma yalnızca Derin Bilim profilindedir; çocuk bunu görmez.
+        // Before -> After Productivity Metrics Row
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(AslenSpacing.sm)
+            ) {
+                AslenMetricTile(
+                    value = "${state.history.size}",
+                    label = "Analiz",
+                    icon = Icons.Rounded.AutoAwesome,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    accentColor = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f)
+                )
+                AslenMetricTile(
+                    value = "~${totalMinutesSaved} dk",
+                    label = "Kazanç",
+                    icon = Icons.Rounded.Schedule,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    accentColor = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.weight(1f)
+                )
+                AslenMetricTile(
+                    value = "$mythCount",
+                    label = "Hurafe",
+                    icon = Icons.Rounded.VerifiedUser,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    accentColor = AslenThemeTokens.semantic.verifyMyth,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
         if (state.activeProfile == UserProfile.DEEP_SCIENCE) {
             item {
-                Button(
+                FilledTonalButton(
                     onClick = onExportKaggleZip,
                     enabled = state.history.isNotEmpty(),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
-                    shape = RoundedCornerShape(8.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 50.dp),
+                    shape = MaterialTheme.shapes.medium,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = AslenThemeTokens.semantic.kaggleContainer,
+                        contentColor = AslenThemeTokens.semantic.onKaggleContainer
+                    )
                 ) {
                     Icon(Icons.Rounded.FolderZip, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("1 Tık Kaggle Veri Seti ZIP Dışa Aktar")
+                    Text("1 Tık Kaggle Veri Seti ZIP Dışa Aktar", style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
@@ -87,66 +121,104 @@ fun HistoryScreen(
                 value = search,
                 onValueChange = { search = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Hafızada ara") },
-                shape = RoundedCornerShape(14.dp)
+                placeholder = { Text("Kayıtlarda ara…") },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                trailingIcon = {
+                    if (search.isNotEmpty()) {
+                        IconButton(onClick = { search = "" }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Temizle")
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = MaterialTheme.shapes.large,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                )
             )
         }
 
         if (filtered.isEmpty()) {
             item {
-                Text(
-                    "Henüz kayıtlı analiz yok. Keşfet ekranından ilk fotoğrafını veya örnek senaryoyu çalıştır.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                AslenEmptyState(
+                    icon = Icons.Rounded.History,
+                    title = if (search.isBlank()) "Henüz kayıt yok" else "Sonuç bulunamadı",
+                    message = if (search.isBlank())
+                        "Keşfet sekmesinden bir fotoğraf çekerek veya hazır örneklerden birine dokunarak ilk kaydını oluştur."
+                    else
+                        "“$search” aramasıyla eşleşen bir analiz bulunamadı."
                 )
             }
         } else {
+            item {
+                AslenSectionHeader(title = "Kaydedilen Keşifler (${filtered.size})")
+            }
             items(filtered, key = { it.id }) { item ->
-                Card(
-                    modifier = Modifier.fillMaxWidth().clickable { onOpenItem(item) },
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant)
+                AslenSurfaceCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    onClick = { onOpenItem(item) }
                 ) {
                     Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                AslenVerdictBadge(verdict = item.mythCheck.verdict, compact = true)
+                                item.kaggleInsight?.domain?.let { domain ->
+                                    Text(
+                                        text = domain,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                             Text(
-                                item.oneLineSummary,
+                                text = item.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 2,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                "${item.kaggleInsight?.domain ?: "Genel"} · ${item.mythCheck.verdict.label}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
+                                text = item.oneLineSummary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         IconButton(onClick = { onDeleteItem(item.id) }) {
-                            Icon(Icons.Rounded.Delete, contentDescription = "Sil")
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = "Kaydı sil",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
             }
         }
-    }
-}
 
-@Composable
-private fun MetricBox(label: String, value: String, modifier: Modifier = Modifier) {
-    val isDark = MaterialTheme.colorScheme.background.red < 0.2f
-    com.aslen.app.ui.components.GlassCard(
-        isDark = isDark,
-        cornerRadius = 16.dp,
-        modifier = modifier
-    ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Text(value, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        item { Spacer(Modifier.height(AslenSpacing.sm)) }
     }
 }
