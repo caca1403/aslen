@@ -1,0 +1,12 @@
+# Ignore secrets and build outputs
+*.iml
+.gradle/
+local.properties
+.idea/
+.DS_Store
+android/build/
+android/app/build/
+android/.gradle/
+worker/node_modules/
+worker/.wrangler/
+worker/.dev.vars

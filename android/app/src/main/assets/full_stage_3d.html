@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #171411; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+</style>
+</head>
+<body>
+<canvas id="stage" role="img" aria-label="Aslen kanıt masası: kağıt dosya, fotoğraflar, büyüteç, damga ve veri sütunları"></canvas>
+<script src="three.min.js"></script>
+<script src="photo_data.js"></script>
+<script>
+(function () {
+  const canvas = document.getElementById("stage");
+  if (!canvas || typeof THREE === "undefined") return;
+
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+  renderer.outputEncoding = THREE.sRGBEncoding;
+
+  const COL = {
+    darkBg: new THREE.Color(0x171411),
+    lightBg: new THREE.Color(0xf3ecdc)
+  };
+  renderer.setClearColor(COL.darkBg, 1);
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(COL.darkBg.getHex(), 10, 22);
+
+  const camera = new THREE.PerspectiveCamera(42, 0.5, 0.1, 60);
+  camera.position.set(0, 0.6, 7.4);
+
+  // ---- Işık: sıcak stüdyo. Anahtar ışık gölge üretir, dolgu yumuşatır. ----
+  const hemi = new THREE.HemisphereLight(0xffe9c4, 0x3a2d1e, 0.85);
+  scene.add(hemi);
+  const key = new THREE.DirectionalLight(0xffdfae, 1.55);
+  key.position.set(4.5, 6.5, 5);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.camera.left = -6; key.shadow.camera.right = 6;
+  key.shadow.camera.top = 6; key.shadow.camera.bottom = -6;
+  key.shadow.bias = -0.0004;
+  scene.add(key);
+  const rim = new THREE.PointLight(0xd99a5b, 0.9, 24);
+  rim.position.set(-4.5, 2.2, 3.5);
+  scene.add(rim);
+  const fill = new THREE.PointLight(0x7fb69e, 0.55, 22);
+  fill.position.set(3.5, -1.5, 4);
+  scene.add(fill);
+
+  // ---- Kanvas dokular: masa, kağıt, polaroid ve damga tamamen kodla üretilir ----
+  function makeCanvas(w, h, draw) {
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    draw(c.getContext("2d"), w, h);
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    tex.anisotropy = 4;
+    return tex;
+  }
+
+  // Masa: kodla çizilmiş desen DEĞİL, fotoğraf dokusu (photo_data.js içinde gömülü veri URI)
+  const texLoader = new THREE.TextureLoader();
+  const deskTex = texLoader.load(window.ASLEN_PHOTOS.desk, (t) => {
+    t.encoding = THREE.sRGBEncoding;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(2, 2);
+    t.anisotropy = 4;
+  });
+
+  const paperTex = makeCanvas(640, 448, (g, w, h) => {
+    g.fillStyle = "#fbf5e6"; g.fillRect(0, 0, w, h);
+    g.strokeStyle = "#d9cfb8"; g.lineWidth = 3; g.strokeRect(14, 14, w - 28, h - 28);
+    g.fillStyle = "#b3402e"; g.font = "bold 26px Georgia, serif";
+    g.fillText("KANIT DOSYASI", 40, 62);
+    g.fillStyle = "#c9bda0"; g.fillRect(40, 78, w - 80, 2);
+    g.fillStyle = "#8a7f66";
+    for (let i = 0; i < 7; i++) g.fillRect(40, 116 + i * 34, (w - 110) * (0.55 + ((i * 37) % 40) / 100), 7);
+    g.strokeStyle = "#b3402e"; g.lineWidth = 4;
+    g.beginPath(); g.arc(w - 120, h - 92, 58, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = "#b3402e"; g.font = "bold 25px Georgia, serif"; g.textAlign = "center";
+    g.fillText("ASLI", w - 120, h - 100);
+    g.font = "16px Georgia, serif"; g.fillText("TEK KAREDE", w - 120, h - 76);
+  });
+
+  function photoTex(label, hueA, hueB) {
+    return makeCanvas(384, 320, (g, w, h) => {
+      const grad = g.createLinearGradient(0, 0, w, h);
+      grad.addColorStop(0, hueA); grad.addColorStop(1, hueB);
+      g.fillStyle = grad; g.fillRect(0, 0, w, h);
+      g.fillStyle = "rgba(255,255,255,0.75)";
+      g.beginPath(); g.arc(w * 0.72, h * 0.3, 34, 0, Math.PI * 2); g.fill();
+      g.fillStyle = "rgba(23,20,17,0.35)";
+      g.beginPath();
+      g.moveTo(0, h); g.lineTo(w * 0.35, h * 0.45); g.lineTo(w * 0.55, h * 0.72); g.lineTo(w * 0.78, h * 0.5); g.lineTo(w, h);
+      g.closePath(); g.fill();
+      g.fillStyle = "rgba(255,252,244,0.95)";
+      g.font = "bold 24px Georgia, serif"; g.textAlign = "center";
+      g.fillText(label, w / 2, h - 22);
+    });
+  }
+
+  const stampTex = makeCanvas(256, 256, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.strokeStyle = "#b3402e"; g.lineWidth = 10;
+    g.beginPath(); g.arc(128, 128, 104, 0, Math.PI * 2); g.stroke();
+    g.lineWidth = 3;
+    g.beginPath(); g.arc(128, 128, 84, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = "#b3402e"; g.font = "bold 44px Georgia, serif"; g.textAlign = "center";
+    g.fillText("ASLI", 128, 122);
+    g.font = "bold 24px Georgia, serif";
+    g.fillText("GÖRDÜK", 128, 158);
+  });
+  stampTex.encoding = THREE.sRGBEncoding;
+
+  const rig = new THREE.Group();
+  scene.add(rig);
+
+  function shadowed(mesh) { mesh.castShadow = true; mesh.receiveShadow = true; return mesh; }
+
+  // ---- Masa yüzeyi ----
+  const desk = new THREE.Mesh(
+    new THREE.PlaneGeometry(30, 20),
+    new THREE.MeshStandardMaterial({ map: deskTex, roughness: 0.92, metalness: 0.0 })
+  );
+  desk.rotation.x = -Math.PI / 2;
+  desk.position.y = -2.05;
+  desk.receiveShadow = true;
+  rig.add(desk);
+
+  // ---- Ana kanıt kağıdı (ince kutu + dokulu üst yüz) ----
+  const sheetGroup = new THREE.Group();
+  const sheet = shadowed(new THREE.Mesh(
+    new THREE.BoxGeometry(4.7, 0.05, 3.3),
+    new THREE.MeshStandardMaterial({ color: 0xe8dfca, roughness: 0.95 })
+  ));
+  sheetGroup.add(sheet);
+  const paperTop = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.7, 3.3),
+    new THREE.MeshStandardMaterial({ map: paperTex, roughness: 0.95 })
+  );
+  paperTop.rotation.x = -Math.PI / 2;
+  paperTop.position.y = 0.032;
+  paperTop.receiveShadow = true;
+  sheetGroup.add(paperTop);
+  sheetGroup.position.set(-1.05, -1.9, 0.15);
+  sheetGroup.rotation.y = 0.16;
+  rig.add(sheetGroup);
+
+  // ---- Kağıdın üstünde tuğla damga ----
+  const stamp = new THREE.Group();
+  const stampBase = shadowed(new THREE.Mesh(
+    new THREE.CylinderGeometry(0.62, 0.62, 0.07, 40),
+    new THREE.MeshStandardMaterial({ color: 0xb3402e, roughness: 0.55, transparent: true, opacity: 0.92 })
+  ));
+  stamp.add(stampBase);
+  const stampFace = new THREE.Mesh(
+    new THREE.CircleGeometry(0.6, 40),
+    new THREE.MeshBasicMaterial({ map: stampTex, transparent: true })
+  );
+  stampFace.rotation.x = -Math.PI / 2;
+  stampFace.position.y = 0.045;
+  stamp.add(stampFace);
+  stamp.position.set(-0.65, -1.78, 0.75);
+  stamp.rotation.z = 0.12;
+  rig.add(stamp);
+
+  // ---- Veri sütunları: dosyanın sağında yükselen 3D histogram ----
+  const barsGroup = new THREE.Group();
+  const barBase = shadowed(new THREE.Mesh(
+    new THREE.BoxGeometry(3.3, 0.08, 1.1),
+    new THREE.MeshStandardMaterial({ color: 0x2c2418, roughness: 0.8 })
+  ));
+  barsGroup.add(barBase);
+  const heights = [0.7, 1.15, 0.92, 1.55, 1.3, 1.85, 1.45];
+  const barGeo = new THREE.BoxGeometry(0.3, 1, 0.3);
+  barGeo.translate(0, 0.5, 0);
+  const bars = [];
+  heights.forEach((hh, i) => {
+    const isHi = i === 5;
+    const bar = shadowed(new THREE.Mesh(barGeo, new THREE.MeshStandardMaterial({
+      color: isHi ? 0xb05a26 : 0x215c46,
+      roughness: isHi ? 0.4 : 0.55,
+      metalness: 0.08,
+      emissive: isHi ? 0x3a1a05 : 0x06231a,
+      emissiveIntensity: 0.32
+    })));
+    bar.scale.y = hh;
+    bar.position.set(-1.35 + i * 0.45, 0.04, 0);
+    barsGroup.add(bar);
+    bars.push(bar);
+  });
+  barsGroup.position.set(2.15, -2.0, -0.45);
+  barsGroup.rotation.y = -0.22;
+  rig.add(barsGroup);
+
+  // ---- Fotoğraflar: çizim değil, gerçek görsel dosyaları + Ken Burns canlandırması ----
+  const kenBurns = [];
+  function photoMaterial(url, phase) {
+    const mat = new THREE.MeshStandardMaterial({ color: 0x8a7f66, roughness: 0.7 });
+    texLoader.load(url, (t) => {
+      t.encoding = THREE.sRGBEncoding;
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.center.set(0.5, 0.5);
+      t.anisotropy = 4;
+      mat.map = t;
+      mat.color.set(0xffffff);
+      mat.needsUpdate = true;
+      kenBurns.push({ tex: t, phase: phase });
+    });
+    return mat;
+  }
+
+  function framedPhoto(url, w, h, phase) {
+    const grp = new THREE.Group();
+    const frame = shadowed(new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.16, h + 0.16, 0.07),
+      new THREE.MeshStandardMaterial({ color: 0x3a2a18, roughness: 0.55 })
+    ));
+    grp.add(frame);
+    const front = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, h),
+      photoMaterial(url, phase)
+    );
+    front.position.z = 0.045;
+    grp.add(front);
+    return grp;
+  }
+
+  // Masanın arkasında duran çerçeveli lens fotoğrafı (konsept: "aslına bak")
+  const lensFrame = framedPhoto(window.ASLEN_PHOTOS.lens, 2.5, 1.5, 0);
+  lensFrame.position.set(0.55, -0.75, -1.95);
+  lensFrame.rotation.set(-0.1, -0.06, 0);
+  rig.add(lensFrame);
+
+  // Polaroid fotoğraf kartları: beyaz kart + gerçek fotoğraf baskısı
+  function polaroid(url, w, phase) {
+    const grp = new THREE.Group();
+    const back = shadowed(new THREE.Mesh(
+      new THREE.BoxGeometry(w, w * 0.92, 0.035),
+      new THREE.MeshStandardMaterial({ color: 0xfdf8ec, roughness: 0.9 })
+    ));
+    grp.add(back);
+    const front = new THREE.Mesh(
+      new THREE.PlaneGeometry(w * 0.86, w * 0.66),
+      photoMaterial(url, phase)
+    );
+    front.position.set(0, w * 0.06, 0.022);
+    grp.add(front);
+    return grp;
+  }
+  const pol1 = polaroid(window.ASLEN_PHOTOS.bottle, 1.7, 1.3);
+  pol1.position.set(-2.9, 0.7, -0.7); pol1.rotation.set(-0.08, 0.35, -0.1);
+  rig.add(pol1);
+  const pol2 = polaroid(window.ASLEN_PHOTOS.leaf, 1.35, 2.7);
+  pol2.position.set(2.7, 1.15, -1.1); pol2.rotation.set(0.05, -0.4, 0.09);
+  rig.add(pol2);
+  const pol3 = polaroid(window.ASLEN_PHOTOS.coffee, 1.15, 4.1);
+  pol3.position.set(-3.1, -0.7, 0.4); pol3.rotation.set(0.1, 0.25, 0.14);
+  rig.add(pol3);
+
+  // ---- Büyüteç: konseptin kalbi, "aslına bak" ----
+  const magnifier = new THREE.Group();
+  const ring = shadowed(new THREE.Mesh(
+    new THREE.TorusGeometry(0.78, 0.075, 20, 64),
+    new THREE.MeshStandardMaterial({ color: 0x8a6b3a, metalness: 0.85, roughness: 0.3 })
+  ));
+  magnifier.add(ring);
+  const lens = new THREE.Mesh(
+    new THREE.CircleGeometry(0.74, 48),
+    new THREE.MeshBasicMaterial({ color: 0xbfe3ff, transparent: true, opacity: 0.13, side: THREE.DoubleSide })
+  );
+  magnifier.add(lens);
+  const handle = shadowed(new THREE.Mesh(
+    new THREE.CylinderGeometry(0.07, 0.09, 1.15, 16),
+    new THREE.MeshStandardMaterial({ color: 0x4a2c14, roughness: 0.6 })
+  ));
+  handle.position.set(0.62, -1.05, 0);
+  handle.rotation.z = 0.72;
+  magnifier.add(handle);
+  magnifier.position.set(1.35, 0.75, 0.9);
+  magnifier.rotation.set(-0.12, -0.2, 0.1);
+  rig.add(magnifier);
+
+  // ---- Kalem: masanın köşesinde ----
+  const pencil = new THREE.Group();
+  const body = shadowed(new THREE.Mesh(
+    new THREE.CylinderGeometry(0.055, 0.055, 1.5, 10),
+    new THREE.MeshStandardMaterial({ color: 0xd99a5b, roughness: 0.55 })
+  ));
+  pencil.add(body);
+  const tip = shadowed(new THREE.Mesh(
+    new THREE.ConeGeometry(0.055, 0.22, 10),
+    new THREE.MeshStandardMaterial({ color: 0xe8d9b8, roughness: 0.8 })
+  ));
+  tip.position.y = 0.86; pencil.add(tip);
+  pencil.position.set(2.9, -1.85, 0.9);
+  pencil.rotation.set(Math.PI / 2.4, 0, 0.9);
+  rig.add(pencil);
+
+  // ---- Havada süzülen toz zerrecikleri (sıcak ışıkta parlar) ----
+  const dustPts = [], dustCols = [];
+  const dustColor = new THREE.Color(0xffd9a0);
+  for (let i = 0; i < 200; i++) {
+    dustPts.push((Math.random() - 0.5) * 10, (Math.random() - 0.5) * 7, -2 + Math.random() * 4);
+    dustCols.push(dustColor.r, dustColor.g, dustColor.b);
+  }
+  const dustGeo = new THREE.BufferGeometry();
+  dustGeo.setAttribute("position", new THREE.Float32BufferAttribute(dustPts, 3));
+  dustGeo.setAttribute("color", new THREE.Float32BufferAttribute(dustCols, 3));
+  const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({
+    size: 0.045, vertexColors: true, transparent: true, opacity: 0.55, depthWrite: false
+  }));
+  rig.add(dust);
+
+  // ---- Sahne yönleri: her ekranda kamera + masa farklı kadraja geçer ----
+  const poses = {
+    explore:  { pos: [0, 0.35, 0],     very: 0.0,  cam: [0, 0.45, 7.4],  target: [0, -0.35] },
+    compare:  { pos: [0, 0.45, -0.4], very: 0.14, cam: [0, 0.6, 8.1], target: [0, -0.3] },
+    history:  { pos: [-0.5, 0.5, -0.3], very: 0.26, cam: [-0.4, 0.65, 8.0], target: [-0.3, -0.25] },
+    settings: { pos: [0.4, 0.25, -0.8], very: -0.18, cam: [0.3, 0.55, 8.6], target: [0.2, -0.25] },
+    result:   { pos: [0.15, 0.6, -0.5], very: 0.1,  cam: [0.1, 0.8, 6.9], target: [0.1, -0.1] }
+  };
+  let fitScale = 1.0;
+  let fitYOffset = 0;
+  let pose = poses.explore;
+  let pointerX = 0, pointerY = 0, smPointerX = 0, smPointerY = 0;
+  window.addEventListener("pointermove", (e) => {
+    pointerX = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
+    pointerY = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
+  }, { passive: true });
+
+  let isDarkMode = true;
+  window.setAslenScene = function (mode, dark) {
+    pose = poses[mode] || poses.explore;
+    if (typeof dark === "boolean" && dark !== isDarkMode) {
+      isDarkMode = dark;
+      const bg = dark ? COL.darkBg : COL.lightBg;
+      renderer.setClearColor(bg, 1);
+      scene.fog.color.copy(bg);
+      hemi.intensity = dark ? 0.85 : 1.25;
+      key.intensity = dark ? 1.55 : 1.15;
+    }
+  };
+
+  function resize() {
+    const w = window.innerWidth || 360;
+    const h = window.innerHeight || 780;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    // Dikey (portrait) ekranda aynı kadraj için geri çek + görüşü genişlet
+    fitScale = camera.aspect < 1 ? 1.12 : 1.0;
+    fitYOffset = camera.aspect < 1 ? 1.0 : 0;
+    camera.fov = camera.aspect < 0.75 ? 52 : (camera.aspect < 1 ? 48 : 42);
+    camera.updateProjectionMatrix();
+  }
+  resize();
+  window.addEventListener("resize", resize);
+
+  const clock = new THREE.Clock();
+  function animate() {
+    requestAnimationFrame(animate);
+    const t = clock.getElapsedTime();
+    const k = 0.045;
+
+    rig.position.x += (pose.pos[0] - rig.position.x) * k;
+    rig.position.y += ((pose.pos[1] + fitYOffset) - rig.position.y) * k;
+    rig.position.z += (pose.pos[2] - rig.position.z) * k;
+    rig.rotation.y += (pose.very - rig.rotation.y) * k;
+
+    smPointerX += (pointerX - smPointerX) * 0.04;
+    smPointerY += (pointerY - smPointerY) * 0.04;
+    camera.position.x += ((pose.cam[0] + smPointerX * 0.55) - camera.position.x) * k;
+    camera.position.y += ((pose.cam[1] - smPointerY * 0.35) - camera.position.y) * k;
+    camera.position.z += ((pose.cam[2] * fitScale) - camera.position.z) * k;
+    camera.lookAt(pose.target[0] + smPointerX * 0.25, pose.target[1], 0);
+
+    const floatAmp = reducedMotion ? 0 : 1;
+    magnifier.position.y = 0.75 + Math.sin(t * 0.8) * 0.09 * floatAmp;
+    magnifier.rotation.z = 0.1 + Math.sin(t * 0.5) * 0.05 * floatAmp;
+    pol1.position.y = 0.7 + Math.sin(t * 0.7 + 1) * 0.07 * floatAmp;
+    pol2.position.y = 1.15 + Math.sin(t * 0.6 + 2.4) * 0.08 * floatAmp;
+    pol3.position.y = -0.7 + Math.sin(t * 0.75 + 4) * 0.06 * floatAmp;
+    if (!reducedMotion) {
+      // Fotoğraflara yavaş yakınlaşma (Ken Burns): doku ölçeği ve konumu nefes alır
+      kenBurns.forEach((kb) => {
+        const s = 0.94 + 0.05 * Math.sin(t * 0.1 + kb.phase);
+        kb.tex.repeat.set(s, s);
+        kb.tex.offset.set(
+          (1 - s) / 2 + 0.02 * Math.sin(t * 0.07 + kb.phase * 1.7),
+          (1 - s) / 2 + 0.02 * Math.cos(t * 0.08 + kb.phase)
+        );
+      });
+      bars.forEach((bar, i) => {
+        bar.scale.y = heights[i] * (1 + Math.sin(t * 1.3 + i * 0.7) * 0.045);
+      });
+      dust.rotation.y = t * 0.015;
+      stamp.rotation.y = Math.sin(t * 0.4) * 0.06;
+    }
+
+    renderer.render(scene, camera);
+  }
+  animate();
+})();
+</script>
+</body>
+</html>

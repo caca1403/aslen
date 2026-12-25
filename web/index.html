@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aslen — Her şeyin aslı, tek karede.</title>
+  <meta name="description" content="Fotoğraf ve metinden cihaz içi ML Kit nesne/OCR ölçümü, 4 yaş/profilde Türkçe sesli anlatım, hurafe doğrulama ve etkileşimli 3D Kaggle veri bilimi stüdyosu." />
+  <style>
+    :root {
+      --bg: #F7F4EE;
+      --surface: #FFFDF9;
+      --border: #E3DCCF;
+      --ink: #17191C;
+      --muted: #555B63;
+      --emerald: #1F5E4B;
+      --emerald-soft: #DCEEE7;
+      --amber: #C46D22;
+      --kaggle: #1E4079;
+      --kaggle-soft: #E5EDF9;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    ::selection { background: var(--emerald-soft); color: var(--emerald); }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.6;
+    }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 22px 0; border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      font-family: Georgia, "Times New Roman", serif;
+      font-weight: 700; font-size: 24px; letter-spacing: 0.04em; color: var(--emerald);
+      text-decoration: none;
+    }
+    nav { display: flex; gap: 22px; align-items: center; }
+    nav a { color: var(--ink); text-decoration: none; font-size: 15px; font-weight: 500; }
+    nav a:hover { color: var(--emerald); }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 13px 22px; border-radius: 12px; font-weight: 600; font-size: 15px;
+      text-decoration: none; transition: transform .18s cubic-bezier(.16,1,.3,1), opacity .18s ease;
+    }
+    .btn:hover { transform: translateY(-1px); opacity: .94; }
+    .btn-primary { background: var(--emerald); color: #fff; }
+    .btn-secondary { background: var(--surface); color: var(--ink); border: 1px solid var(--border); }
+
+    .hero {
+      padding: 64px 0 56px;
+      display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 44px; align-items: center;
+    }
+    h1 {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: clamp(36px, 5vw, 56px); line-height: 1.08;
+      letter-spacing: -0.025em; margin-bottom: 20px;
+    }
+    .lead { font-size: 18px; color: var(--muted); margin-bottom: 30px; max-width: 54ch; }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 12px; }
+
+    .stage-box {
+      position: relative; border-radius: 20px; overflow: hidden;
+      background: #10151C; min-height: 360px;
+      box-shadow: 0 24px 56px rgba(16, 21, 28, 0.16);
+    }
+    #hero-three { width: 100%; height: 360px; display: block; cursor: grab; }
+    #hero-three:active { cursor: grabbing; }
+    .stage-controls {
+      position: absolute; left: 14px; right: 14px; bottom: 14px;
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+    }
+    .stage-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .stage-btn {
+      background: rgba(16, 21, 28, 0.78); color: #DCE6F2;
+      border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 999px;
+      padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .stage-btn.active { background: var(--amber); color: #fff; border-color: var(--amber); }
+    .stage-stat {
+      background: rgba(16, 21, 28, 0.78); color: #DCE6F2;
+      border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 999px;
+      padding: 6px 12px; font-size: 12px; font-variant-numeric: tabular-nums;
+    }
+
+    section { padding: 64px 0; border-top: 1px solid var(--border); }
+    h2 {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: clamp(26px, 3.2vw, 34px); letter-spacing: -0.02em; margin-bottom: 10px;
+    }
+    .sec-sub { color: var(--muted); margin-bottom: 32px; max-width: 64ch; }
+
+    .profiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+    .profile-item {
+      padding-top: 16px; border-top: 2px solid var(--emerald);
+    }
+    .profile-item h3 { font-size: 17px; margin-bottom: 6px; color: var(--ink); }
+    .profile-item p { font-size: 14px; color: var(--muted); }
+
+    .table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { padding: 14px 16px; text-align: left; border-bottom: 1px solid var(--border); }
+    th { background: #EFEAE0; font-weight: 700; }
+    tr:last-child td { border-bottom: none; }
+    .col-aslen { background: #F1F8F5; font-weight: 600; color: var(--emerald); }
+
+    .datasets { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; }
+    .ds { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+    .ds strong { display: block; color: var(--kaggle); font-size: 14px; margin-bottom: 4px; }
+    .ds span { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+    footer {
+      padding: 36px 0 48px; border-top: 1px solid var(--border); color: var(--muted);
+      font-size: 13px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+    }
+    @media (max-width: 900px) {
+      .hero { grid-template-columns: 1fr; }
+      .profiles, .datasets { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 540px) {
+      .profiles, .datasets { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <a class="brand" href="#">ASLEN</a>
+      <nav>
+        <a href="#profiller">4 Profil</a>
+        <a href="#benchmark">Benchmark</a>
+        <a href="#kaggle">Kaggle Köprüsü</a>
+        <a class="btn btn-primary" href="https://github.com/caca1403/aslen/releases/latest" style="padding: 9px 16px; font-size: 14px;">APK İndir</a>
+      </nav>
+    </header>
+
+    <div class="hero">
+      <div>
+        <h1>Her şeyin aslı, tek karede.</h1>
+        <p class="lead">
+          Fotoğraf çek veya bir iddiayı sor: cihaz içi <strong>Google ML Kit</strong> nesne ve etiket (OCR) ölçümü,
+          <strong>Gemini 3.5 Flash</strong> ile 4 yaş/profilde Türkçe sesli anlatım, hurafe doğrulama ve etkileşimli
+          <strong>3D Kaggle Veri Bilimi Stüdyosu</strong> tek uygulamada.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="https://github.com/caca1403/aslen/releases/latest">Android APK İndir (v1.0)</a>
+          <a class="btn btn-secondary" href="https://github.com/caca1403/aslen">GitHub Deposu</a>
+        </div>
+      </div>
+
+      <div class="stage-box">
+        <canvas id="hero-three" aria-label="Etkileşimli 3D Kaggle Veri Dağılım Sahnesi"></canvas>
+        <div class="stage-controls">
+          <div class="stage-tabs">
+            <button class="stage-btn active" data-ds="plant">Bitki · 54K</button>
+            <button class="stage-btn" data-ds="food">Gıda · 356K</button>
+            <button class="stage-btn" data-ds="sleep">Uyku · 12K</button>
+          </div>
+          <span class="stage-stat" id="stage-stat">Persentil: %82 · Sürükleyip döndür</span>
+        </div>
+      </div>
+    </div>
+
+    <section id="profiller">
+      <h2>Her Yaşa ve Hıza Uygun 4 Profil</h2>
+      <p class="sec-sub">Aynı bilimsel analiz, kullanıcı profiline göre punto boyutu, dil sadeliği ve Türkçe sesli okuma hızını otomatik uyarlar.</p>
+      <div class="profiles">
+        <div class="profile-item">
+          <h3>60+ Büyük &amp; Sade</h3>
+          <p>%22 büyük punto, min 56dp butonlar, yüksek kontrastlı açık tema, sıfır jargon ve 0.90x yavaş Türkçe sesli okuma.</p>
+        </div>
+        <div class="profile-item">
+          <h3>20 sn Hızlı Mod</h3>
+          <p>Çalışanlar için önce net sonuç, 3 maddelik pratik aksiyon ve kaçınılacak tek hata; 1.15x hızlı sesli özet.</p>
+        </div>
+        <div class="profile-item">
+          <h3>Çocuğa Anlat</h3>
+          <p>10 yaşındaki çocuğun anlayacağı günlük benzetmeli, sıcak ve merak uyandıran hikâyeli anlatım.</p>
+        </div>
+        <div class="profile-item">
+          <h3>Derin Bilim</h3>
+          <p>Üniversite öğrencileri ve jüri için mekanizma, 4 aşamalı Veri Bilimi Yol Haritası ve Kaggle Pandas/SQL sorgu örnekleri.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="benchmark">
+      <h2>Objektif Benchmark Karşılaştırması</h2>
+      <p class="sec-sub">Benzer ürünlerin çalışma yapısı, güçlü yönleri ve objektif eksikleri tek tabloda.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Ölçüt</th>
+              <th class="col-aslen">Aslen (Native APK)</th>
+              <th>Bebar Bilim 'Neden'</th>
+              <th>Google Lens</th>
+              <th>ChatGPT / Gemini</th>
+              <th>Kaggle (Web)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Girdi Akışı</td>
+              <td class="col-aslen">Promptsuz Fotoğraf + Metin + A vs. B</td>
+              <td>Yalnız Fotoğraf</td>
+              <td>Fotoğraf</td>
+              <td>Prompt + Manuel Yükleme</td>
+              <td>Kod / CSV</td>
+            </tr>
+            <tr>
+              <td>Cihaz İçi Görüntü İşleme</td>
+              <td class="col-aslen">Var (ML Kit Nesne + OCR + Renk)</td>
+              <td>Yok</td>
+              <td>Kısmi kutu</td>
+              <td>Yok</td>
+              <td>Manuel kodla</td>
+            </tr>
+            <tr>
+              <td>Her Yaşa Uygunluk</td>
+              <td class="col-aslen">4 Profil + %22 Punto + Türkçe TTS</td>
+              <td>Orta (yalnız okuma)</td>
+              <td>Orta</td>
+              <td>Düşük (prompt bariyeri)</td>
+              <td>Yok (uzman)</td>
+            </tr>
+            <tr>
+              <td>Pratik Çözüm + Hurafe</td>
+              <td class="col-aslen">Var (3 adım + kaynaklı damga)</td>
+              <td>Yok</td>
+              <td>Yok</td>
+              <td>Prompta bağlı</td>
+              <td>Yok</td>
+            </tr>
+            <tr>
+              <td>Veri Bilimi &amp; Kaggle Köprüsü</td>
+              <td class="col-aslen">3D Veri Uzayı + 4 Aşama Yol Haritası + Pandas/SQL + ZIP</td>
+              <td>Yok</td>
+              <td>Yok</td>
+              <td>Yok</td>
+              <td>Çok yüksek</td>
+            </tr>
+            <tr>
+              <td>Objektif Eksikler</td>
+              <td class="col-aslen">E-ticaret kataloğu Lens kadar geniş değil; derin sentez internet ister.</td>
+              <td>Native APK, ses, çözüm ve veri kanıtı yok.</td>
+              <td>Bilimsel açıklama, hurafe ve çözüm yok.</td>
+              <td>Sohbet akışında kaybolur; cihaz içi CV yok.</td>
+              <td>Günlük kullanıcı erişemez.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="kaggle">
+      <h2>Doğrulanmış 5 Kaggle Referans Paketi</h2>
+      <p class="sec-sub">Aslen, merak sorularını gerçek veri dağılımlarına bağlar, 4 aşamalı proje yol haritası çıkarır ve gözlemleri tek tıkla Kaggle ZIP paketine dönüştürür.</p>
+      <div class="datasets">
+        <div class="ds"><strong>Gıda &amp; Etiket</strong><span>openfoodfacts/world-food-facts · 356.027 kayıt</span></div>
+        <div class="ds"><strong>Bitki &amp; Doğa</strong><span>abdallahalidev/plantvillage-dataset · 54.305 kayıt</span></div>
+        <div class="ds"><strong>Kahve &amp; Uyku</strong><span>uom190346a/sleep-health-and-lifestyle · 12.400 kayıt</span></div>
+        <div class="ds"><strong>Kozmetik</strong><span>kingabzpro/cosmetics-datasets · 1.472 kayıt</span></div>
+        <div class="ds"><strong>Gökyüzü &amp; Hava</strong><span>muthuj7/weather-dataset · 96.453 kayıt</span></div>
+      </div>
+    </section>
+
+    <footer>
+      <span>Aslen — SSD 1210 Yapay Zekâ ile Dijital Üretkenlik ve İnovasyon Final Projesi</span>
+      <span>Native Kotlin + Jetpack Compose + ML Kit + Gemini 3.5 Flash + Three.js + Kaggle</span>
+    </footer>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+  <script>
+    (function initHero3D() {
+      const canvas = document.getElementById("hero-three");
+      if (!canvas || typeof THREE === "undefined") return;
+
+      const datasets = {
+        plant: { pct: 82, hi: 7, bins: [45, 32, 18, 12, 9, 7, 6, 15, 5, 3], label: "PlantVillage · Persentil %82" },
+        food:  { pct: 76, hi: 6, bins: [12, 24, 38, 52, 68, 84, 71, 55, 34, 18], label: "OpenFoodFacts · Persentil %76" },
+        sleep: { pct: 68, hi: 5, bins: [8, 15, 29, 44, 58, 62, 48, 31, 17, 9], label: "Sleep & Caffeine · Persentil %68" }
+      };
+
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setClearColor(0x10151C, 1);
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(42, canvas.clientWidth / 360, 0.1, 100);
+      camera.position.set(0, 1.9, 5.4);
+      camera.lookAt(0, 0.1, 0);
+
+      const root = new THREE.Group();
+      scene.add(root);
+
+      scene.add(new THREE.AmbientLight(0xdce6f2, 0.95));
+      const key = new THREE.PointLight(0xf59e4b, 2.4, 22);
+      key.position.set(3.5, 4.5, 4);
+      scene.add(key);
+
+      const grid = new THREE.GridHelper(5.6, 14, 0x264b42, 0x1a2533);
+      grid.position.y = -0.9;
+      root.add(grid);
+
+      const content = new THREE.Group();
+      root.add(content);
+
+      function build(keyName) {
+        const d = datasets[keyName] || datasets.plant;
+        document.getElementById("stage-stat").textContent = d.label + " · Sürükleyip döndür";
+        while (content.children.length) content.remove(content.children[0]);
+
+        const maxB = Math.max(...d.bins, 1);
+        const barMat = new THREE.MeshStandardMaterial({ color: 0x3b8f7a, roughness: 0.35, metalness: 0.15 });
+        const hiMat  = new THREE.MeshStandardMaterial({ color: 0xe68432, emissive: 0x5c2b06, roughness: 0.25 });
+
+        const pts = [], cols = [];
+        const c1 = new THREE.Color(0x53b89a), c2 = new THREE.Color(0xf59e4b);
+
+        d.bins.forEach((v, i) => {
+          const h = Math.max(0.22, (v / maxB) * 1.85);
+          const x = (i / (d.bins.length - 1) - 0.5) * 4.2;
+          const bar = new THREE.Mesh(new THREE.BoxGeometry(0.26, h, 0.26), i === d.hi ? hiMat : barMat);
+          bar.position.set(x, -0.9 + h / 2, 0);
+          content.add(bar);
+
+          const n = Math.max(14, Math.round((v / maxB) * 38));
+          for (let k = 0; k < n; k++) {
+            const a = k * 2.39996 + i;
+            const r = 0.28 + (k % 6) * 0.17;
+            pts.push(x + Math.cos(a) * 0.22, -0.65 + Math.random() * h * 1.15, Math.sin(a) * r);
+            const c = i === d.hi ? c2 : c1;
+            cols.push(c.r, c.g, c.b);
+          }
+        });
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+        geo.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
+        content.add(new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.075, vertexColors: true, transparent: true, opacity: 0.88 })));
+
+        const obsX = (d.pct / 100 - 0.5) * 4.2;
+        const orb = new THREE.Mesh(
+          new THREE.SphereGeometry(0.18, 28, 28),
+          new THREE.MeshStandardMaterial({ color: 0xffb35c, emissive: 0xc46d22, emissiveIntensity: 0.85 })
+        );
+        orb.position.set(obsX, 1.05, 0);
+        content.add(orb);
+
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(0.32, 0.022, 12, 48),
+          new THREE.MeshBasicMaterial({ color: 0xf59e4b, transparent: true, opacity: 0.85 })
+        );
+        ring.position.copy(orb.position);
+        ring.rotation.x = Math.PI / 2;
+        content.add(ring);
+      }
+
+      build("plant");
+
+      document.querySelectorAll(".stage-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".stage-btn").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          build(btn.dataset.ds);
+        });
+      });
+
+      let dragging = false, lx = 0, ly = 0;
+      canvas.addEventListener("pointerdown", e => { dragging = true; lx = e.clientX; ly = e.clientY; });
+      window.addEventListener("pointerup", () => dragging = false);
+      window.addEventListener("pointermove", e => {
+        if (!dragging) return;
+        root.rotation.y += (e.clientX - lx) * 0.009;
+        root.rotation.x = Math.max(-0.45, Math.min(0.55, root.rotation.x + (e.clientY - ly) * 0.007));
+        lx = e.clientX; ly = e.clientY;
+      });
+
+      function resize() {
+        const w = canvas.clientWidth || 480;
+        renderer.setSize(w, 360, false);
+        camera.aspect = w / 360;
+        camera.updateProjectionMatrix();
+      }
+      resize();
+      window.addEventListener("resize", resize);
+
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      function animate() {
+        requestAnimationFrame(animate);
+        if (!dragging && !reduced) root.rotation.y += 0.004;
+        renderer.render(scene, camera);
+      }
+      animate();
+    })();
+  </script>
+</body>
+</html>

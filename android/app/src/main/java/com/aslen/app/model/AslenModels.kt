@@ -1,0 +1,203 @@
+package com.aslen.app.model
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class UserProfile(
+    val title: String,
+    val subtitle: String,
+    val ttsRate: Float,
+    val fontScale: Float
+) {
+    ELDER_60(
+        title = "Büyük Yazı",
+        subtitle = "Daha büyük yazılar, kısa ve net cümleler, yavaş sesli anlatım",
+        ttsRate = 0.90f,
+        fontScale = 1.22f
+    ),
+    QUICK_20S(
+        title = "Hızlı Özet",
+        subtitle = "Önce net cevap, sonra yapman gereken 3 kısa adım",
+        ttsRate = 1.15f,
+        fontScale = 1.0f
+    ),
+    CHILD(
+        title = "Çocuklar İçin",
+        subtitle = "Küçüklerin anlayacağı sade kelimeler ve hikayeli anlatım",
+        ttsRate = 0.95f,
+        fontScale = 1.05f
+    ),
+    DEEP_SCIENCE(
+        title = "Derin Bilim",
+        subtitle = "Mekanizma, sayısal ölçümler, Kaggle ve akademik kaynak",
+        ttsRate = 1.0f,
+        fontScale = 1.0f
+    )
+}
+
+@Serializable
+enum class MythVerdict(val label: String) {
+    TRUE("Doğru"),
+    PARTIAL("Kısmen Doğru / Dikkat"),
+    MYTH("Hurafe / Risk"),
+    INFO("Bilgilendirme")
+}
+
+@Serializable
+data class DetectedPin(
+    val id: Int,
+    val label: String,
+    val confidence: Float,
+    val normX: Float, // 0f..1f
+    val normY: Float, // 0f..1f
+    val detail: String
+)
+
+@Serializable
+data class VisionSummary(
+    val hasImage: Boolean = false,
+    val imageWidth: Int = 0,
+    val imageHeight: Int = 0,
+    val labels: List<String> = emptyList(),
+    val ocrText: String = "",
+    val pins: List<DetectedPin> = emptyList(),
+    val dominantHex: String = "#1F5E4B",
+    val secondaryHex: String = "#C46D22",
+    val brightnessScore: Int = 50,
+    val greenRatioPercent: Int = 0,
+    val yellowBrownRatioPercent: Int = 0,
+    val colorNote: String = ""
+)
+
+@Serializable
+data class QuestionItem(
+    val question: String,
+    val shortAnswer30s: String,
+    val mediumAnswer: String,
+    val deepAnswer: String,
+    val whatIfNot: String = "",
+    val sources: List<String> = emptyList()
+)
+
+@Serializable
+data class SolutionBlock(
+    val urgency: String = "Normal",
+    val steps: List<String> = emptyList(),
+    val avoidMistake: String = ""
+)
+
+@Serializable
+data class MythCheck(
+    val claim: String = "",
+    val verdict: MythVerdict = MythVerdict.INFO,
+    val explanation: String = "",
+    val sources: List<String> = emptyList()
+)
+
+@Serializable
+data class MlProblemCard(
+    val question: String,
+    val taskType: String,
+    val target: String,
+    val features: List<String>,
+    val suggestedModel: String,
+    val evaluationMetric: String
+)
+
+@Serializable
+data class DataScienceStep(
+    val phase: String,
+    val title: String,
+    val action: String,
+    val toolOrMethod: String
+)
+
+@Serializable
+data class KaggleQueryExample(
+    val title: String,
+    val datasetSlug: String,
+    val howItIsQueried: String,
+    val codeSnippet: String,
+    val kaggleSearchUrl: String
+)
+
+@Serializable
+data class KaggleInsight(
+    val datasetId: String,
+    val domain: String,
+    val slug: String,
+    val url: String,
+    val recordCount: Int,
+    val metricName: String,
+    val unit: String,
+    val observedValue: Double,
+    val percentile: Int,
+    val histogramBins: List<Int>,
+    val binLabels: List<String>,
+    val highlightBinIndex: Int,
+    val interpretation: String,
+    val mlCards: List<MlProblemCard> = emptyList(),
+    val projectTitle: String = "",
+    val projectRoadmap: List<DataScienceStep> = emptyList(),
+    val kaggleQueries: List<KaggleQueryExample> = emptyList()
+)
+
+@Serializable
+data class AnalysisResult(
+    val id: String,
+    val timestampMillis: Long,
+    val title: String,
+    val oneLineSummary: String,
+    val profileUsed: UserProfile,
+    val profileAdaptiveSummary: Map<String, String> = emptyMap(),
+    val inputQuery: String = "",
+    val imagePath: String? = null,
+    val vision: VisionSummary = VisionSummary(),
+    val questions: List<QuestionItem> = emptyList(),
+    val solution: SolutionBlock = SolutionBlock(),
+    val mythCheck: MythCheck = MythCheck(),
+    val kaggleInsight: KaggleInsight? = null,
+    val aiEngineLabel: String = "Gemini Flash",
+    val estimatedMinutesSaved: Int = 9,
+    val durationMs: Long = 0L
+)
+
+@Serializable
+data class CompareCriterion(
+    val name: String,
+    val valueA: String,
+    val valueB: String,
+    val winner: String // "A", "B", "Eşit"
+)
+
+@Serializable
+data class CompareResult(
+    val labelA: String,
+    val labelB: String,
+    val winnerSummary: String,
+    val recommendation: String,
+    val criteria: List<CompareCriterion>,
+    val visionA: VisionSummary,
+    val visionB: VisionSummary,
+    val aiEngineLabel: String
+)
+
+@Serializable
+data class AppSettings(
+    val geminiApiKey: String = "",
+    val workerUrl: String = "",
+    val geminiModel: String = "gemini-3.5-flash",
+    val darkTheme: Boolean = true,
+    val autoSpeakElder: Boolean = true,
+    val selectedProfile: UserProfile = UserProfile.QUICK_20S
+)
+
+data class SampleScenario(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val domainHint: String,
+    val queryText: String,
+    val simulatedOcr: String,
+    val simulatedLabels: List<String>
+)
