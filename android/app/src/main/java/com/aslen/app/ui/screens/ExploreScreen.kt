@@ -682,7 +682,7 @@ private fun VibeSageHeroCard(
                 AslenSecondaryButton(
                     text = "Galeri",
                     icon = Icons.Rounded.PhotoLibrary,
-                    fullWidth = true,
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = onGalleryClick
                 )
             }
