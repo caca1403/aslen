@@ -124,10 +124,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.aslen.app.model.AppSettings
+import com.aslen.app.model.DEFAULT_GEMINI_MODEL
 import com.aslen.app.model.DetectedPin
+import com.aslen.app.model.GEMINI_MODEL_PRESETS
 import com.aslen.app.model.KaggleInsight
 import com.aslen.app.model.MythVerdict
 import com.aslen.app.model.UserProfile
+import com.aslen.app.model.normalizeGeminiModel
 import com.aslen.app.ui.theme.AslenSpacing
 import com.aslen.app.ui.theme.AslenThemeTokens
 import com.aslen.app.ui.theme.HairlineBorder
@@ -1817,7 +1820,7 @@ fun QuickApiSettingsSheet(
     var modelName by remember(settings.geminiModel) { mutableStateOf(settings.geminiModel) }
     var showApiKey by remember { mutableStateOf(false) }
 
-    val modelPresets = listOf("gemini-3.5-flash", "gemini-2.5-flash", "gemini-2.5-pro")
+    val modelPresets = GEMINI_MODEL_PRESETS
     val textFieldColors = OutlinedTextFieldDefaults.colors(
         focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1933,7 +1936,7 @@ fun QuickApiSettingsSheet(
                 value = modelName,
                 onValueChange = { modelName = it },
                 label = { Text("Gemini Modeli") },
-                placeholder = { Text("gemini-3.5-flash") },
+                placeholder = { Text(DEFAULT_GEMINI_MODEL) },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Rounded.AutoAwesome,
@@ -2013,7 +2016,7 @@ fun QuickApiSettingsSheet(
                             settings.copy(
                                 geminiApiKey = apiKey.trim(),
                                 workerUrl = workerUrl.trim(),
-                                geminiModel = modelName.trim().ifBlank { "gemini-3.5-flash" }
+                                geminiModel = normalizeGeminiModel(modelName)
                             )
                         )
                         onDismiss()

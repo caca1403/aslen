@@ -83,8 +83,9 @@ class GeminiFlashClient {
         val start = System.currentTimeMillis()
         val effectiveWorker = settings.workerUrl.trim().ifBlank { BuildConfig.WORKER_URL.trim() }
         val effectiveKey = settings.geminiApiKey.trim().ifBlank { BuildConfig.GEMINI_API_KEY.trim() }
-        val rawModel = settings.geminiModel.trim().ifBlank { BuildConfig.GEMINI_MODEL.ifBlank { "gemini-3.5-flash" } }
-        val effectiveModel = rawModel
+        val effectiveModel = normalizeGeminiModel(
+            settings.geminiModel.trim().ifBlank { BuildConfig.GEMINI_MODEL }
+        )
 
         val prompt = buildAnalysisPrompt(query, profile, vision, kaggle)
 
@@ -101,20 +102,22 @@ class GeminiFlashClient {
         }
 
         val rawResult = runCatching {
-            callGeminiEndpoint(
+            callGeminiWithFallback(
                 workerUrl = effectiveWorker,
                 apiKey = effectiveKey,
-                model = effectiveModel,
+                preferredModel = effectiveModel,
                 prompt = prompt,
                 bitmaps = listOfNotNull(bitmap)
             )
         }
 
-        val parsed = rawResult.getOrNull()?.let { extractAndParse(it) }
+        val responsePair = rawResult.getOrNull()
+        val usedModel = responsePair?.second ?: effectiveModel
+        val parsed = responsePair?.first?.let { extractAndParse(it) }
         val elapsed = System.currentTimeMillis() - start
 
         if (parsed != null) {
-            val engineTag = if (effectiveWorker.isNotBlank()) "Gemini Flash (Edge Worker)" else "Gemini Flash ($effectiveModel)"
+            val engineTag = if (effectiveWorker.isNotBlank()) "Gemini (Edge Worker)" else "Gemini ($usedModel)"
             val cleanSlug = parsed.kaggleDatasetSlug
                 .trim()
                 .removePrefix("https://www.kaggle.com/datasets/")
@@ -273,8 +276,9 @@ class GeminiFlashClient {
     ): CompareResult = withContext(Dispatchers.IO) {
         val effectiveWorker = settings.workerUrl.trim().ifBlank { BuildConfig.WORKER_URL.trim() }
         val effectiveKey = settings.geminiApiKey.trim().ifBlank { BuildConfig.GEMINI_API_KEY.trim() }
-        val rawModel = settings.geminiModel.trim().ifBlank { BuildConfig.GEMINI_MODEL.ifBlank { "gemini-3.5-flash" } }
-        val effectiveModel = rawModel
+        val effectiveModel = normalizeGeminiModel(
+            settings.geminiModel.trim().ifBlank { BuildConfig.GEMINI_MODEL }
+        )
 
         val localCriteria = listOf(
             CompareCriterion(
@@ -309,7 +313,7 @@ class GeminiFlashClient {
             return@withContext CompareResult(
                 labelA = visionA.labels.firstOrNull()?.substringBefore(" (") ?: "Seçenek A",
                 labelB = visionB.labels.firstOrNull()?.substringBefore(" (") ?: "Seçenek B",
-                winnerSummary = "Cihaz içi kıyaslama tamamlandı. Daha derin içerik ve fiyat/kalite yorumu için Ayarlar'dan ücretsiz Gemini Flash anahtarı ekle.",
+                winnerSummary = "Cihaz içi kıyaslama tamamlandı. Daha derin içerik ve fiyat/kalite yorumu için Ayarlar'dan ücretsiz Gemini anahtarı ekle.",
                 recommendation = "A ve B görsellerinin ışık, metin ve renk farkları tabloda listelendi.",
                 criteria = localCriteria,
                 visionA = visionA,
@@ -327,11 +331,12 @@ class GeminiFlashClient {
             Görmediğin bilgiyi uydurma.
         """.trimIndent()
 
-        val text = runCatching {
-            callGeminiEndpoint(effectiveWorker, effectiveKey, effectiveModel, prompt, listOf(bitmapA, bitmapB))
+        val responsePair = runCatching {
+            callGeminiWithFallback(effectiveWorker, effectiveKey, effectiveModel, prompt, listOf(bitmapA, bitmapB))
         }.getOrNull()
 
-        if (text != null) {
+        if (responsePair != null) {
+            val (text, usedModel) = responsePair
             runCatching {
                 val cleaned = cleanJsonFences(text)
                 val obj = json.parseToJsonElement(cleaned).jsonObject
@@ -353,7 +358,7 @@ class GeminiFlashClient {
                     criteria = critList.ifEmpty { localCriteria },
                     visionA = visionA,
                     visionB = visionB,
-                    aiEngineLabel = if (effectiveWorker.isNotBlank()) "Gemini Flash (Edge Worker)" else "Gemini Flash ($effectiveModel)"
+                    aiEngineLabel = if (effectiveWorker.isNotBlank()) "Gemini (Edge Worker)" else "Gemini ($usedModel)"
                 )
             }
         }
@@ -368,6 +373,26 @@ class GeminiFlashClient {
             visionB = visionB,
             aiEngineLabel = "Yerel ML Kit Yedek"
         )
+    }
+
+    private fun callGeminiWithFallback(
+        workerUrl: String,
+        apiKey: String,
+        preferredModel: String,
+        prompt: String,
+        bitmaps: List<Bitmap>
+    ): Pair<String, String> {
+        val primary = runCatching {
+            callGeminiEndpoint(workerUrl, apiKey, preferredModel, prompt, bitmaps)
+        }
+        if (primary.isSuccess) {
+            return primary.getOrThrow() to preferredModel
+        }
+        if (workerUrl.isBlank() && preferredModel != FALLBACK_GEMINI_MODEL) {
+            val fallbackText = callGeminiEndpoint(workerUrl, apiKey, FALLBACK_GEMINI_MODEL, prompt, bitmaps)
+            return fallbackText to FALLBACK_GEMINI_MODEL
+        }
+        throw primary.exceptionOrNull() ?: IllegalStateException("Gemini isteği başarısız")
     }
 
     private fun callGeminiEndpoint(
@@ -402,7 +427,6 @@ class GeminiFlashClient {
             .put(
                 "generationConfig",
                 JSONObject()
-                    .put("temperature", 0.3)
                     .put("responseMimeType", "application/json")
             )
 

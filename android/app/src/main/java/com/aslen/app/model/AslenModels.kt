@@ -201,11 +201,40 @@ data class CompareResult(
     val aiEngineLabel: String
 )
 
+const val DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
+const val FALLBACK_GEMINI_MODEL = "gemini-3.5-flash-lite"
+
+val GEMINI_MODEL_PRESETS: List<String> = listOf(
+    "gemini-3.8-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.6-flash",
+    "gemini-helium"
+)
+
+private val LEGACY_GEMINI_MODELS: Set<String> = setOf(
+    "gemini-2.5-flash",
+    "gemini-2.5-pro",
+    "gemini-2.5-flash-lite",
+    "gemini-2.0-flash",
+    "gemini-2.0-flash-lite",
+    "gemini-3.5-flash"
+)
+
+fun normalizeGeminiModel(raw: String?): String {
+    val trimmed = raw?.trim().orEmpty()
+    if (trimmed.isEmpty()) return DEFAULT_GEMINI_MODEL
+    return if (trimmed.lowercase() in LEGACY_GEMINI_MODELS) {
+        DEFAULT_GEMINI_MODEL
+    } else {
+        trimmed
+    }
+}
+
 @Serializable
 data class AppSettings(
     val geminiApiKey: String = "",
     val workerUrl: String = "",
-    val geminiModel: String = "gemini-3.5-flash",
+    val geminiModel: String = DEFAULT_GEMINI_MODEL,
     val darkTheme: Boolean = true,
     val autoSpeakElder: Boolean = true,
     val selectedProfile: UserProfile = UserProfile.QUICK_20S,

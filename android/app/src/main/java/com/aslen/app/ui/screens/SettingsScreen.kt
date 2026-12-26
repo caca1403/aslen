@@ -78,7 +78,10 @@ import androidx.compose.ui.unit.sp
 import com.aslen.app.BuildConfig
 import com.aslen.app.R
 import com.aslen.app.model.AppSettings
+import com.aslen.app.model.DEFAULT_GEMINI_MODEL
+import com.aslen.app.model.GEMINI_MODEL_PRESETS
 import com.aslen.app.model.UserProfile
+import com.aslen.app.model.normalizeGeminiModel
 import com.aslen.app.ui.components.AslenPrimaryButton
 import com.aslen.app.ui.components.ProfilePillSelector
 import com.aslen.app.ui.components.pressScaleHaptic
@@ -96,8 +99,6 @@ import com.aslen.app.ui.theme.TubikIceBlue
 import com.aslen.app.ui.theme.TubikInk
 import com.aslen.app.ui.theme.TubikSage
 import com.aslen.app.ui.theme.TubikYellow
-
-private val GeminiModelPresets = listOf("gemini-2.5-flash", "gemini-3.5-flash")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -301,7 +302,7 @@ fun SettingsScreen(
                 Spacer(Modifier.height(8.dp))
 
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(GeminiModelPresets, key = { it }) { preset ->
+                    items(GEMINI_MODEL_PRESETS, key = { it }) { preset ->
                         val isSelected = model.trim() == preset
                         Surface(
                             modifier = Modifier
@@ -332,7 +333,7 @@ fun SettingsScreen(
                     onValueChange = { model = it },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("Özel Model Adı") },
-                    placeholder = { Text("gemini-3.5-flash") },
+                    placeholder = { Text(DEFAULT_GEMINI_MODEL) },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Rounded.AutoAwesome,
@@ -344,6 +345,13 @@ fun SettingsScreen(
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     colors = textFieldColors
+                )
+
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Sesli okuma: gemini-3.8-flash-tts · Yedek: gemini-3.8-flash-lite-tts",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary.copy(alpha = 0.85f)
                 )
 
                 Spacer(Modifier.height(12.dp))
@@ -377,7 +385,7 @@ fun SettingsScreen(
                             settings.copy(
                                 geminiApiKey = apiKey.trim(),
                                 workerUrl = workerUrl.trim(),
-                                geminiModel = model.trim().ifBlank { "gemini-3.5-flash" },
+                                geminiModel = normalizeGeminiModel(model),
                                 selectedProfile = selectedProfile,
                                 darkTheme = darkTheme,
                                 autoSpeakElder = autoSpeakElder
@@ -513,7 +521,7 @@ fun SettingsScreen(
                         .clip(RoundedCornerShape(6.dp))
                 )
                 Text(
-                    text = "Aslen v1.8.0 · Yerel-Öncelikli",
+                    text = "Aslen v${BuildConfig.VERSION_NAME} · Yerel-Öncelikli",
                     style = MaterialTheme.typography.labelSmall,
                     color = TextSecondary.copy(alpha = 0.78f),
                     textAlign = TextAlign.Center

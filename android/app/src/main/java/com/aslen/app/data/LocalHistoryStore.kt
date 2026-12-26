@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import com.aslen.app.model.AnalysisResult
 import com.aslen.app.model.AppSettings
+import com.aslen.app.model.normalizeGeminiModel
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -50,9 +51,17 @@ class LocalHistoryStore(private val context: Context) {
 
     fun loadSettings(): AppSettings {
         if (!settingsFile.exists()) return AppSettings()
-        return runCatching {
+        val loaded = runCatching {
             json.decodeFromString<AppSettings>(settingsFile.readText())
         }.getOrDefault(AppSettings())
+        val normalized = normalizeGeminiModel(loaded.geminiModel)
+        return if (normalized != loaded.geminiModel) {
+            val migrated = loaded.copy(geminiModel = normalized)
+            runCatching { saveSettings(migrated) }
+            migrated
+        } else {
+            loaded
+        }
     }
 
     fun saveSettings(settings: AppSettings) {

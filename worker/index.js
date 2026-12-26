@@ -24,7 +24,7 @@ export default {
       });
     }
 
-    const model = env.GEMINI_MODEL || "gemini-3.5-flash";
+    const model = env.GEMINI_MODEL || "gemini-3.8-flash";
     const upstream = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
     const body = await request.text();
 

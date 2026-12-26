@@ -24,15 +24,15 @@ android {
         applicationId = "com.aslen.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 9
-        versionName = "1.8.0"
+        versionCode = 10
+        versionName = "1.9.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
 
         buildConfigField("String", "GEMINI_API_KEY", "\"${propOrEnv("GEMINI_API_KEY")}\"")
         buildConfigField("String", "WORKER_URL", "\"${propOrEnv("WORKER_URL")}\"")
-        buildConfigField("String", "GEMINI_MODEL", "\"${propOrEnv("GEMINI_MODEL", "gemini-3.5-flash")}\"")
+        buildConfigField("String", "GEMINI_MODEL", "\"${propOrEnv("GEMINI_MODEL", "gemini-3.8-flash")}\"")
     }
 
     signingConfigs {

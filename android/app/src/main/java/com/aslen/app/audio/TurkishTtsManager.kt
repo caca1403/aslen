@@ -41,7 +41,7 @@ class TurkishTtsManager(context: Context) {
     private val ttsScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(22, TimeUnit.SECONDS)
+        .readTimeout(28, TimeUnit.SECONDS)
         .writeTimeout(10, TimeUnit.SECONDS)
         .build()
 
@@ -56,6 +56,9 @@ class TurkishTtsManager(context: Context) {
 
     @Volatile
     private var lastUtteranceId: String? = null
+
+    @Volatile
+    private var lastSynthesizedKey: String? = null
 
     private val preferredVoiceOrder = listOf(
         "tr-tr-x-efu-network",
@@ -188,7 +191,12 @@ class TurkishTtsManager(context: Context) {
         speakNatural(text = text, rate = rate, apiKey = "")
     }
 
-    fun speakNatural(text: String, rate: Float = 0.96f, apiKey: String = "") {
+    fun speakNatural(
+        text: String,
+        rate: Float = 0.96f,
+        apiKey: String = "",
+        style: String = DEFAULT_SPEECH_STYLE
+    ) {
         val cleaned = cleanTurkishText(text)
         if (cleaned.isBlank()) return
 
@@ -201,20 +209,56 @@ class TurkishTtsManager(context: Context) {
         }
 
         val geminiText = trimForGeminiTts(cleaned)
+        val effectiveStyle = style.trim().ifBlank { DEFAULT_SPEECH_STYLE }
+        val cacheKey = "$effectiveStyle|$geminiText"
+        val wavFile = File(appContext.cacheDir, GEMINI_TTS_CACHE_FILE)
         _isSpeaking.value = true
 
         activeSpeakJob = ttsScope.launch {
             try {
-                val synthesized = requestGeminiTtsPcm(geminiText, trimmedKey)
+                if (lastSynthesizedKey == cacheKey && wavFile.exists() && wavFile.length() > 44L) {
+                    val cachedPlayed = playWavFile(wavFile, rate) { !isActive }
+                    if (cachedPlayed) {
+                        return@launch
+                    }
+                    lastSynthesizedKey = null
+                }
+
+                var synthesized: SynthesizedAudio? = null
+                for (modelId in GEMINI_TTS_MODELS) {
+                    if (!isActive) return@launch
+                    synthesized = try {
+                        requestGemini38TtsAudio(
+                            modelId = modelId,
+                            verbatimText = geminiText,
+                            style = effectiveStyle,
+                            apiKey = trimmedKey
+                        )
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (_: Throwable) {
+                        null
+                    }
+                    if (synthesized != null && synthesized.audioBytes.isNotEmpty()) {
+                        break
+                    }
+                }
+
                 if (!isActive) return@launch
-                if (synthesized != null && synthesized.pcmBytes.isNotEmpty()) {
-                    val wavFile = File(appContext.cacheDir, GEMINI_TTS_CACHE_FILE)
-                    writePcmAsWav(synthesized.pcmBytes, synthesized.sampleRateHz, wavFile)
+                if (synthesized != null && synthesized.audioBytes.isNotEmpty()) {
+                    lastSynthesizedKey = null
+                    if (isWavContainer(synthesized.audioBytes)) {
+                        wavFile.writeBytes(synthesized.audioBytes)
+                    } else {
+                        writePcmAsWav(synthesized.audioBytes, synthesized.sampleRateHz, wavFile)
+                    }
+                    lastSynthesizedKey = cacheKey
                     if (!isActive) return@launch
                     val played = playWavFile(wavFile, rate) { !isActive }
                     if (played) {
                         return@launch
                     }
+                    lastSynthesizedKey = null
                 }
                 if (isActive) {
                     _isSpeaking.value = false
@@ -232,42 +276,57 @@ class TurkishTtsManager(context: Context) {
     }
 
     private data class SynthesizedAudio(
-        val pcmBytes: ByteArray,
+        val audioBytes: ByteArray,
         val sampleRateHz: Int
     )
 
-    private fun requestGeminiTtsPcm(cleanedText: String, apiKey: String): SynthesizedAudio? {
-        val promptText = "Doğal, akıcı ve sıcak bir Türkçe belgesel anlatıcısı tonuyla oku: $cleanedText"
+    private fun requestGemini38TtsAudio(
+        modelId: String,
+        verbatimText: String,
+        style: String,
+        apiKey: String
+    ): SynthesizedAudio? {
         val bodyJson = JSONObject()
+            .put("model", modelId)
             .put(
-                "contents",
+                "input",
                 JSONArray().put(
-                    JSONObject().put(
-                        "parts",
-                        JSONArray().put(
-                            JSONObject().put("text", promptText)
+                    JSONObject()
+                        .put("type", "user_input")
+                        .put(
+                            "content",
+                            JSONArray().put(
+                                JSONObject()
+                                    .put("type", "text")
+                                    .put("text", verbatimText)
+                                    .put(
+                                        "annotations",
+                                        JSONArray().put(
+                                            JSONObject()
+                                                .put("type", "speech_metadata")
+                                                .put("style", style)
+                                        )
+                                    )
+                            )
                         )
-                    )
                 )
             )
             .put(
-                "generationConfig",
-                JSONObject()
-                    .put("responseModalities", JSONArray().put("AUDIO"))
-                    .put(
-                        "speechConfig",
-                        JSONObject().put(
-                            "voiceConfig",
-                            JSONObject().put(
-                                "prebuiltVoiceConfig",
-                                JSONObject().put("voiceName", GEMINI_VOICE_NAME)
-                            )
-                        )
+                "response_format",
+                JSONObject().put("type", "audio")
+            )
+            .put(
+                "generation_config",
+                JSONObject().put(
+                    "speech_config",
+                    JSONArray().put(
+                        JSONObject().put("voice", GEMINI_VOICE_NAME)
                     )
+                )
             )
 
         val request = Request.Builder()
-            .url(GEMINI_TTS_ENDPOINT)
+            .url(GEMINI_INTERACTIONS_ENDPOINT)
             .header("x-goog-api-key", apiKey)
             .post(bodyJson.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
@@ -278,28 +337,39 @@ class TurkishTtsManager(context: Context) {
             if (rawBody.isBlank()) return null
 
             val root = JSONObject(rawBody)
-            val candidates = root.optJSONArray("candidates") ?: return null
-            val firstCandidate = candidates.optJSONObject(0) ?: return null
-            val content = firstCandidate.optJSONObject("content") ?: return null
-            val parts = content.optJSONArray("parts") ?: return null
+            val steps = root.optJSONArray("steps") ?: return null
+            var selectedAudio: JSONObject? = null
+            var fallbackAudio: JSONObject? = null
 
-            for (i in 0 until parts.length()) {
-                val part = parts.optJSONObject(i) ?: continue
-                val inlineData = part.optJSONObject("inlineData")
-                    ?: part.optJSONObject("inline_data")
-                    ?: continue
-                val base64Data = inlineData.optString("data", "")
-                if (base64Data.isBlank()) continue
-                val mimeType = inlineData.optString("mimeType", inlineData.optString("mime_type", ""))
-                val sampleRate = sampleRateRegex.find(mimeType)
-                    ?.groupValues?.getOrNull(1)?.toIntOrNull()
-                    ?: DEFAULT_PCM_SAMPLE_RATE
-                val pcmBytes = Base64.decode(base64Data, Base64.DEFAULT)
-                if (pcmBytes.isNotEmpty()) {
-                    return SynthesizedAudio(pcmBytes = pcmBytes, sampleRateHz = sampleRate)
+            for (s in 0 until steps.length()) {
+                val step = steps.optJSONObject(s) ?: continue
+                val isModelOutput = step.optString("type") == "model_output"
+                val contentArr = step.optJSONArray("content") ?: continue
+                for (c in 0 until contentArr.length()) {
+                    val item = contentArr.optJSONObject(c) ?: continue
+                    if (item.optString("type") == "audio" && item.optString("data").isNotBlank()) {
+                        if (isModelOutput) {
+                            selectedAudio = item
+                        } else {
+                            fallbackAudio = item
+                        }
+                    }
                 }
             }
-            return null
+
+            val audioBlock = selectedAudio ?: fallbackAudio ?: return null
+            val base64Data = audioBlock.optString("data", "")
+            if (base64Data.isBlank()) return null
+            val mimeType = audioBlock.optString("mime_type", audioBlock.optString("mimeType", "audio/wav"))
+            val sampleRate = sampleRateRegex.find(mimeType)
+                ?.groupValues?.getOrNull(1)?.toIntOrNull()
+                ?: DEFAULT_PCM_SAMPLE_RATE
+            val audioBytes = Base64.decode(base64Data, Base64.DEFAULT)
+            return if (audioBytes.isNotEmpty()) {
+                SynthesizedAudio(audioBytes = audioBytes, sampleRateHz = sampleRate)
+            } else {
+                null
+            }
         }
     }
 
@@ -527,6 +597,7 @@ class TurkishTtsManager(context: Context) {
         releaseMediaPlayer()
         synchronized(this) { pendingText = null }
         lastUtteranceId = null
+        lastSynthesizedKey = null
         ready = false
         tts?.stop()
         tts?.shutdown()
@@ -536,15 +607,32 @@ class TurkishTtsManager(context: Context) {
 
     companion object {
         private const val GOOGLE_TTS_PACKAGE = "com.google.android.tts"
-        private const val GEMINI_TTS_ENDPOINT =
-            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent"
+        private const val GEMINI_INTERACTIONS_ENDPOINT =
+            "https://generativelanguage.googleapis.com/v1beta/interactions"
+        private val GEMINI_TTS_MODELS = listOf(
+            "gemini-3.8-flash-tts",
+            "gemini-3.8-flash-lite-tts"
+        )
         private const val GEMINI_VOICE_NAME = "Kore"
+        private const val DEFAULT_SPEECH_STYLE = "warm, clear, natural Turkish narrator"
         private const val GEMINI_TTS_CACHE_FILE = "aslen_tts.wav"
         private const val DEFAULT_PCM_SAMPLE_RATE = 24000
-        private const val MAX_GEMINI_TTS_CHARS = 500
+        private const val MAX_GEMINI_TTS_CHARS = 650
         private const val DEFAULT_PITCH = 1.02f
         private const val SENTENCE_PAUSE_MS = 180L
         private const val MAX_CHUNK_CHARS = 220
         private const val MIN_CHUNK_CHARS = 28
+
+        internal fun isWavContainer(bytes: ByteArray): Boolean {
+            if (bytes.size < 12) return false
+            return bytes[0] == 'R'.code.toByte() &&
+                bytes[1] == 'I'.code.toByte() &&
+                bytes[2] == 'F'.code.toByte() &&
+                bytes[3] == 'F'.code.toByte() &&
+                bytes[8] == 'W'.code.toByte() &&
+                bytes[9] == 'A'.code.toByte() &&
+                bytes[10] == 'V'.code.toByte() &&
+                bytes[11] == 'E'.code.toByte()
+        }
     }
 }

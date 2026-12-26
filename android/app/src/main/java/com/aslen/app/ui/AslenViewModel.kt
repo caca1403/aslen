@@ -321,9 +321,34 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
     fun speakCurrentResult() {
         val res = _uiState.value.currentResult ?: return
         val profile = _uiState.value.activeProfile
-        val summary = res.profileAdaptiveSummary[profile.name] ?: res.oneLineSummary
-        val steps = res.solution.steps.take(3).joinToString(". ")
-        val script = "${res.title}. $summary. Önerilen adımlar: $steps."
+        val summary = (res.profileAdaptiveSummary[profile.name] ?: res.oneLineSummary).trim().trimEnd('.')
+        val title = res.title.trim().trimEnd('.')
+        val steps = res.solution.steps
+            .map { it.trim().trimEnd('.') }
+            .filter { it.isNotBlank() }
+            .take(3)
+        val script = buildString {
+            if (title.isNotBlank()) {
+                append(title)
+                append(". ")
+            }
+            if (summary.isNotBlank()) {
+                append(summary)
+                append(".")
+            }
+            if (steps.isNotEmpty()) {
+                if (isNotEmpty()) append(" ")
+                append("Önerilen adımlar: ")
+                append(steps.joinToString(". "))
+                append(".")
+            }
+        }
+        val speechStyle = when (profile) {
+            UserProfile.ELDER_60 -> "warm, calm, clear, unhurried Turkish narrator"
+            UserProfile.CHILD -> "warm, cheerful, friendly Turkish storyteller"
+            UserProfile.QUICK_20S -> "crisp, clear, natural Turkish narrator"
+            UserProfile.DEEP_SCIENCE -> "warm, articulate, documentary-style Turkish narrator"
+        }
         val naturalRate = when (profile) {
             UserProfile.ELDER_60 -> 0.88f
             UserProfile.CHILD -> 0.94f
@@ -332,7 +357,12 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
         val activeRate = _uiState.value.ttsSpeedOverride ?: naturalRate
         val effectiveKey = _uiState.value.settings.geminiApiKey.trim()
             .ifBlank { BuildConfig.GEMINI_API_KEY.trim() }
-        ttsManager.speakNatural(script, rate = activeRate, apiKey = effectiveKey)
+        ttsManager.speakNatural(
+            text = script,
+            rate = activeRate,
+            apiKey = effectiveKey,
+            style = speechStyle
+        )
     }
 
     fun askFollowUpOnCurrentPhoto(followUpQuery: String) {
