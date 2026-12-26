@@ -122,6 +122,17 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(settings = settings, activeProfile = settings.selectedProfile, snackbarMessage = "Ayarlar kaydedildi") }
     }
 
+    fun completeOnboarding() {
+        val updatedSettings = _uiState.value.settings.copy(hasCompletedOnboarding = true)
+        historyStore.saveSettings(updatedSettings)
+        _uiState.update { it.copy(settings = updatedSettings) }
+    }
+
+    fun replayOnboarding() {
+        val updatedSettings = _uiState.value.settings.copy(hasCompletedOnboarding = false)
+        _uiState.update { it.copy(settings = updatedSettings) }
+    }
+
     fun clearSnackbar() {
         _uiState.update { it.copy(snackbarMessage = null) }
     }
@@ -263,9 +274,17 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
         )
         val mergedKaggle = result.kaggleInsight?.let { aiK ->
             enrichedKaggle.copy(
+                domain = aiK.domain.ifBlank { enrichedKaggle.domain },
+                slug = aiK.slug.ifBlank { enrichedKaggle.slug },
+                url = aiK.url.ifBlank { enrichedKaggle.url },
+                metricName = aiK.metricName.ifBlank { enrichedKaggle.metricName },
+                interpretation = aiK.interpretation.ifBlank { enrichedKaggle.interpretation },
+                datasetOverview = aiK.datasetOverview.ifBlank { enrichedKaggle.datasetOverview },
+                keyColumns = aiK.keyColumns.ifEmpty { enrichedKaggle.keyColumns },
                 projectTitle = aiK.projectTitle.ifBlank { enrichedKaggle.projectTitle },
                 projectRoadmap = aiK.projectRoadmap.ifEmpty { enrichedKaggle.projectRoadmap },
-                kaggleQueries = aiK.kaggleQueries.ifEmpty { enrichedKaggle.kaggleQueries }
+                kaggleQueries = aiK.kaggleQueries.ifEmpty { enrichedKaggle.kaggleQueries },
+                questionDatasets = aiK.questionDatasets.ifEmpty { enrichedKaggle.questionDatasets }
             )
         } ?: enrichedKaggle
         val finalResult = result.copy(kaggleInsight = mergedKaggle)
@@ -290,7 +309,12 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
         val summary = res.profileAdaptiveSummary[profile.name] ?: res.oneLineSummary
         val steps = res.solution.steps.take(3).joinToString(". ")
         val script = "${res.title}. $summary. Önerilen adımlar: $steps."
-        ttsManager.speak(script, rate = profile.ttsRate)
+        val naturalRate = when (profile) {
+            UserProfile.ELDER_60 -> 0.88f
+            UserProfile.CHILD -> 0.94f
+            else -> 0.98f
+        }
+        ttsManager.speak(script, rate = naturalRate)
     }
 
     fun setCompareImage(isSlotA: Boolean, uri: Uri) {

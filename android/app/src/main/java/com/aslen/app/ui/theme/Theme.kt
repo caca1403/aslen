@@ -68,12 +68,12 @@ private val DarkSemanticColors = AslenSemanticColors(
     onKaggle = Color(0xFF041F30),
     kaggleContainer = IceBlueContainerDark,
     onKaggleContainer = IceBlueOnContainerDark,
-    codeSurface = Color(0xFF141417),
+    codeSurface = Color(0xFF141414),
     onCodeSurface = Color(0xFFE4E4E7),
     hairlineBorder = HairlineBorder,
     hairlineBorderStrong = HairlineBorderStrong,
     glassSurface = SurfaceGlass,
-    scrim = Color(0xB8161618)
+    scrim = Color(0xB8141414)
 )
 
 private val LightSemanticColors = AslenSemanticColors(

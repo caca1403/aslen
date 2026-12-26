@@ -122,6 +122,19 @@ data class KaggleQueryExample(
 )
 
 @Serializable
+data class QuestionKaggleLink(
+    val angleLabel: String = "",
+    val datasetTitle: String = "",
+    val datasetSlug: String = "",
+    val datasetUrl: String = "",
+    val datasetOverview: String = "",
+    val keyColumns: List<String> = emptyList(),
+    val suggestedModel: String = "",
+    val evaluationMetric: String = "",
+    val pythonSnippet: String = ""
+)
+
+@Serializable
 data class KaggleInsight(
     val datasetId: String,
     val domain: String,
@@ -141,7 +154,8 @@ data class KaggleInsight(
     val projectRoadmap: List<DataScienceStep> = emptyList(),
     val kaggleQueries: List<KaggleQueryExample> = emptyList(),
     val datasetOverview: String = "",
-    val keyColumns: List<String> = emptyList()
+    val keyColumns: List<String> = emptyList(),
+    val questionDatasets: List<QuestionKaggleLink> = emptyList()
 )
 
 @Serializable
@@ -191,7 +205,8 @@ data class AppSettings(
     val geminiModel: String = "gemini-3.5-flash",
     val darkTheme: Boolean = true,
     val autoSpeakElder: Boolean = true,
-    val selectedProfile: UserProfile = UserProfile.QUICK_20S
+    val selectedProfile: UserProfile = UserProfile.QUICK_20S,
+    val hasCompletedOnboarding: Boolean = false
 )
 
 data class SampleScenario(

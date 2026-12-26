@@ -4,21 +4,29 @@ import android.graphics.Color as AndroidColor
 import androidx.compose.ui.graphics.Color
 
 // ---------------------------------------------------------------------------
-// VibeMove Dark-First Editorial Palette (Warm Deep Charcoal — never pure #000000)
+// tubik #26787072 Dark Color-Blocked Editorial Palette
 // ---------------------------------------------------------------------------
-val ObsidianBg = Color(0xFF161618)
-val SurfaceCard = Color(0xFF212124)
-val SurfaceElevated = Color(0xFF2A2A2E)
-val SurfaceGlass = Color(0xE6222225)
+val ObsidianBg = Color(0xFF141414)
+val SurfaceCard = Color(0xFF222224)
+val SurfaceElevated = Color(0xFF2B2B2E)
+val SurfaceGlass = Color(0xEE1C1C1E)
 
-val HairlineBorder = Color.White.copy(alpha = 0.07f)
-val HairlineBorderStrong = Color.White.copy(alpha = 0.14f)
+val HairlineBorder = Color.White.copy(alpha = 0.08f)
+val HairlineBorderStrong = Color.White.copy(alpha = 0.16f)
 
 val TextPrimary = Color(0xFFFAFAFA)
 val TextSecondary = Color(0xFFA1A1AA)
 val TextTertiary = Color(0xFF71717A)
 
-// VibeMove Signature Editorial Colors
+// tubik #26787072 Signature Color-Blocked Editorial Tokens
+val TubikSage = Color(0xFFCBD5CD)
+val TubikCoral = Color(0xFFF66353)
+val TubikPeriwinkle = Color(0xFF6A70FA)
+val TubikYellow = Color(0xFFF8CE65)
+val TubikIceBlue = Color(0xFFC5E5EE)
+val TubikInk = Color(0xFF141414)
+
+// VibeMove Signature Editorial Colors (preserved for backward compatibility)
 val VibeSage = Color(0xFF3D5A49)
 val VibeSageDark = Color(0xFF2D4437)
 val VibeCobalt = Color(0xFF23467A)
@@ -51,7 +59,7 @@ val LightSurfaceElevated = Color(0xFFF4F4F5)
 val LightSurfaceGlass = Color(0xD9FFFFFF)
 val LightBorder = Color(0x1409090B)
 val LightBorderStrong = Color(0x2809090B)
-val LightTextPrimary = Color(0xFF161618)
+val LightTextPrimary = Color(0xFF141414)
 val LightTextSecondary = Color(0xFF52525B)
 val LightTextTertiary = Color(0xFF71717A)
 
@@ -82,6 +90,13 @@ object AslenPalette {
     val textPrimary = TextPrimary
     val textSecondary = TextSecondary
     val textTertiary = TextTertiary
+
+    val tubikSage = TubikSage
+    val tubikCoral = TubikCoral
+    val tubikPeriwinkle = TubikPeriwinkle
+    val tubikYellow = TubikYellow
+    val tubikIceBlue = TubikIceBlue
+    val tubikInk = TubikInk
 
     val vibeSage = VibeSage
     val vibeSageDark = VibeSageDark

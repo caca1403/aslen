@@ -6,6 +6,7 @@ import com.aslen.app.model.DataScienceStep
 import com.aslen.app.model.KaggleInsight
 import com.aslen.app.model.KaggleQueryExample
 import com.aslen.app.model.MlProblemCard
+import com.aslen.app.model.QuestionKaggleLink
 import com.aslen.app.model.VisionSummary
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -115,13 +116,14 @@ class KaggleReferenceEngine(private val context: Context) {
         }
 
         val baseProblem = chosen.defaultMlProblem
-        val mlCards = (questions.ifEmpty {
+        val effectiveQuestions = questions.ifEmpty {
             listOf(
-                "${chosen.domain} alanında gözlenen bu değişimin ana nedeni nedir?",
-                "Bu örneğin risk/kalite sınıfı otomatik tahmin edilebilir mi?",
-                "Benzer gözlemler zaman serisinde nasıl bir trend izler?"
+                "${chosen.domain} alanında gözlenen bu durumun fiziksel veya kimyasal ana mekanizması nedir?",
+                "Bu gözlemin günlük yaşam, kullanım alışkanlıkları ve pratik kararlar üzerindeki etkisi nedir?",
+                "Benzer örnekler büyük veri, çevre koşulları ve makine öğrenimi modellerinde nasıl bir dağılım gösterir?"
             )
-        }).take(3).mapIndexed { idx, q ->
+        }.take(3)
+        val mlCards = effectiveQuestions.mapIndexed { idx, q ->
             when (idx) {
                 0 -> MlProblemCard(
                     question = q,
@@ -152,6 +154,7 @@ class KaggleReferenceEngine(private val context: Context) {
 
         val roadmap = buildDefaultRoadmap(chosen, observedValue)
         val queries = buildDefaultQueries(chosen, query, observedValue)
+        val questionDatasets = buildQuestionDatasets(chosen, query, vision, effectiveQuestions, observedValue)
 
         return KaggleInsight(
             datasetId = chosen.id,
@@ -172,7 +175,8 @@ class KaggleReferenceEngine(private val context: Context) {
             projectRoadmap = roadmap,
             kaggleQueries = queries,
             datasetOverview = chosen.datasetOverview,
-            keyColumns = chosen.keyColumns
+            keyColumns = chosen.keyColumns,
+            questionDatasets = questionDatasets
         )
     }
 
@@ -826,6 +830,294 @@ class KaggleReferenceEngine(private val context: Context) {
                             print(f"Mann-Whitney U ({top2[0]} vs {top2[1]}): U={stat:.0f}, p={pval:.4g}")
                     """.trimIndent(),
                     kaggleSearchUrl = searchUrl
+                )
+            )
+        }
+    }
+
+    private fun buildQuestionDatasets(
+        chosen: KaggleDatasetEntry,
+        query: String,
+        vision: VisionSummary,
+        questions: List<String>,
+        observedValue: Double
+    ): List<QuestionKaggleLink> {
+        val obsPy = formatPyNum(observedValue)
+        val subject = query.trim().take(36).ifBlank {
+            vision.labels.firstOrNull()?.substringBefore(" (")?.trim().orEmpty().ifBlank { chosen.domain }
+        }
+        val encodedSubject = URLEncoder.encode(subject, "UTF-8")
+        val q1 = questions.getOrElse(0) { "$subject için fiziksel/kimyasal mekanizma" }
+        val q2 = questions.getOrElse(1) { "$subject için günlük davranış ve pratik etki" }
+        val q3 = questions.getOrElse(2) { "$subject için veri, çevre ve modelleme" }
+
+        return when (chosen.id) {
+            "food" -> listOf(
+                QuestionKaggleLink(
+                    angleLabel = "01 · BESİN KİMYASI & MEKANİZMA",
+                    datasetTitle = "Open Food Facts — Küresel Gıda İçerik & Etiket Veri Seti",
+                    datasetSlug = "openfoodfacts/world-food-facts",
+                    datasetUrl = "https://www.kaggle.com/datasets/openfoodfacts/world-food-facts",
+                    datasetOverview = "Fotoğraftaki ürün etiketinin şeker, doymuş yağ ve katkı maddesi dengesini yüz binlerce gerçek ürünle kıyaslayarak '$q1' sorusunun kimyasal temelini ölçer.",
+                    keyColumns = listOf("product_name", "sugars_100g", "additives_n", "fiber_100g", "nutrition_grade_fr"),
+                    suggestedModel = "LightGBM Classifier + SHAP",
+                    evaluationMetric = "Macro F1 & ROC-AUC",
+                    pythonSnippet = """
+                        import glob, kagglehub, pandas as pd
+                        path = kagglehub.dataset_download("openfoodfacts/world-food-facts")
+                        f = (glob.glob(f"{path}/**/*.tsv", recursive=True) + glob.glob(f"{path}/**/*.csv", recursive=True))[0]
+                        df = pd.read_csv(f, sep="\t" if f.endswith(".tsv") else ",", usecols=lambda c: c in ["sugars_100g","additives_n","nutrition_grade_fr"], nrows=30000, low_memory=False)
+                        s = df["sugars_100g"].dropna().clip(0, 100)
+                        print(f"Medyan şeker={s.median():.1f}g | Gözlem ($obsPy) persentili=%{(s <= $obsPy).mean()*100:.1f}")
+                    """.trimIndent()
+                ),
+                QuestionKaggleLink(
+                    angleLabel = "02 · TÜKETİM & SAĞLIK ETKİSİ",
+                    datasetTitle = "USDA Nutritional Facts & Diet Impact",
+                    datasetSlug = "utsavdey1410/food-nutrition-dataset",
+                    datasetUrl = "https://www.kaggle.com/datasets/utsavdey1410/food-nutrition-dataset",
+                    datasetOverview = "Günlük makro/mikro besin alımı ve kalori yoğunluğu üzerinden '$q2' sorusunu somutlaştırır; fotoğraftaki ürünün günlük bütçedeki yerini değerlendirir.",
+                    keyColumns = listOf("food", "Caloric Value", "Sugars", "Protein", "Dietary Fiber", "Sodium"),
+                    suggestedModel = "Random Forest Regressor",
+                    evaluationMetric = "MAE & R²",
+                    pythonSnippet = """
+                        import glob, kagglehub, pandas as pd
+                        path = kagglehub.dataset_download("utsavdey1410/food-nutrition-dataset")
+                        df = pd.read_csv(glob.glob(f"{path}/**/*.csv", recursive=True)[0])
+                        num = df.select_dtypes("number")
+                        print(num.describe().T[["50%", "75%", "max"]].head(6))
+                    """.trimIndent()
+                ),
+                QuestionKaggleLink(
+                    angleLabel = "03 · VERİ, ETİKET & ÇEVRE MODELİ",
+                    datasetTitle = "Food Carbon Footprint & Environmental Impact",
+                    datasetSlug = "selfvivek/environment-impact-of-food-production",
+                    datasetUrl = "https://www.kaggle.com/datasets/selfvivek/environment-impact-of-food-production",
+                    datasetOverview = "Gıda üretiminin karbon ayak izi, su tüketimi ve ambalaj etkisini inceleyerek '$q3' sorusu için çevresel ve istatistiksel kıyaslama modeli sunar.",
+                    keyColumns = listOf("Food product", "Total_emissions", "Freshwater withdrawals per kilogram", "Packaging"),
+                    suggestedModel = "Gradient Boosting Regressor",
+                    evaluationMetric = "RMSE & Spearman r",
+                    pythonSnippet = """
+                        import glob, kagglehub, pandas as pd
+                        path = kagglehub.dataset_download("selfvivek/environment-impact-of-food-production")
+                        df = pd.read_csv(glob.glob(f"{path}/**/*.csv", recursive=True)[0])
+                        print(df.sort_values(df.select_dtypes("number").columns[0], ascending=False).head(8))
+                    """.trimIndent()
+                )
+            )
+            "plant" -> listOf(
+                QuestionKaggleLink(
+                    angleLabel = "01 · BİTKİ FİZYOLOJİSİ & KLOROZ",
+                    datasetTitle = "PlantVillage — Yaprak Hastalık & Kloroz Görüntü Seti",
+                    datasetSlug = "emmarex/plantdisease",
+                    datasetUrl = "https://www.kaggle.com/datasets/emmarex/plantdisease",
+                    datasetOverview = "Fotoğraftaki yaprak renk ve doku oranlarını (sarı-kahve %${vision.yellowBrownRatioPercent}) binlerce sağlıklı/stresli yaprakla eşleştirip '$q1' sorusunun biyolojik nedenini sınar.",
+                    keyColumns = listOf("image_path", "plant_species", "disease_label", "chlorosis_ratio", "green_index"),
+                    suggestedModel = "EfficientNet-B0 / LightGBM (HSV)",
+                    evaluationMetric = "Weighted F1 & Top-1 Accuracy",
+                    pythonSnippet = """
+                        import glob, kagglehub, cv2, numpy as np
+                        path = kagglehub.dataset_download("emmarex/plantdisease")
+                        imgs = glob.glob(f"{path}/**/*.jpg", recursive=True)[:200]
+                        ratios = []
+                        for p in imgs:
+                            hsv = cv2.cvtColor(cv2.resize(cv2.imread(p), (128,128)), cv2.COLOR_BGR2HSV)
+                            ratios.append(((hsv[...,0]>=12)&(hsv[...,0]<35)&(hsv[...,1]>=45)).mean()*100)
+                        print(f"Örnek={len(ratios)} | Medyan sararma={np.median(ratios):.1f}% | Aslen gözlem=$obsPy%")
+                    """.trimIndent()
+                ),
+                QuestionKaggleLink(
+                    angleLabel = "02 · BAKIM, SULAMA & PRATİK ETKİ",
+                    datasetTitle = "Crop & Soil Moisture Recommendation Dataset",
+                    datasetSlug = "atharvaingle/crop-recommendation-dataset",
+                    datasetUrl = "https://www.kaggle.com/datasets/atharvaingle/crop-recommendation-dataset",
+                    datasetOverview = "Toprak nemi, azot-fosfor-potasyum (NPK), pH ve sıcaklık eşiklerini ilişkilendirerek '$q2' sorusu için pratik sulama ve bakım kararlarını veriyle destekler.",
+                    keyColumns = listOf("N", "P", "K", "temperature", "humidity", "ph", "rainfall", "label"),
+                    suggestedModel = "Random Forest Classifier",
+                    evaluationMetric = "Macro F1 & Balanced Accuracy",
+                    pythonSnippet = """
+                        import glob, kagglehub, pandas as pd
+                        from sklearn.ensemble import RandomForestClassifier
+                        from sklearn.model_selection import cross_val_score
+                        path = kagglehub.dataset_download("atharvaingle/crop-recommendation-dataset")
+                        df = pd.read_csv(glob.glob(f"{path}/**/*.csv", recursive=True)[0])
+                        X, y = df.drop(columns=["label"]), df["label"]
+                        print("5-Fold F1:", cross_val_score(RandomForestClassifier(random_state=42), X, y, cv=5, scoring="f1_macro").mean().round(3))
+                    """.trimIndent()
+                ),
+                QuestionKaggleLink(
+                    angleLabel = "03 · VERİ, ÇEVRE & IŞIK MODELİ",
+                    datasetTitle = "Plant Growth & Environmental Stress Telemetry",
+                    datasetSlug = "gorororororo23/plant-growth-data-classification",
+                    datasetUrl = "https://www.kaggle.com/datasets/gorororororo23/plant-growth-data-classification",
+                    datasetOverview = "Güneş ışığı süresi, sulama sıklığı ve ortam sıcaklığının bitki gelişim skoruna etkisini modelleyerek '$q3' sorusunu çevresel açıdan test eder.",
+                    keyColumns = listOf("Soil_Type", "Sunlight_Hours", "Water_Frequency", "Temperature", "Humidity", "Growth_Milestone"),
+                    suggestedModel = "XGBoost / Logistic Regression",
+                    evaluationMetric = "ROC-AUC & Precision-Recall",
+                    pythonSnippet = """
+                        import glob, kagglehub, pandas as pd
+                        path = kagglehub.dataset_download("gorororororo23/plant-growth-data-classification")
+                        df = pd.read_csv(glob.glob(f"{path}/**/*.csv", recursive=True)[0])
+                        print(df.groupby(df.columns[-1]).mean(numeric_only=True).round(2))
+                    """.trimIndent()
+                )
+            )
+            "coffee_sleep" -> listOf(
+                QuestionKaggleLink(
+                    angleLabel = "01 · NÖROBİYOLOJİ & KAFEİN MEKANİZMASI",
+                    datasetTitle = "Caffeine Content & Beverage Pharmacokinetics",
+                    datasetSlug = "heitornunes/caffeine-content-of-drinks",
+                    datasetUrl = "https://www.kaggle.com/datasets/heitornunes/caffeine-content-of-drinks",
+                    datasetOverview = "İçecek hacmi ve kafein yoğunluğunu (mg/100ml) kıyaslayarak '$q1' sorusundaki adenozin reseptörü blokajı ve yarı ömür mekanizmasını sayısallaştırır.",
+                    keyColumns = listOf("drink", "Volume (ml)", "Calories", "Caffeine (mg)", "type"),
+                    suggestedModel = "Gradient Boosting Regressor",
+                    evaluationMetric = "MAE & R²",
+                    pythonSnippet = """
+                        import glob, kagglehub, pandas as pd
+                        path = kagglehub.dataset_download("heitornunes/caffeine-content-of-drinks")
+                        df = pd.read_csv(glob.glob(f"{path}/**/*.csv", recursive=True)[0])
+                        c_col = [c for c in df.columns if "caffeine" in c.lower()][0]
+                        print(df.sort_values(c_col, ascending=False)[df.columns[:4]].head(10))
+                    """.trimIndent()
+                ),
+                QuestionKaggleLink(
+                    angleLabel = "02 · UYKU DAVRANIŞI & PRATİK ETKİ",
+                    datasetTitle = "Sleep Health and Lifestyle Dataset",
+                    datasetSlug = "uom190346a/sleep-health-and-lifestyle-dataset",
+                    datasetUrl = "https://www.kaggle.com/datasets/uom190346a/sleep-health-and-lifestyle-dataset",
+                    datasetOverview = "Uyku süresi, stres düzeyi, kalp hızı ve günlük aktivite verileriyle '$q2' sorusunun pratik uyku kalitesi üzerindeki etkisini ölçer.",
+                    keyColumns = listOf("Sleep Duration", "Quality of Sleep", "Stress Level", "Heart Rate", "Sleep Disorder"),
+                    suggestedModel = "LightGBM Regressor + SHAP",
+                    evaluationMetric = "RMSE & R²",
+                    pythonSnippet = """
+                        import glob, kagglehub, pandas as pd
+                        path = kagglehub.dataset_download("uom190346a/sleep-health-and-lifestyle-dataset")
+                        df = pd.read_csv(glob.glob(f"{path}/**/*.csv", recursive=True)[0])
+                        print(df.select_dtypes("number").corr(method="spearman")["Quality of Sleep"].sort_values())
+                    """.trimIndent()
+                ),
+                QuestionKaggleLink(
+                    angleLabel = "03 · VERİ, RİTİM & POLİSOMNOGRAFİ MODELİ",
+                    datasetTitle = "Sleep Efficiency & Late-Evening Habit Dataset",
+                    datasetSlug = "equilibriumm/sleep-efficiency",
+                    datasetUrl = "https://www.kaggle.com/datasets/equilibriumm/sleep-efficiency",
+                    datasetOverview = "Kafein, derin uyku (REM/Deep) yüzdesi ve gece uyanma sayısını birleştirerek '$q3' sorusu için zaman ve alışkanlık tabanlı tahmin modeli kurar.",
+                    keyColumns = listOf("Caffeine consumption", "Sleep efficiency", "REM sleep percentage", "Deep sleep percentage", "Awakenings"),
+                    suggestedModel = "CatBoost / Random Forest Regressor",
+                    evaluationMetric = "MAE & 5-Fold R²",
+                    pythonSnippet = """
+                        import glob, kagglehub, pandas as pd
+                        path = kagglehub.dataset_download("equilibriumm/sleep-efficiency")
+                        df = pd.read_csv(glob.glob(f"{path}/**/*.csv", recursive=True)[0])
+                        print(df[["Caffeine consumption", "Sleep efficiency", "Deep sleep percentage"]].corr().round(3))
+                    """.trimIndent()
+                )
+            )
+            "cosmetics" -> listOf(
+                QuestionKaggleLink(
+                    angleLabel = "01 · FORMÜLASYON KİMYASI & BİLEŞEN",
+                    datasetTitle = "Cosmetics Ingredients & Skin Type Compatibility",
+                    datasetSlug = "kingabzpro/cosmetics-datasets",
+                    datasetUrl = "https://www.kaggle.com/datasets/kingabzpro/cosmetics-datasets",
+                    datasetOverview = "Fotoğraftaki INCI içerik listesini binlerce kozmetik formülüyle kıyaslayarak '$q1' sorusundaki aktif madde ve bariyer mekanizmasını analiz eder.",
+                    keyColumns = listOf("Label", "Brand", "Ingredients", "Price", "Rank", "Sensitive"),
+                    suggestedModel = "TF-IDF + Logistic Regression",
+                    evaluationMetric = "ROC-AUC & Precision",
+                    pythonSnippet = """
+                        import glob, kagglehub, pandas as pd
+                        path = kagglehub.dataset_download("kingabzpro/cosmetics-datasets")
+                        df = pd.read_csv(glob.glob(f"{path}/**/*.csv", recursive=True)[0])
+                        df["n_ing"] = df["Ingredients"].fillna("").apply(lambda s: len([x for x in s.split(",") if x.strip()]))
+                        print(df.groupby("Label")["n_ing"].median().sort_values(ascending=False))
+                    """.trimIndent()
+                ),
+                QuestionKaggleLink(
+                    angleLabel = "02 · CİLT TİPİ & PRATİK KULLANIM ETKİSİ",
+                    datasetTitle = "Sephora Skincare Reviews & Sentiment",
+                    datasetSlug = "nadyinky/sephora-products-and-skincare-reviews",
+                    datasetUrl = "https://www.kaggle.com/datasets/nadyinky/sephora-products-and-skincare-reviews",
+                    datasetOverview = "Farklı cilt tiplerinin gerçek kullanıcı puanları ve hassasiyet geri bildirimleriyle '$q2' sorusunun günlük pratik etkisini ölçer.",
+                    keyColumns = listOf("product_name", "primary_category", "rating", "reviews", "price_usd", "ingredients"),
+                    suggestedModel = "LightGBM Ranker + NLP",
+                    evaluationMetric = "NDCG@5 & RMSE",
+                    pythonSnippet = """
+                        import glob, kagglehub, pandas as pd
+                        path = kagglehub.dataset_download("nadyinky/sephora-products-and-skincare-reviews")
+                        files = [f for f in glob.glob(f"{path}/**/*.csv", recursive=True) if "product" in f.lower()]
+                        df = pd.read_csv(files[0], nrows=10000)
+                        print(df.groupby("primary_category")["rating"].agg(["count", "mean"]).head(8))
+                    """.trimIndent()
+                ),
+                QuestionKaggleLink(
+                    angleLabel = "03 · VERİ, RİSK & FİYAT-PERFORMANS MODELİ",
+                    datasetTitle = "Chemicals in Cosmetics — Regulatory Safety Registry",
+                    datasetSlug = "jpmiller/chemicals-in-cosmetics",
+                    datasetUrl = "https://www.kaggle.com/datasets/jpmiller/chemicals-in-cosmetics",
+                    datasetOverview = "Resmî kozmetik kimyasal bildirim kayıtlarını inceleyerek '$q3' sorusu için kategori bazlı risk ve düzenleyici takip modeli sunar.",
+                    keyColumns = listOf("ProductName", "PrimaryCategory", "ChemicalName", "ChemicalCount", "DiscontinuedDate"),
+                    suggestedModel = "Isolation Forest + CatBoost",
+                    evaluationMetric = "PR-AUC & Macro F1",
+                    pythonSnippet = """
+                        import glob, kagglehub, pandas as pd
+                        path = kagglehub.dataset_download("jpmiller/chemicals-in-cosmetics")
+                        df = pd.read_csv(glob.glob(f"{path}/**/*.csv", recursive=True)[0], nrows=30000)
+                        print(df["ChemicalName"].value_counts().head(10))
+                    """.trimIndent()
+                )
+            )
+            else -> listOf(
+                QuestionKaggleLink(
+                    angleLabel = "01 · FİZİK & MEKANİZMA",
+                    datasetTitle = "${chosen.domain} — Birincil Referans Veri Seti",
+                    datasetSlug = chosen.slug,
+                    datasetUrl = chosen.url,
+                    datasetOverview = "Fotoğraf ve '$subject' gözleminin temel ölçüm dağılımını (gözlenen: ${formatNum(observedValue)} ${chosen.unit}) inceleyerek '$q1' sorusunun mekanizmasını veriyle test eder.",
+                    keyColumns = chosen.keyColumns.ifEmpty { chosen.defaultMlProblem.features },
+                    suggestedModel = chosen.defaultMlProblem.suggestedModel,
+                    evaluationMetric = chosen.defaultMlProblem.evaluationMetric,
+                    pythonSnippet = """
+                        import glob, kagglehub, pandas as pd
+                        path = kagglehub.dataset_download("${chosen.slug}")
+                        f = (glob.glob(f"{path}/**/*.csv", recursive=True) + glob.glob(f"{path}/**/*.tsv", recursive=True))[0]
+                        df = pd.read_csv(f, sep="\t" if f.endswith(".tsv") else ",", nrows=20000, low_memory=False)
+                        col = df.select_dtypes("number").columns[0]
+                        print(f"{col} medyan={df[col].median():.2f} | Aslen gözlem=$obsPy")
+                    """.trimIndent()
+                ),
+                QuestionKaggleLink(
+                    angleLabel = "02 · DAVRANIŞ & PRATİK ETKİ",
+                    datasetTitle = "$subject — Pratik Kullanım & Anomali Kıyaslama Araması",
+                    datasetSlug = "kaggle/search?q=$encodedSubject+behavior",
+                    datasetUrl = "https://www.kaggle.com/search?q=$encodedSubject+in%3Adatasets",
+                    datasetOverview = "'$q2' sorusunun günlük pratik etkisini ve eşik üstü sapmalarını incelemek için konu odaklı açık Kaggle tablolarını ve cihaz içi görsel metrikleri eşleştirir.",
+                    keyColumns = (chosen.defaultMlProblem.features.take(3) + listOf("brightness_score", "observed_percentile")).distinct(),
+                    suggestedModel = "Isolation Forest / Random Forest",
+                    evaluationMetric = "Precision-Recall AUC & MAE",
+                    pythonSnippet = """
+                        import subprocess
+                        out = subprocess.check_output(["kaggle", "datasets", "list", "-s", "${subject.replace("\"", "'")}", "--sort-by", "votes"], text=True)
+                        print(out[:900])
+                    """.trimIndent()
+                ),
+                QuestionKaggleLink(
+                    angleLabel = "03 · VERİ, ÇEVRE & MODEL",
+                    datasetTitle = "$subject — Çok Değişkenli Model & Çevresel Etkenler",
+                    datasetSlug = "kaggle/search?q=$encodedSubject+environment",
+                    datasetUrl = "https://www.kaggle.com/search?q=$encodedSubject+environment+in%3Adatasets",
+                    datasetOverview = "'$q3' sorusu kapsamında zaman serisi, çevresel faktörler ve SHAP açıklanabilirlik analiziyle uçtan uca tahmin modeli kurmayı sağlar.",
+                    keyColumns = listOf("domain_metric", "environmental_factor", "color_profile", "historical_trend", "target_score"),
+                    suggestedModel = "LightGBM + SHAP Explainer",
+                    evaluationMetric = "5-Fold CV R² & NDCG@3",
+                    pythonSnippet = """
+                        import numpy as np, pandas as pd
+                        from sklearn.ensemble import GradientBoostingRegressor
+                        from sklearn.model_selection import KFold, cross_val_score
+                        # labels.csv (Aslen export) + Kaggle tablosu birleştirilerek 5-katlı CV:
+                        df = pd.read_csv("labels.csv")
+                        X = df[["brightness", "green_pct", "yellow_brown_pct"]].fillna(0)
+                        y = df["observed_value"].fillna(df["observed_value"].median())
+                        print("Örnek sayısı:", len(df), "| Ortalama gözlem:", round(float(y.mean()), 2))
+                    """.trimIndent()
                 )
             )
         }

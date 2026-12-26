@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Visibility
@@ -62,7 +63,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -71,6 +71,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.aslen.app.BuildConfig
 import com.aslen.app.model.AppSettings
 import com.aslen.app.model.UserProfile
@@ -78,13 +79,18 @@ import com.aslen.app.ui.components.AslenPrimaryButton
 import com.aslen.app.ui.components.ProfilePillSelector
 import com.aslen.app.ui.components.pressScaleHaptic
 import com.aslen.app.ui.theme.AslenSpacing
-import com.aslen.app.ui.theme.AslenThemeTokens
+import com.aslen.app.ui.theme.HairlineBorder
+import com.aslen.app.ui.theme.HairlineBorderStrong
 import com.aslen.app.ui.theme.ObsidianBg
 import com.aslen.app.ui.theme.SurfaceCard
 import com.aslen.app.ui.theme.SurfaceElevated
-import com.aslen.app.ui.theme.VibeCoral
-import com.aslen.app.ui.theme.VibeSage
-import com.aslen.app.ui.theme.VibeSunYellow
+import com.aslen.app.ui.theme.TextPrimary
+import com.aslen.app.ui.theme.TextSecondary
+import com.aslen.app.ui.theme.TubikCoral
+import com.aslen.app.ui.theme.TubikIceBlue
+import com.aslen.app.ui.theme.TubikInk
+import com.aslen.app.ui.theme.TubikSage
+import com.aslen.app.ui.theme.TubikYellow
 
 private val GeminiModelPresets = listOf("gemini-2.5-flash", "gemini-3.5-flash")
 
@@ -93,7 +99,8 @@ private val GeminiModelPresets = listOf("gemini-2.5-flash", "gemini-3.5-flash")
 fun SettingsScreen(
     settings: AppSettings,
     profile: UserProfile,
-    onSave: (AppSettings) -> Unit
+    onSave: (AppSettings) -> Unit,
+    onReplayOnboarding: () -> Unit = {}
 ) {
     var apiKey by remember(settings.geminiApiKey) { mutableStateOf(settings.geminiApiKey) }
     var workerUrl by remember(settings.workerUrl) { mutableStateOf(settings.workerUrl) }
@@ -115,18 +122,20 @@ fun SettingsScreen(
         hasEmbeddedKey -> "Derleme anahtarı aktif"
         else -> "Yerel yedek mod"
     }
-    val statusColor = if (isLiveConnected) VibeSage else VibeSunYellow
+    val statusBg = if (isLiveConnected) TubikSage else TubikYellow
 
     val textFieldColors = OutlinedTextFieldDefaults.colors(
         focusedContainerColor = ObsidianBg,
         unfocusedContainerColor = ObsidianBg,
-        focusedBorderColor = VibeCoral.copy(alpha = 0.80f),
-        unfocusedBorderColor = AslenThemeTokens.semantic.hairlineBorder,
-        focusedTextColor = MaterialTheme.colorScheme.onSurface,
-        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-        focusedLabelColor = VibeCoral,
-        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        cursorColor = VibeCoral
+        focusedBorderColor = TubikIceBlue,
+        unfocusedBorderColor = HairlineBorder,
+        focusedTextColor = TextPrimary,
+        unfocusedTextColor = TextPrimary,
+        focusedLabelColor = TubikIceBlue,
+        unfocusedLabelColor = TextSecondary,
+        focusedPlaceholderColor = TextSecondary,
+        unfocusedPlaceholderColor = TextSecondary,
+        cursorColor = TubikIceBlue
     )
 
     LazyColumn(
@@ -137,42 +146,37 @@ fun SettingsScreen(
         contentPadding = PaddingValues(
             start = AslenSpacing.screenHorizontal,
             end = AslenSpacing.screenHorizontal,
-            top = AslenSpacing.lg,
+            top = AslenSpacing.md,
             bottom = 124.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(AslenSpacing.lg)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Editorial Serif header (profile shown only as subtle context; zero profile gating!)
+        // Bold uppercase "AYARLAR" header
         item(key = "settings_header") {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
-                    text = "YAPILANDIRMA · ${profile.title.uppercase()}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = VibeCoral
-                )
-                Text(
-                    text = "Ayarlar",
-                    style = MaterialTheme.typography.headlineLarge.copy(
-                        fontFamily = FontFamily.Serif,
-                        fontWeight = FontWeight.Medium
+                    text = "AYARLAR",
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.8.sp
                     ),
-                    color = MaterialTheme.colorScheme.onBackground
+                    color = Color.White
                 )
                 Text(
-                    text = "AI bağlantısı ve tercihler tüm profillerde yerel olarak düzenlenebilir.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = "Aktif profil: ${profile.title} · Tüm ayarlar her profilde yerel olarak düzenlenir.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         }
 
-        // Section 1 — ALWAYS VISIBLE ON EVERY PROFILE (zero profile gating!)
+        // Section 1 — Gemini API Key, Cloudflare Worker URL, and Gemini Model ALWAYS VISIBLE on EVERY profile
         item(key = "settings_ai_connection") {
             SettingsCard(
                 modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 20.dp,
+                cornerRadius = 22.dp,
                 contentPadding = PaddingValues(18.dp)
             ) {
                 Row(
@@ -183,47 +187,37 @@ fun SettingsScreen(
                     Text(
                         text = "GEMINI API & WORKER",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.Bold,
+                        color = TextSecondary,
                         modifier = Modifier.weight(1f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Surface(
                         shape = CircleShape,
-                        color = statusColor.copy(alpha = if (isLiveConnected) 0.32f else 0.18f),
-                        border = BorderStroke(1.dp, statusColor.copy(alpha = 0.72f))
+                        color = statusBg
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isLiveConnected) Color(0xFF8BE0B0) else VibeSunYellow)
+                        AnimatedContent(
+                            targetState = statusText,
+                            transitionSpec = {
+                                fadeIn(spring(dampingRatio = Spring.DampingRatioNoBouncy)) togetherWith
+                                    fadeOut(spring(stiffness = Spring.StiffnessMediumLow))
+                            },
+                            label = "connection_status"
+                        ) { label ->
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = TubikInk,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
-                            AnimatedContent(
-                                targetState = statusText,
-                                transitionSpec = {
-                                    fadeIn(spring(dampingRatio = Spring.DampingRatioNoBouncy)) togetherWith
-                                        fadeOut(spring(stiffness = Spring.StiffnessMediumLow))
-                                },
-                                label = "connection_status"
-                            ) { label ->
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isLiveConnected) Color(0xFFD6F0DF) else VibeSunYellow,
-                                    maxLines = 1
-                                )
-                            }
                         }
                     }
                 }
 
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(14.dp))
 
                 OutlinedTextField(
                     value = apiKey,
@@ -237,6 +231,7 @@ fun SettingsScreen(
                         Icon(
                             imageVector = Icons.Rounded.Key,
                             contentDescription = null,
+                            tint = TubikYellow,
                             modifier = Modifier.size(18.dp)
                         )
                     },
@@ -245,6 +240,7 @@ fun SettingsScreen(
                             Icon(
                                 imageVector = if (showApiKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                                 contentDescription = if (showApiKey) "Anahtarı gizle" else "Anahtarı göster",
+                                tint = TextSecondary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -272,6 +268,7 @@ fun SettingsScreen(
                         Icon(
                             imageVector = Icons.Rounded.Cloud,
                             contentDescription = null,
+                            tint = TubikIceBlue,
                             modifier = Modifier.size(18.dp)
                         )
                     },
@@ -286,7 +283,8 @@ fun SettingsScreen(
                 Text(
                     text = "Gemini Model",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextSecondary
                 )
                 Spacer(Modifier.height(8.dp))
 
@@ -298,17 +296,17 @@ fun SettingsScreen(
                                 .clip(CircleShape)
                                 .pressScaleHaptic { model = preset },
                             shape = CircleShape,
-                            color = if (isSelected) VibeCoral else SurfaceElevated,
+                            color = if (isSelected) TubikYellow else SurfaceElevated,
                             border = BorderStroke(
                                 1.dp,
-                                if (isSelected) VibeCoral else AslenThemeTokens.semantic.hairlineBorder
+                                if (isSelected) TubikYellow else HairlineBorder
                             )
                         ) {
                             Text(
                                 text = preset,
                                 style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (isSelected) Color(0xFFFAFAFA) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                                color = if (isSelected) TubikInk else TextSecondary,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                             )
                         }
@@ -327,6 +325,7 @@ fun SettingsScreen(
                         Icon(
                             imageVector = Icons.Rounded.AutoAwesome,
                             contentDescription = null,
+                            tint = TubikCoral,
                             modifier = Modifier.size(18.dp)
                         )
                     },
@@ -344,18 +343,19 @@ fun SettingsScreen(
                     Icon(
                         imageVector = Icons.Rounded.Shield,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = TextSecondary,
                         modifier = Modifier.size(15.dp)
                     )
                     Text(
                         text = "Anahtarlar yalnızca bu cihazda saklanır.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = TextSecondary
                     )
                 }
 
                 Spacer(Modifier.height(16.dp))
 
+                // Crisp pure white "Kaydet" CTA
                 AslenPrimaryButton(
                     text = "Kaydet",
                     icon = Icons.Rounded.Check,
@@ -380,20 +380,22 @@ fun SettingsScreen(
         item(key = "settings_experience") {
             SettingsCard(
                 modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 20.dp,
+                cornerRadius = 22.dp,
                 contentPadding = PaddingValues(vertical = 18.dp)
             ) {
                 Column(modifier = Modifier.padding(horizontal = 18.dp)) {
                     Text(
                         text = "DENEYİM & SES",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        fontWeight = FontWeight.Bold,
+                        color = TextSecondary
                     )
                     Spacer(Modifier.height(10.dp))
                     Text(
                         text = "Varsayılan Profil",
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary
                     )
                     Spacer(Modifier.height(10.dp))
                 }
@@ -410,7 +412,7 @@ fun SettingsScreen(
                 Spacer(Modifier.height(16.dp))
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = 18.dp),
-                    color = AslenThemeTokens.semantic.hairlineBorder
+                    color = HairlineBorder
                 )
 
                 SettingsToggleRow(
@@ -427,7 +429,7 @@ fun SettingsScreen(
 
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = 18.dp),
-                    color = AslenThemeTokens.semantic.hairlineBorder
+                    color = HairlineBorder
                 )
 
                 SettingsToggleRow(
@@ -444,12 +446,46 @@ fun SettingsScreen(
             }
         }
 
-        // Compact version footer
+        // Subtle "Uygulama Tanıtımını Tekrar Gör" button
+        item(key = "settings_replay_onboarding") {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .pressScaleHaptic(onClick = onReplayOnboarding),
+                shape = RoundedCornerShape(18.dp),
+                color = SurfaceCard,
+                border = BorderStroke(1.dp, HairlineBorder)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayCircleOutline,
+                        contentDescription = null,
+                        tint = TubikIceBlue,
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Text(
+                        text = "Uygulama Tanıtımını Tekrar Gör",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary
+                    )
+                }
+            }
+        }
+
+        // Footer
         item(key = "settings_footer") {
             Text(
-                text = "Aslen v1.5.0 · Yerel-Öncelikli",
+                text = "Aslen v1.6.0 · Yerel-Öncelikli",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                color = TextSecondary.copy(alpha = 0.72f),
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -462,7 +498,7 @@ fun SettingsScreen(
 @Composable
 private fun SettingsCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 20.dp,
+    cornerRadius: Dp = 22.dp,
     contentPadding: PaddingValues = PaddingValues(18.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -470,7 +506,7 @@ private fun SettingsCard(
         modifier = modifier,
         shape = RoundedCornerShape(cornerRadius),
         color = SurfaceCard,
-        border = BorderStroke(1.dp, AslenThemeTokens.semantic.hairlineBorder),
+        border = BorderStroke(1.dp, HairlineBorder),
         shadowElevation = 0.dp,
         tonalElevation = 0.dp
     ) {
@@ -503,10 +539,10 @@ private fun SettingsToggleRow(
             modifier = Modifier
                 .size(38.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(if (checked) VibeSage.copy(alpha = 0.34f) else SurfaceElevated)
+                .background(if (checked) TubikSage.copy(alpha = 0.22f) else SurfaceElevated)
                 .border(
                     width = 1.dp,
-                    color = if (checked) VibeSage else AslenThemeTokens.semantic.hairlineBorder,
+                    color = if (checked) TubikSage.copy(alpha = 0.75f) else HairlineBorder,
                     shape = RoundedCornerShape(12.dp)
                 ),
             contentAlignment = Alignment.Center
@@ -514,7 +550,7 @@ private fun SettingsToggleRow(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (checked) Color(0xFFD6F0DF) else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (checked) TubikSage else TextSecondary,
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -526,14 +562,15 @@ private fun SettingsToggleRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = TextSecondary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -543,12 +580,12 @@ private fun SettingsToggleRow(
             checked = checked,
             onCheckedChange = null,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color(0xFFFAFAFA),
-                checkedTrackColor = VibeSage,
-                checkedBorderColor = VibeSage,
-                uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                checkedThumbColor = TubikInk,
+                checkedTrackColor = TubikSage,
+                checkedBorderColor = TubikSage,
+                uncheckedThumbColor = TextSecondary,
                 uncheckedTrackColor = SurfaceElevated,
-                uncheckedBorderColor = AslenThemeTokens.semantic.hairlineBorderStrong
+                uncheckedBorderColor = HairlineBorderStrong
             )
         )
     }

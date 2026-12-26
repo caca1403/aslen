@@ -125,12 +125,16 @@ import com.aslen.app.model.UserProfile
 import com.aslen.app.ui.theme.AslenSpacing
 import com.aslen.app.ui.theme.AslenThemeTokens
 import com.aslen.app.ui.theme.HairlineBorder
+import com.aslen.app.ui.theme.HairlineBorderStrong
 import com.aslen.app.ui.theme.KaggleIceBlue
 import com.aslen.app.ui.theme.MythCoral
 import com.aslen.app.ui.theme.ObsidianBg
 import com.aslen.app.ui.theme.ScienceEmerald
 import com.aslen.app.ui.theme.SurfaceCard
 import com.aslen.app.ui.theme.SurfaceElevated
+import com.aslen.app.ui.theme.TubikCoral
+import com.aslen.app.ui.theme.TubikIceBlue
+import com.aslen.app.ui.theme.TubikInk
 import com.aslen.app.ui.theme.VibeCobalt
 import com.aslen.app.ui.theme.VibeCoral
 import com.aslen.app.ui.theme.VibeSage
@@ -279,7 +283,7 @@ private fun Modifier.topSpecularSheen(
 }
 
 /**
- * VibeMove signature full-round white pill primary CTA (`#FFFFFF` fill, `#161618` bold ink,
+ * tubik #26787072 full-round white pill primary CTA (`#FFFFFF` fill, `#141414` bold ink,
  * gentle `0.97f` spring press scale + haptic feedback).
  */
 @Composable
@@ -300,7 +304,7 @@ fun AslenPrimaryButton(
     }
     val content = when {
         !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-        isDark -> ObsidianBg
+        isDark -> TubikInk
         else -> Color.White
     }
 
@@ -366,7 +370,7 @@ fun AslenPrimaryButton(
 }
 
 /**
- * VibeMove dark `#2A2A2E` full-round pill secondary button with subtle `1.dp` border and white text.
+ * tubik #26787072 dark `#222224` full-round pill secondary button with crisp `1.dp` `White 0.14f` border and white text.
  */
 @Composable
 fun AslenSecondaryButton(
@@ -378,8 +382,8 @@ fun AslenSecondaryButton(
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val shape = RoundedCornerShape(50)
-    val container = if (isDark) SurfaceElevated else Color(0xFFF0F1F5)
-    val borderCol = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.10f)
+    val container = if (isDark) SurfaceCard else Color(0xFFF0F1F5)
+    val borderCol = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.10f)
     val content = if (enabled) {
         if (isDark) Color.White else ObsidianBg
     } else {
@@ -499,18 +503,88 @@ fun AslenIconPillButton(
     }
 }
 
+/**
+ * tubik #26787072 `42.dp` circular icon button: either crisp dark-outlined `#141414` with
+ * `1.dp` `White 0.16f` border, or pure white `#FFFFFF` with `#141414` ink, plus optional
+ * `TubikCoral` notification dot.
+ */
+@Composable
+fun TubikCircleIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    filledWhite: Boolean = false,
+    showDot: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val containerColor = when {
+        filledWhite -> Color.White
+        isDark -> ObsidianBg
+        else -> Color.White
+    }
+    val iconTint = when {
+        filledWhite -> TubikInk
+        isDark -> Color.White
+        else -> TubikInk
+    }
+    val borderStroke = when {
+        filledWhite -> null
+        isDark -> BorderStroke(1.dp, HairlineBorderStrong)
+        else -> BorderStroke(1.dp, Color.Black.copy(alpha = 0.14f))
+    }
+
+    Box(
+        modifier = modifier.size(42.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(CircleShape)
+                .pressScaleHaptic(onClick = onClick)
+                .semantics { this.contentDescription = contentDescription },
+            shape = CircleShape,
+            color = containerColor,
+            border = borderStroke,
+            shadowElevation = 0.dp,
+            tonalElevation = 0.dp
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+        if (showDot) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 2.dp, end = 2.dp)
+                    .size(9.dp)
+                    .clip(CircleShape)
+                    .background(TubikCoral)
+                    .border(1.5.dp, if (isDark) ObsidianBg else Color.White, CircleShape)
+            )
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Surfaces & Atmospheric Backdrop
 // ---------------------------------------------------------------------------
 
 /**
- * Clean, calm VibeMove dark slate card (`#212124`, `20.dp` corner radius, thin `1.dp` hairline border).
- * Breathing, quiet editorial surface with subtle press-scale haptic feedback when [onClick] is set.
+ * Clean tubik #26787072 dark slate card (`#222224`, `22.dp` corner radius, `1.dp` `White 0.08f` border,
+ * zero heavy shadows). Subtle press-scale haptic feedback when [onClick] is set.
  */
 @Composable
 fun EditorialCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 20.dp,
+    cornerRadius: Dp = 22.dp,
     elevated: Boolean = false,
     borderColor: Color = HairlineBorder,
     containerColor: Color? = null,
@@ -531,7 +605,7 @@ fun EditorialCard(
         borderColor == Color.Transparent -> null
         borderColor == HairlineBorder -> BorderStroke(
             width = 1.dp,
-            color = if (isDark) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.08f)
+            color = if (isDark) HairlineBorder else Color.Black.copy(alpha = 0.08f)
         )
         else -> BorderStroke(width = 1.dp, color = borderColor)
     }
@@ -1370,9 +1444,9 @@ fun KaggleHistogramCard(
 // ---------------------------------------------------------------------------
 
 /**
- * Spotify / Apple Music style floating translucent glass TTS mini-player with
- * ambient 3D drop shadow, 3-stop sculpted glass gradient, 1.5dp beveled rim, and
- * a 5-bar minimal animated waveform when [isSpeaking] is true.
+ * tubik #26787072 floating `#1C1C1E` TTS capsule (`28.dp` radius, `1.dp` `White 0.10f` border)
+ * with a `TubikIceBlue` (`#C5E5EE`) play/stop circle (`#141414` icon) and a 5-bar minimal
+ * animated waveform when [isSpeaking] is true.
  */
 @Composable
 fun FloatingGlassTtsBar(
@@ -1387,11 +1461,11 @@ fun FloatingGlassTtsBar(
     }
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val glassShape = RoundedCornerShape(28.dp)
-    val capsuleBg = if (isDark) Color(0xFF222225) else Color(0xF5FFFFFF)
+    val capsuleBg = if (isDark) Color(0xFF1C1C1E) else Color(0xF5FFFFFF)
     val capsuleBorder = if (isSpeaking) {
-        VibeCoral.copy(alpha = 0.42f)
+        TubikIceBlue.copy(alpha = 0.45f)
     } else if (isDark) {
-        Color.White.copy(alpha = 0.08f)
+        Color.White.copy(alpha = 0.10f)
     } else {
         Color.Black.copy(alpha = 0.10f)
     }
@@ -1415,14 +1489,14 @@ fun FloatingGlassTtsBar(
         ) {
             FiveBarWaveform(
                 isAnimating = isSpeaking,
-                activeColor = VibeCoral,
+                activeColor = TubikIceBlue,
                 idleColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = if (isSpeaking) "SESLİ ANLATILIYOR" else "SESLİ DİNLE",
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isSpeaking) VibeCoral else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (isSpeaking) TubikIceBlue else MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
                     text = title.ifBlank { profile.title },
@@ -1448,7 +1522,7 @@ fun FloatingGlassTtsBar(
                 modifier = Modifier
                     .size(42.dp)
                     .clip(CircleShape)
-                    .background(VibeCoral)
+                    .background(TubikIceBlue)
                     .pressScaleHaptic(onClick = onToggleSpeak)
                     .semantics {
                         contentDescription = if (isSpeaking) "Sesli anlatımı durdur" else "Sesli anlatımı başlat"
@@ -1458,7 +1532,7 @@ fun FloatingGlassTtsBar(
                 Icon(
                     imageVector = if (isSpeaking) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
                     contentDescription = null,
-                    tint = ObsidianBg,
+                    tint = TubikInk,
                     modifier = Modifier.size(20.dp)
                 )
             }

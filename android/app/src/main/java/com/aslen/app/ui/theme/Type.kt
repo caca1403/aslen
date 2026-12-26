@@ -40,11 +40,11 @@ fun aslenTypography(scale: Float = 1f): Typography {
             letterSpacing = (-1.08f * s).sp
         ),
         displaySmall = TextStyle(
-            fontFamily = FontFamily.Serif,
-            fontWeight = FontWeight.Normal,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Black,
             fontSize = (30f * s).sp,
-            lineHeight = (36f * s).sp,
-            letterSpacing = (-0.4f * s).sp
+            lineHeight = (34f * s).sp,
+            letterSpacing = (-0.8f * s).sp
         ),
         headlineLarge = TextStyle(
             fontFamily = FontFamily.SansSerif,
@@ -54,11 +54,11 @@ fun aslenTypography(scale: Float = 1f): Typography {
             letterSpacing = (-0.65f * s).sp
         ),
         headlineMedium = TextStyle(
-            fontFamily = FontFamily.Serif,
-            fontWeight = FontWeight.Normal,
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.ExtraBold,
             fontSize = (24f * s).sp,
-            lineHeight = (30f * s).sp,
-            letterSpacing = (-0.25f * s).sp
+            lineHeight = (28f * s).sp,
+            letterSpacing = (-0.8f * s).sp
         ),
         headlineSmall = TextStyle(
             fontFamily = FontFamily.SansSerif,

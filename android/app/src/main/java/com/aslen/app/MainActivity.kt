@@ -30,9 +30,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -75,12 +77,15 @@ import com.aslen.app.ui.AslenViewModel
 import com.aslen.app.ui.screens.CompareScreen
 import com.aslen.app.ui.screens.ExploreScreen
 import com.aslen.app.ui.screens.HistoryScreen
+import com.aslen.app.ui.screens.OnboardingScreen
 import com.aslen.app.ui.screens.ResultScreen
 import com.aslen.app.ui.screens.SettingsScreen
 import com.aslen.app.ui.theme.AslenTheme
 import com.aslen.app.ui.theme.AslenThemeTokens
 import com.aslen.app.ui.theme.ObsidianBg
-import com.aslen.app.ui.theme.VibeCoral
+import com.aslen.app.ui.theme.TubikCoral
+import com.aslen.app.ui.theme.TubikIceBlue
+import com.aslen.app.ui.theme.TubikInk
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -109,158 +114,175 @@ class MainActivity : ComponentActivity() {
                 darkTheme = state.settings.darkTheme,
                 profile = state.activeProfile
             ) {
-                val activeResult = state.currentResult
+                AnimatedContent(
+                    targetState = state.settings.hasCompletedOnboarding,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(ObsidianBg),
+                    transitionSpec = {
+                        fadeIn(tween(260)) togetherWith fadeOut(tween(180))
+                    },
+                    label = "aslen_onboarding_gate"
+                ) { hasOnboarded ->
+                    if (!hasOnboarded) {
+                        OnboardingScreen(
+                            onComplete = { viewModel.completeOnboarding() }
+                        )
+                    } else {
+                        val activeResult = state.currentResult
 
-                BackHandler(enabled = activeResult != null) {
-                    viewModel.closeResult()
-                }
-                BackHandler(enabled = activeResult == null && navIndex != 0) {
-                    navIndex = 0
-                }
+                        BackHandler(enabled = activeResult != null) {
+                            viewModel.closeResult()
+                        }
+                        BackHandler(enabled = activeResult == null && navIndex != 0) {
+                            navIndex = 0
+                        }
 
-                Scaffold(
-                    modifier = Modifier.fillMaxSize(),
-                    containerColor = MaterialTheme.colorScheme.background,
-                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                    snackbarHost = {
-                        SnackbarHost(
-                            hostState = snackbarHostState,
-                            modifier = Modifier
-                                .navigationBarsPadding()
-                                .padding(
-                                    start = 20.dp,
-                                    end = 20.dp,
-                                    bottom = if (activeResult != null) 92.dp else 98.dp
-                                )
-                        ) { data ->
-                            Surface(
-                                shape = RoundedCornerShape(18.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                border = BorderStroke(
-                                    width = 1.dp,
-                                    color = AslenThemeTokens.semantic.hairlineBorderStrong
-                                ),
-                                shadowElevation = 0.dp,
-                                tonalElevation = 0.dp
-                            ) {
-                                Row(
+                        Scaffold(
+                            modifier = Modifier.fillMaxSize(),
+                            containerColor = ObsidianBg,
+                            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                            snackbarHost = {
+                                SnackbarHost(
+                                    hostState = snackbarHostState,
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(VibeCoral)
-                                    )
-                                    Text(
-                                        text = data.visuals.message,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                        .navigationBarsPadding()
+                                        .padding(
+                                            start = 20.dp,
+                                            end = 20.dp,
+                                            bottom = if (activeResult != null) 92.dp else 98.dp
+                                        )
+                                ) { data ->
+                                    Surface(
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        border = BorderStroke(
+                                            width = 1.dp,
+                                            color = AslenThemeTokens.semantic.hairlineBorderStrong
+                                        ),
+                                        shadowElevation = 0.dp,
+                                        tonalElevation = 0.dp
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(8.dp)
+                                                    .clip(CircleShape)
+                                                    .background(TubikCoral)
+                                            )
+                                            Text(
+                                                text = data.visuals.message,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
                                 }
                             }
-                        }
-                    }
-                ) { _ ->
-                    AnimatedContent(
-                        targetState = activeResult,
-                        modifier = Modifier.fillMaxSize(),
-                        transitionSpec = {
-                            val springSpec = spring<Float>(
-                                dampingRatio = Spring.DampingRatioLowBouncy,
-                                stiffness = Spring.StiffnessMediumLow
-                            )
-                            (scaleIn(initialScale = 0.95f, animationSpec = springSpec) + fadeIn(tween(220))) togetherWith
-                                (scaleOut(targetScale = 1.03f, animationSpec = springSpec) + fadeOut(tween(150)))
-                        },
-                        contentKey = { it != null },
-                        label = "aslen_result_transition"
-                    ) { currentRes ->
-                        if (currentRes != null) {
-                            ResultScreen(
-                                result = currentRes,
-                                bitmap = state.currentBitmap,
-                                activeProfile = state.activeProfile,
-                                isSpeaking = isSpeaking,
-                                onBack = { viewModel.closeResult() },
-                                onSelectProfile = { viewModel.selectProfile(it) },
-                                onToggleSpeak = {
-                                    if (isSpeaking) viewModel.ttsManager.stop()
-                                    else viewModel.speakCurrentResult()
+                        ) { _ ->
+                            AnimatedContent(
+                                targetState = activeResult,
+                                modifier = Modifier.fillMaxSize(),
+                                transitionSpec = {
+                                    val springSpec = spring<Float>(
+                                        dampingRatio = Spring.DampingRatioLowBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                    (scaleIn(initialScale = 0.95f, animationSpec = springSpec) + fadeIn(tween(220))) togetherWith
+                                        (scaleOut(targetScale = 1.03f, animationSpec = springSpec) + fadeOut(tween(150)))
                                 },
-                                onGeneratePosterFile = { viewModel.createPosterFile() },
-                                onSharePosterFile = { file ->
-                                    shareFile(file, "image/png", "Aslen İnfografik Poster")
-                                },
-                                onExportKaggleZip = {
-                                    lifecycleScope.launch {
-                                        val zip = viewModel.createKaggleZipFile()
-                                        if (zip != null) shareFile(zip, "application/zip", "Aslen Kaggle Veri Seti")
-                                    }
-                                }
-                            )
-                        } else {
-                            Box(modifier = Modifier.fillMaxSize()) {
-                                AnimatedContent(
-                                    targetState = navIndex,
-                                    modifier = Modifier.fillMaxSize(),
-                                    transitionSpec = {
-                                        val springSpec = spring<Float>(
-                                            dampingRatio = Spring.DampingRatioLowBouncy,
-                                            stiffness = Spring.StiffnessMediumLow
-                                        )
-                                        (scaleIn(initialScale = 0.96f, animationSpec = springSpec) + fadeIn(tween(220))) togetherWith
-                                            (scaleOut(targetScale = 1.03f, animationSpec = springSpec) + fadeOut(tween(150)))
-                                    },
-                                    label = "aslen_main_tab"
-                                ) { tab ->
-                                    when (tab) {
-                                        0 -> ExploreScreen(
-                                            state = state,
-                                            samples = viewModel.sampleScenarios,
-                                            onSelectProfile = { viewModel.selectProfile(it) },
-                                            onImagePicked = { uri, q -> viewModel.analyzeImageUri(uri, q) },
-                                            onAskText = { viewModel.analyzeTextOnly(it) },
-                                            onRunSample = { viewModel.runSampleScenario(it) },
-                                            onSaveSettings = { viewModel.updateSettings(it) }
-                                        )
-                                        1 -> CompareScreen(
-                                            state = state,
-                                            onPickImage = { isA, uri -> viewModel.setCompareImage(isA, uri) },
-                                            onRunCompare = { viewModel.runCompare(it) }
-                                        )
-                                        2 -> HistoryScreen(
-                                            state = state,
-                                            onOpenItem = { viewModel.openFromHistory(it) },
-                                            onDeleteItem = { viewModel.deleteFromHistory(it) },
-                                            onExportKaggleZip = {
-                                                lifecycleScope.launch {
-                                                    val zip = viewModel.createKaggleZipFile()
-                                                    if (zip != null) shareFile(zip, "application/zip", "Aslen Kaggle Veri Seti")
-                                                }
+                                contentKey = { it != null },
+                                label = "aslen_result_transition"
+                            ) { currentRes ->
+                                if (currentRes != null) {
+                                    ResultScreen(
+                                        result = currentRes,
+                                        bitmap = state.currentBitmap,
+                                        activeProfile = state.activeProfile,
+                                        isSpeaking = isSpeaking,
+                                        onBack = { viewModel.closeResult() },
+                                        onSelectProfile = { viewModel.selectProfile(it) },
+                                        onToggleSpeak = {
+                                            if (isSpeaking) viewModel.ttsManager.stop()
+                                            else viewModel.speakCurrentResult()
+                                        },
+                                        onGeneratePosterFile = { viewModel.createPosterFile() },
+                                        onSharePosterFile = { file ->
+                                            shareFile(file, "image/png", "Aslen İnfografik Poster")
+                                        },
+                                        onExportKaggleZip = {
+                                            lifecycleScope.launch {
+                                                val zip = viewModel.createKaggleZipFile()
+                                                if (zip != null) shareFile(zip, "application/zip", "Aslen Kaggle Veri Seti")
                                             }
-                                        )
-                                        3 -> SettingsScreen(
-                                            settings = state.settings,
+                                        }
+                                    )
+                                } else {
+                                    Box(modifier = Modifier.fillMaxSize()) {
+                                        AnimatedContent(
+                                            targetState = navIndex,
+                                            modifier = Modifier.fillMaxSize(),
+                                            transitionSpec = {
+                                                val springSpec = spring<Float>(
+                                                    dampingRatio = Spring.DampingRatioLowBouncy,
+                                                    stiffness = Spring.StiffnessMediumLow
+                                                )
+                                                (scaleIn(initialScale = 0.96f, animationSpec = springSpec) + fadeIn(tween(220))) togetherWith
+                                                    (scaleOut(targetScale = 1.03f, animationSpec = springSpec) + fadeOut(tween(150)))
+                                            },
+                                            label = "aslen_main_tab"
+                                        ) { tab ->
+                                            when (tab) {
+                                                0 -> ExploreScreen(
+                                                    state = state,
+                                                    samples = viewModel.sampleScenarios,
+                                                    onSelectProfile = { viewModel.selectProfile(it) },
+                                                    onImagePicked = { uri, q -> viewModel.analyzeImageUri(uri, q) },
+                                                    onAskText = { viewModel.analyzeTextOnly(it) },
+                                                    onRunSample = { viewModel.runSampleScenario(it) },
+                                                    onSaveSettings = { viewModel.updateSettings(it) }
+                                                )
+                                                1 -> CompareScreen(
+                                                    state = state,
+                                                    onPickImage = { isA, uri -> viewModel.setCompareImage(isA, uri) },
+                                                    onRunCompare = { viewModel.runCompare(it) }
+                                                )
+                                                2 -> HistoryScreen(
+                                                    state = state,
+                                                    onOpenItem = { viewModel.openFromHistory(it) },
+                                                    onDeleteItem = { viewModel.deleteFromHistory(it) },
+                                                    onExportKaggleZip = {
+                                                        lifecycleScope.launch {
+                                                            val zip = viewModel.createKaggleZipFile()
+                                                            if (zip != null) shareFile(zip, "application/zip", "Aslen Kaggle Veri Seti")
+                                                        }
+                                                    }
+                                                )
+                                                3 -> SettingsScreen(
+                                                    settings = state.settings,
+                                                    profile = state.activeProfile,
+                                                    onSave = { viewModel.updateSettings(it) },
+                                                    onReplayOnboarding = { viewModel.replayOnboarding() }
+                                                )
+                                            }
+                                        }
+
+                                        AslenTubikBottomBar(
+                                            selectedIndex = navIndex,
                                             profile = state.activeProfile,
-                                            onSave = { viewModel.updateSettings(it) }
+                                            onSelect = { navIndex = it },
+                                            modifier = Modifier.align(Alignment.BottomCenter)
                                         )
                                     }
                                 }
-
-                                AslenObsidianBottomBar(
-                                    selectedIndex = navIndex,
-                                    profile = state.activeProfile,
-                                    isDark = state.settings.darkTheme,
-                                    onSelect = { navIndex = it },
-                                    modifier = Modifier.align(Alignment.BottomCenter)
-                                )
                             }
                         }
                     }
@@ -287,22 +309,21 @@ private data class NavDestination(
 )
 
 /**
- * VibeMove-inspired floating capsule bottom navigation bar.
- * Clean #222225 pill with 4 minimal icons and a solid VibeCoral (#F06449) circle
- * highlighting the active destination.
+ * Tubik-inspired floating capsule bottom dock.
+ * #1C1C1E capsule (32dp radius, 1dp White 0.10f border) with 4 minimalist icons;
+ * active tab sits inside a soft TubikIceBlue (#C5E5EE) rounded pill with dark #141414 icon.
  */
 @Composable
-private fun AslenObsidianBottomBar(
+private fun AslenTubikBottomBar(
     selectedIndex: Int,
     profile: UserProfile,
-    isDark: Boolean,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val destinations = remember(profile) {
         val labels = when (profile) {
-            UserProfile.CHILD -> listOf("Keşfet", "Kıyasla", "Kayıtlar", "Ayarlar")
-            UserProfile.ELDER_60 -> listOf("Fotoğraf", "Kıyasla", "Kayıtlar", "Ayarlar")
+            UserProfile.CHILD -> listOf("Keşfet", "Kıyasla", "Hafıza", "Ayarlar")
+            UserProfile.ELDER_60 -> listOf("Keşfet", "Kıyasla", "Hafıza", "Ayarlar")
             else -> listOf("Keşfet", "Kıyasla", "Hafıza", "Ayarlar")
         }
         listOf(
@@ -315,8 +336,9 @@ private fun AslenObsidianBottomBar(
 
     val haptic = LocalHapticFeedback.current
     val dockShape = remember { RoundedCornerShape(32.dp) }
-    val capsuleBg = if (isDark) Color(0xF2222225) else Color(0xF5FFFFFF)
-    val capsuleBorder = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f)
+    val activePillShape = remember { RoundedCornerShape(22.dp) }
+    val capsuleBg = Color(0xFF1C1C1E)
+    val capsuleBorder = Color.White.copy(alpha = 0.10f)
 
     Box(
         modifier = modifier
@@ -346,32 +368,29 @@ private fun AslenObsidianBottomBar(
                         dampingRatio = Spring.DampingRatioLowBouncy,
                         stiffness = Spring.StiffnessMedium
                     ),
-                    label = "vibe_dock_scale"
+                    label = "tubik_dock_scale"
                 )
-                val circleBg by animateColorAsState(
-                    targetValue = if (selected) VibeCoral else Color.Transparent,
+                val pillBg by animateColorAsState(
+                    targetValue = if (selected) TubikIceBlue else Color.Transparent,
                     animationSpec = tween(220),
-                    label = "vibe_dock_circle"
+                    label = "tubik_dock_pill"
                 )
                 val iconTint by animateColorAsState(
-                    targetValue = when {
-                        selected -> ObsidianBg
-                        isDark -> Color(0xFF9A9AA2)
-                        else -> Color(0xFF52525B)
-                    },
+                    targetValue = if (selected) TubikInk else Color(0xFF9A9AA2),
                     animationSpec = tween(220),
-                    label = "vibe_dock_icon"
+                    label = "tubik_dock_icon"
                 )
 
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
+                        .width(64.dp)
+                        .height(44.dp)
                         .graphicsLayer {
                             scaleX = scale
                             scaleY = scale
                         }
-                        .clip(CircleShape)
-                        .background(circleBg)
+                        .clip(activePillShape)
+                        .background(pillBg)
                         .clickable(
                             interactionSource = interactionSource,
                             indication = null

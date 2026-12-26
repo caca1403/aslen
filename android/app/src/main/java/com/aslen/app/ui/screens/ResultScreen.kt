@@ -23,26 +23,24 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -50,6 +48,8 @@ import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -81,43 +81,44 @@ import com.aslen.app.model.AnalysisResult
 import com.aslen.app.model.MythVerdict
 import com.aslen.app.model.QuestionItem
 import com.aslen.app.model.UserProfile
-import com.aslen.app.ui.components.AslenIconPillButton
 import com.aslen.app.ui.components.AslenPrimaryButton
 import com.aslen.app.ui.components.AslenStepRow
 import com.aslen.app.ui.components.AslenVerdictCard
 import com.aslen.app.ui.components.EditorialCard
 import com.aslen.app.ui.components.FloatingGlassTtsBar
-import com.aslen.app.ui.components.HandFanned3DDeck
 import com.aslen.app.ui.components.InteractivePinnedPhoto
 import com.aslen.app.ui.components.KaggleWorkbenchSection
 import com.aslen.app.ui.components.PosterPreviewBottomSheet
-import com.aslen.app.ui.components.ProfilePillSelector
+import com.aslen.app.ui.components.TubikCircleIconButton
 import com.aslen.app.ui.components.VerdictPill
 import com.aslen.app.ui.components.VerificationConfidenceBar
 import com.aslen.app.ui.components.pressScaleHaptic
 import com.aslen.app.ui.theme.AslenSpacing
 import com.aslen.app.ui.theme.AslenThemeTokens
-import com.aslen.app.ui.theme.KaggleIceBlue
-import com.aslen.app.ui.theme.MythCoral
 import com.aslen.app.ui.theme.ObsidianBg
 import com.aslen.app.ui.theme.ScienceEmerald
 import com.aslen.app.ui.theme.SurfaceCard
-import com.aslen.app.ui.theme.VibeCobalt
-import com.aslen.app.ui.theme.VibeCoral
-import com.aslen.app.ui.theme.VibeSage
+import com.aslen.app.ui.theme.TubikCoral
+import com.aslen.app.ui.theme.TubikIceBlue
+import com.aslen.app.ui.theme.TubikInk
+import com.aslen.app.ui.theme.TubikPeriwinkle
+import com.aslen.app.ui.theme.TubikSage
+import com.aslen.app.ui.theme.TubikYellow
 import com.aslen.app.ui.theme.WarningAmber
 import com.aslen.app.ui.theme.parseHexColorSafe
 import com.aslen.app.ui.theme.tabular
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.Locale
 
-private data class ResultTabSpec(
+private data class ResultViewTab(
     val id: Int,
     val label: String,
     val weight: Float,
     val isKaggle: Boolean = false
 )
 
+@Suppress("UNUSED_PARAMETER")
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ResultScreen(
@@ -153,19 +154,19 @@ fun ResultScreen(
     val visibleTabs = remember(activeProfile) {
         when (activeProfile) {
             UserProfile.CHILD -> listOf(
-                ResultTabSpec(id = 0, label = "Merak Ettim", weight = 1f),
-                ResultTabSpec(id = 1, label = "Ne Yapalım?", weight = 1f)
+                ResultViewTab(id = 0, label = "Analiz", weight = 1f),
+                ResultViewTab(id = 1, label = "Ne Yapalım?", weight = 1f)
             )
             UserProfile.ELDER_60 -> listOf(
-                ResultTabSpec(id = 0, label = "Nedir?", weight = 0.95f),
-                ResultTabSpec(id = 1, label = "Ne Yapmalı?", weight = 1.15f),
-                ResultTabSpec(id = 2, label = "Doğru mu?", weight = 1.05f)
+                ResultViewTab(id = 0, label = "Analiz", weight = 0.95f),
+                ResultViewTab(id = 1, label = "Çözüm", weight = 1.0f),
+                ResultViewTab(id = 2, label = "Doğru mu?", weight = 1.05f)
             )
             UserProfile.QUICK_20S, UserProfile.DEEP_SCIENCE -> listOf(
-                ResultTabSpec(id = 0, label = "Neden?", weight = 0.90f),
-                ResultTabSpec(id = 1, label = "Çözüm", weight = 0.88f),
-                ResultTabSpec(id = 2, label = "Hurafe", weight = 0.88f),
-                ResultTabSpec(id = 3, label = "Veri & Kaggle", weight = 1.48f, isKaggle = true)
+                ResultViewTab(id = 0, label = "Analiz", weight = 0.85f),
+                ResultViewTab(id = 1, label = "Çözüm", weight = 0.85f),
+                ResultViewTab(id = 2, label = "Hurafe", weight = 0.85f),
+                ResultViewTab(id = 3, label = "Kaggle Verisi", weight = 1.30f, isKaggle = true)
             )
         }
     }
@@ -173,13 +174,10 @@ fun ResultScreen(
 
     val density = LocalDensity.current
     val floatingHeaderOffsetPx = WindowInsets.statusBars.getTop(density) +
-        with(density) { 72.dp.roundToPx() }
+        with(density) { 68.dp.roundToPx() }
 
     val dominantColor = remember(result.vision.dominantHex) {
-        parseHexColorSafe(result.vision.dominantHex, fallback = ScienceEmerald)
-    }
-    val secondaryColor = remember(result.vision.secondaryHex) {
-        parseHexColorSafe(result.vision.secondaryHex, fallback = WarningAmber)
+        parseHexColorSafe(result.vision.dominantHex, fallback = TubikSage)
     }
 
     val confidencePercent = remember(result.mythCheck, result.vision.pins) {
@@ -202,325 +200,24 @@ fun ResultScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(ObsidianBg)
     ) {
-        // 1) Scrollable Clean Editorial Content
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 132.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Clearance for floating translucent header (statusBarsPadding + 64dp)
+            // Clearance for floating top header
             item {
                 Spacer(
                     modifier = Modifier
                         .statusBarsPadding()
-                        .height(64.dp)
+                        .height(66.dp)
                 )
             }
 
-            // Inline Profile Pill Selector (updates tone & font scale live)
-            item {
-                ProfilePillSelector(
-                    activeProfile = activeProfile,
-                    onSelect = onSelectProfile,
-                    contentPadding = PaddingValues(horizontal = AslenSpacing.screenHorizontal),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            // 1. Hero Photo Card / Text-only Editorial Hero
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = AslenSpacing.screenHorizontal),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    if (bitmap != null) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(22.dp))
-                                .border(1.dp, AslenThemeTokens.semantic.hairlineBorder, RoundedCornerShape(22.dp))
-                        ) {
-                            InteractivePinnedPhoto(
-                                bitmap = bitmap,
-                                pins = result.vision.pins,
-                                selectedPinId = selectedPinId,
-                                onSelectPin = { selectedPinId = it.id },
-                                height = 272.dp
-                            )
-                            if (!isChild) {
-                                VerdictPill(
-                                    verdict = result.mythCheck.verdict,
-                                    modifier = Modifier
-                                        .align(Alignment.TopStart)
-                                        .padding(12.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    EditorialCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 20.dp,
-                        contentPadding = PaddingValues(18.dp)
-                    ) {
-                        if (bitmap == null && !isChild) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                VerdictPill(verdict = result.mythCheck.verdict)
-                                Text(
-                                    text = result.aiEngineLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Spacer(Modifier.height(12.dp))
-                        }
-
-                        Text(
-                            text = result.title,
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        AnimatedContent(
-                            targetState = adaptiveSummary,
-                            transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(150)) },
-                            label = "adaptive_summary"
-                        ) { summaryText ->
-                            Text(
-                                text = summaryText,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-
-                        if (!isChild) {
-                            Spacer(Modifier.height(12.dp))
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                MetaChip("~${result.estimatedMinutesSaved} dk kazanç")
-                                MetaChip("${result.questions.size} soru")
-                                if (bitmap != null) {
-                                    MetaChip(result.aiEngineLabel)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 2. 2-Column Bento Row: Confidence Score + Visual Palette (Hidden for CHILD)
-            if (!isChild) {
-                item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(IntrinsicSize.Max)
-                            .padding(horizontal = AslenSpacing.screenHorizontal),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        // Left: Hurafe / Doğrulama Güven Skoru
-                        EditorialCard(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
-                            cornerRadius = 20.dp,
-                            contentPadding = PaddingValues(16.dp)
-                        ) {
-                            VerificationConfidenceBar(
-                                verdict = result.mythCheck.verdict,
-                                confidencePercent = confidencePercent
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            Text(
-                                text = result.mythCheck.verdict.label,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                text = result.mythCheck.claim.ifBlank {
-                                    "Kaynaklarla çapraz kontrol edildi."
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        // Right: Renk Paleti & Görsel Bulgu
-                        EditorialCard(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
-                            cornerRadius = 20.dp,
-                            contentPadding = PaddingValues(16.dp)
-                        ) {
-                            Text(
-                                text = "GÖRSEL BULGU",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .clip(CircleShape)
-                                        .background(dominantColor)
-                                        .border(1.dp, Color.White.copy(alpha = 0.20f), CircleShape)
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .clip(CircleShape)
-                                        .background(secondaryColor)
-                                        .border(1.dp, Color.White.copy(alpha = 0.20f), CircleShape)
-                                )
-                                Text(
-                                    text = result.vision.dominantHex.uppercase(),
-                                    style = MaterialTheme.typography.labelSmall.tabular(),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1
-                                )
-                            }
-                            Spacer(Modifier.weight(1f))
-                            Spacer(Modifier.height(12.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column {
-                                    Text(
-                                        text = "%${result.vision.brightnessScore}",
-                                        style = MaterialTheme.typography.titleMedium.tabular(),
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = "IŞIK",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text(
-                                        text = "${result.vision.labels.size}",
-                                        style = MaterialTheme.typography.titleMedium.tabular(),
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = "ETİKET",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 2.5) 1-Tap VibeCobalt Discovery Strip for Data Science & Kaggle Studio (QUICK_20S & DEEP_SCIENCE only)
-            if (showKaggle) {
-                item {
-                    AnimatedVisibility(
-                        visible = effectiveTab != 3,
-                        enter = fadeIn(tween(200)) + expandVertically(tween(220)),
-                        exit = fadeOut(tween(140)) + shrinkVertically(tween(180))
-                    ) {
-                        val studioSubtitle = result.kaggleInsight?.let { insight ->
-                            "${insight.domain} · %${insight.percentile} persentil · Kod + .ipynb ZIP"
-                        } ?: "Notebook (.ipynb), CSV ve dataset metadata tek tıkla hazır"
-
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = AslenSpacing.screenHorizontal)
-                                .clip(RoundedCornerShape(18.dp))
-                                .pressScaleHaptic {
-                                    activeModuleTab = 3
-                                    scope.launch {
-                                        listState.animateScrollToItem(
-                                            index = 5,
-                                            scrollOffset = -floatingHeaderOffsetPx
-                                        )
-                                    }
-                                },
-                            shape = RoundedCornerShape(18.dp),
-                            color = VibeCobalt.copy(alpha = 0.32f),
-                            border = BorderStroke(1.dp, VibeCobalt.copy(alpha = 0.72f)),
-                            shadowElevation = 0.dp,
-                            tonalElevation = 0.dp
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(CircleShape)
-                                        .background(VibeCobalt),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.DataObject,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(1.dp)
-                                ) {
-                                    Text(
-                                        text = "Veri & Kaggle Stüdyosunu Aç",
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = Color(0xFFFAFAFA),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = studioSubtitle,
-                                        style = MaterialTheme.typography.bodySmall.tabular(),
-                                        color = Color(0xFFD0DCF0),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                    contentDescription = null,
-                                    tint = Color(0xFFFAFAFA),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 3. Profile-Appropriate VibeMove Rounded Pill Tabs
+            // Modular Age-Adaptive View Pills
             item {
                 Row(
                     modifier = Modifier
@@ -530,42 +227,41 @@ fun ResultScreen(
                 ) {
                     visibleTabs.forEach { tabSpec ->
                         val selected = effectiveTab == tabSpec.id
-                        val isKaggleTab = tabSpec.isKaggle
-
                         val bg by animateColorAsState(
                             targetValue = when {
-                                selected && isKaggleTab -> VibeCobalt
-                                selected -> VibeSage
+                                selected && tabSpec.isKaggle -> TubikPeriwinkle
+                                selected -> TubikIceBlue
                                 else -> SurfaceCard
                             },
                             animationSpec = tween(200),
-                            label = "module_tab_bg"
+                            label = "tubik_result_tab_bg"
                         )
                         val border by animateColorAsState(
                             targetValue = when {
-                                selected && isKaggleTab -> VibeCobalt
-                                selected -> VibeSage
-                                else -> AslenThemeTokens.semantic.hairlineBorder
+                                selected && tabSpec.isKaggle -> TubikPeriwinkle
+                                selected -> TubikIceBlue
+                                else -> Color.White.copy(alpha = 0.08f)
                             },
                             animationSpec = tween(200),
-                            label = "module_tab_border"
+                            label = "tubik_result_tab_border"
                         )
                         val textCol by animateColorAsState(
                             targetValue = when {
-                                selected -> Color(0xFFFAFAFA)
-                                isKaggleTab -> KaggleIceBlue
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                selected && tabSpec.isKaggle -> Color.White
+                                selected -> TubikInk
+                                tabSpec.isKaggle -> TubikIceBlue
+                                else -> Color(0xFFA1A1AA)
                             },
                             animationSpec = tween(200),
-                            label = "module_tab_text"
+                            label = "tubik_result_tab_text"
                         )
 
                         Surface(
                             modifier = Modifier
                                 .weight(tabSpec.weight)
-                                .clip(RoundedCornerShape(50))
+                                .clip(CircleShape)
                                 .pressScaleHaptic { activeModuleTab = tabSpec.id },
-                            shape = RoundedCornerShape(50),
+                            shape = CircleShape,
                             color = bg,
                             border = BorderStroke(1.dp, border),
                             shadowElevation = 0.dp,
@@ -577,8 +273,9 @@ fun ResultScreen(
                             ) {
                                 Text(
                                     text = tabSpec.label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                    ),
                                     color = textCol,
                                     maxLines = 1,
                                     softWrap = false,
@@ -590,7 +287,7 @@ fun ResultScreen(
                 }
             }
 
-            // Tab Body with spring AnimatedContent
+            // Active View Body
             item {
                 AnimatedContent(
                     targetState = effectiveTab,
@@ -606,20 +303,28 @@ fun ResultScreen(
                         (slideInHorizontally(springSpec) { it / 6 * dir } + fadeIn(tween(220))) togetherWith
                             (slideOutHorizontally(springSpec) { -it / 6 * dir } + fadeOut(tween(140)))
                     },
-                    label = "result_module_content"
+                    label = "tubik_result_view_body"
                 ) { tab ->
                     when (tab) {
-                        0 -> WhyQuestionsDeckModule(
-                            resultId = result.id,
-                            questions = result.questions,
+                        0 -> MainAnalysisView(
+                            result = result,
+                            bitmap = bitmap,
+                            selectedPinId = selectedPinId,
+                            onSelectPin = { selectedPinId = it },
+                            adaptiveSummary = adaptiveSummary,
+                            dominantColor = dominantColor,
+                            isChild = isChild,
                             isElder = isElder,
-                            showMlProjectButton = showKaggle,
-                            onStartMlProject = { qIndex ->
+                            isSpeaking = isSpeaking,
+                            showKaggle = showKaggle,
+                            onToggleSpeak = onToggleSpeak,
+                            onGoToActionSteps = { activeModuleTab = 1 },
+                            onJumpToKaggleForQuestion = { qIndex ->
                                 selectedMlProjectIndex = qIndex
                                 activeModuleTab = 3
                                 scope.launch {
                                     listState.animateScrollToItem(
-                                        index = 5,
+                                        index = 1,
                                         scrollOffset = -floatingHeaderOffsetPx
                                     )
                                 }
@@ -635,6 +340,7 @@ fun ResultScreen(
                         )
                         else -> KaggleStudioTabModule(
                             result = result,
+                            bitmap = bitmap,
                             initialMlIndex = selectedMlProjectIndex,
                             onExportKaggleZip = onExportKaggleZip
                         )
@@ -648,7 +354,7 @@ fun ResultScreen(
             }
         }
 
-        // 2) Clean Translucent Floating Top Header
+        // Top Floating Header with Dark Gradient Scrim
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -656,8 +362,8 @@ fun ResultScreen(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            ObsidianBg.copy(alpha = 0.95f),
-                            ObsidianBg.copy(alpha = 0.72f),
+                            ObsidianBg.copy(alpha = 0.96f),
+                            ObsidianBg.copy(alpha = 0.78f),
                             Color.Transparent
                         )
                     )
@@ -671,22 +377,32 @@ fun ResultScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AslenIconPillButton(
+                TubikCircleIconButton(
                     icon = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Geri",
-                    label = "Geri",
-                    containerColor = AslenThemeTokens.semantic.glassSurface,
-                    borderColor = AslenThemeTokens.semantic.hairlineBorderStrong,
-                    onClick = onBack
+                    onClick = onBack,
+                    filledWhite = false
                 )
 
-                AslenIconPillButton(
+                AnimatedContent(
+                    targetState = if (effectiveTab == 3) "KAGGLE VERİLERİ" else "ANALİZ",
+                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                    label = "tubik_result_header_title"
+                ) { headerTitle ->
+                    Text(
+                        text = headerTitle,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 1.8.sp
+                        ),
+                        color = Color.White,
+                        maxLines = 1
+                    )
+                }
+
+                TubikCircleIconButton(
                     icon = Icons.Rounded.Share,
                     contentDescription = "1080×1350 Poster önizle ve paylaş",
-                    label = "Poster",
-                    tint = VibeCoral,
-                    containerColor = AslenThemeTokens.semantic.glassSurface,
-                    borderColor = VibeCoral.copy(alpha = 0.36f),
                     onClick = {
                         showPosterSheet = true
                         isGeneratingPoster = true
@@ -695,12 +411,13 @@ fun ResultScreen(
                             posterFile = onGeneratePosterFile()
                             isGeneratingPoster = false
                         }
-                    }
+                    },
+                    filledWhite = true
                 )
             }
         }
 
-        // 4) Pinned Bottom Floating Glass TTS Mini-Player
+        // Pinned Bottom Floating Glass TTS Mini-Player
         FloatingGlassTtsBar(
             title = result.title,
             isSpeaking = isSpeaking,
@@ -712,7 +429,6 @@ fun ResultScreen(
         )
     }
 
-    // 5) Live 1080×1350 Poster Preview ModalBottomSheet
     if (showPosterSheet) {
         PosterPreviewBottomSheet(
             posterFile = posterFile,
@@ -726,323 +442,600 @@ fun ResultScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun WhyQuestionsDeckModule(
+private fun MainAnalysisView(
+    result: AnalysisResult,
+    bitmap: Bitmap?,
+    selectedPinId: Int?,
+    onSelectPin: (Int) -> Unit,
+    adaptiveSummary: String,
+    dominantColor: Color,
+    isChild: Boolean,
+    isElder: Boolean,
+    isSpeaking: Boolean,
+    showKaggle: Boolean,
+    onToggleSpeak: () -> Unit,
+    onGoToActionSteps: () -> Unit,
+    onJumpToKaggleForQuestion: (Int) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        // 1) Rounded 24dp Photo Card with Pure White Bottom Pill Badge
+        if (bitmap != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(24.dp))
+            ) {
+                InteractivePinnedPhoto(
+                    bitmap = bitmap,
+                    pins = result.vision.pins,
+                    selectedPinId = selectedPinId,
+                    onSelectPin = { onSelectPin(it.id) },
+                    height = 268.dp
+                )
+                if (!isChild) {
+                    VerdictPill(
+                        verdict = result.mythCheck.verdict,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(14.dp)
+                    )
+                }
+                // Pure White Bottom Pill Badge showing result.title.uppercase()
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(14.dp),
+                    shape = CircleShape,
+                    color = Color.White,
+                    shadowElevation = 0.dp,
+                    tonalElevation = 0.dp
+                ) {
+                    Text(
+                        text = result.title.uppercase(Locale("tr", "TR")),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 0.8.sp
+                        ),
+                        color = TubikInk,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                }
+            }
+        }
+
+        // 2) #222224 AI Özet Kartı
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            color = SurfaceCard,
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+            shadowElevation = 0.dp,
+            tonalElevation = 0.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                if (bitmap == null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (!isChild) {
+                            VerdictPill(verdict = result.mythCheck.verdict)
+                        }
+                        Text(
+                            text = result.aiEngineLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFA1A1AA)
+                        )
+                    }
+                    Text(
+                        text = result.title.uppercase(Locale("tr", "TR")),
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = (-0.2).sp
+                        ),
+                        color = Color.White
+                    )
+                }
+
+                AnimatedContent(
+                    targetState = adaptiveSummary,
+                    transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(140)) },
+                    label = "tubik_adaptive_summary"
+                ) { summaryText ->
+                    Text(
+                        text = summaryText,
+                        style = if (isElder) {
+                            MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp)
+                        } else {
+                            MaterialTheme.typography.bodyLarge.copy(lineHeight = 23.sp)
+                        },
+                        color = Color(0xFFF4F4F5)
+                    )
+                }
+
+                // Dark Inline Highlight Pills
+                if (!isChild) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        DarkHighlightPill("~${result.estimatedMinutesSaved} dk kazanç")
+                        DarkHighlightPill("${result.questions.size} Açı")
+                        DarkHighlightPill(result.aiEngineLabel)
+                        if (bitmap != null) {
+                            Surface(
+                                shape = CircleShape,
+                                color = ObsidianBg,
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.09f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(CircleShape)
+                                            .background(dominantColor)
+                                    )
+                                    Text(
+                                        text = "%${result.vision.brightnessScore} Işık",
+                                        style = MaterialTheme.typography.labelSmall.tabular(),
+                                        color = Color(0xFFD4D4D8)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Side-by-side Quick Action Pills: TubikIceBlue "Sesli Dinle"/"Durdur" + TubikSage "Ne Yapmalıyım?"
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .clip(CircleShape)
+                            .pressScaleHaptic(onClick = onToggleSpeak),
+                        shape = CircleShape,
+                        color = TubikIceBlue,
+                        shadowElevation = 0.dp,
+                        tonalElevation = 0.dp
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = if (isSpeaking) Icons.Rounded.Stop else Icons.Rounded.VolumeUp,
+                                contentDescription = null,
+                                tint = TubikInk,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(7.dp))
+                            Text(
+                                text = if (isSpeaking) "Durdur" else "Sesli Dinle",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = TubikInk,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .clip(CircleShape)
+                            .pressScaleHaptic(onClick = onGoToActionSteps),
+                        shape = CircleShape,
+                        color = TubikSage,
+                        shadowElevation = 0.dp,
+                        tonalElevation = 0.dp
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (isChild) "Ne Yapalım?" else "Ne Yapmalıyım?",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = TubikInk,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = null,
+                                tint = TubikInk,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3) TubikPeriwinkle (#6A70FA) Container holding 3 Overlapping Stacked Folder Cards
+        TubikStackedQuestionsModule(
+            resultId = result.id,
+            questions = result.questions,
+            isElder = isElder,
+            showKaggleJump = showKaggle,
+            onJumpToKaggle = onJumpToKaggleForQuestion
+        )
+    }
+}
+
+@Composable
+private fun TubikStackedQuestionsModule(
     resultId: String,
     questions: List<QuestionItem>,
     isElder: Boolean,
-    showMlProjectButton: Boolean,
-    onStartMlProject: (Int) -> Unit
+    showKaggleJump: Boolean,
+    onJumpToKaggle: (Int) -> Unit
 ) {
-    val depthByQuestion = remember(resultId) { mutableStateMapOf<String, Int>() }
+    if (questions.isEmpty()) return
 
-    if (questions.isEmpty()) {
-        EditorialCard(
-            modifier = Modifier.fillMaxWidth(),
-            cornerRadius = 20.dp,
-            contentPadding = PaddingValues(18.dp)
+    val folderQuestions = remember(questions) { questions.take(3) }
+    var expandedIndex by remember(resultId) { mutableIntStateOf(0) }
+    val depthByIndex = remember(resultId) { mutableStateMapOf<Int, Int>() }
+
+    val folderSpecs = listOf(
+        Triple(TubikCoral, Color.White, false),
+        Triple(TubikInk, Color.White, false),
+        Triple(TubikYellow, TubikInk, true)
+    )
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(26.dp),
+        color = TubikPeriwinkle,
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = "MERAK SORULARI",
-                style = MaterialTheme.typography.labelSmall,
-                color = ScienceEmerald
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "Bu inceleme için ek merak sorusu oluşturulmadı.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    } else {
-        HandFanned3DDeck(
-            items = questions,
-            modifier = Modifier.fillMaxWidth(),
-            cardHeight = 396.dp,
-            onCardSelected = { q ->
-                val current = depthByQuestion[q.question] ?: 0
-                depthByQuestion[q.question] = (current + 1) % 3
+            Column(
+                modifier = Modifier.padding(horizontal = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "ÇOK AÇILI ANALİZ",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.4.sp
+                    ),
+                    color = Color.White.copy(alpha = 0.80f)
+                )
+                Text(
+                    text = "${folderQuestions.size} FARKLI AÇIDAN İNCELE",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 0.3.sp
+                    ),
+                    color = Color.White
+                )
             }
-        ) { q, isFront, dragProgress ->
-            val qIndex = remember(questions, q.question) {
-                questions.indexOfFirst { it.question == q.question }.coerceAtLeast(0)
-            }
-            val selectedDepth = depthByQuestion[q.question] ?: 0
 
-            Question3DDeckCardFace(
-                q = q,
-                index = qIndex,
-                totalCount = questions.size,
-                selectedDepth = selectedDepth,
-                isFront = isFront,
-                dragProgress = dragProgress,
-                isElder = isElder,
-                showMlProjectButton = showMlProjectButton,
-                onSelectDepth = { newDepth -> depthByQuestion[q.question] = newDepth },
-                onStartMlProject = { onStartMlProject(qIndex) }
-            )
+            // 3 Overlapping Stacked Folder Cards
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    folderQuestions.forEachIndexed { idx, q ->
+                        val (bgColor, fgColor, showArrowCircle) = folderSpecs[idx % folderSpecs.size]
+                        val isSelected = expandedIndex == idx
+                        val topOverlap = if (idx == 0) 0.dp else (-12).dp
+                        val numberTag = "0${idx + 1}"
+
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .offset(y = topOverlap)
+                                .clip(RoundedCornerShape(22.dp))
+                                .pressScaleHaptic {
+                                    expandedIndex = if (expandedIndex == idx) -1 else idx
+                                },
+                            shape = RoundedCornerShape(22.dp),
+                            color = bgColor,
+                            border = if (isSelected) {
+                                BorderStroke(2.dp, Color.White.copy(alpha = 0.88f))
+                            } else {
+                                BorderStroke(1.dp, Color.Black.copy(alpha = 0.14f))
+                            },
+                            shadowElevation = 0.dp,
+                            tonalElevation = 0.dp
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        start = 18.dp,
+                                        end = 14.dp,
+                                        top = 16.dp,
+                                        bottom = if (idx < folderQuestions.lastIndex) 24.dp else 16.dp
+                                    ),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "$numberTag · ${q.question}",
+                                    style = if (isElder) {
+                                        MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                                    } else {
+                                        MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                                    },
+                                    color = fgColor,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+
+                                if (showArrowCircle) {
+                                    Spacer(Modifier.width(10.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(CircleShape)
+                                            .background(TubikInk),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                            contentDescription = "Açıyı aç",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Expanded 3-Depth Answer Panel right below the stacked folders
+            AnimatedVisibility(
+                visible = expandedIndex in folderQuestions.indices,
+                enter = fadeIn(tween(200)) + expandVertically(tween(220)),
+                exit = fadeOut(tween(140)) + shrinkVertically(tween(180))
+            ) {
+                if (expandedIndex in folderQuestions.indices) {
+                    val activeQ = folderQuestions[expandedIndex]
+                    val selectedDepth = depthByIndex[expandedIndex] ?: 0
+                    val depths = listOf("30 sn", "Orta", "Derin")
+                    val answerText = when (selectedDepth) {
+                        0 -> activeQ.shortAnswer30s
+                        1 -> activeQ.mediumAnswer
+                        else -> activeQ.deepAnswer
+                    }
+
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        color = ObsidianBg,
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                        shadowElevation = 0.dp,
+                        tonalElevation = 0.dp
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            // Top row: active angle badge + 30 sn · Orta · Derin depth switcher
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "AÇI 0${expandedIndex + 1}",
+                                    style = MaterialTheme.typography.labelSmall.tabular().copy(
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 1.2.sp
+                                    ),
+                                    color = TubikYellow
+                                )
+
+                                Row(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(SurfaceCard)
+                                        .border(1.dp, Color.White.copy(alpha = 0.08f), CircleShape)
+                                        .padding(3.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    depths.forEachIndexed { dIdx, label ->
+                                        val isDepthSelected = selectedDepth == dIdx
+                                        val pillBg by animateColorAsState(
+                                            targetValue = if (isDepthSelected) TubikIceBlue else Color.Transparent,
+                                            animationSpec = tween(180),
+                                            label = "folder_depth_bg"
+                                        )
+                                        val pillFg by animateColorAsState(
+                                            targetValue = if (isDepthSelected) TubikInk else Color(0xFFA1A1AA),
+                                            animationSpec = tween(180),
+                                            label = "folder_depth_fg"
+                                        )
+                                        Surface(
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .pressScaleHaptic { depthByIndex[expandedIndex] = dIdx },
+                                            shape = CircleShape,
+                                            color = pillBg,
+                                            shadowElevation = 0.dp,
+                                            tonalElevation = 0.dp
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = if (isDepthSelected) FontWeight.Bold else FontWeight.Medium
+                                                ),
+                                                color = pillFg,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            AnimatedContent(
+                                targetState = answerText,
+                                transitionSpec = {
+                                    val bounce = spring<Float>(
+                                        dampingRatio = Spring.DampingRatioLowBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                    (fadeIn(tween(180)) + scaleIn(initialScale = 0.98f, animationSpec = bounce)) togetherWith
+                                        fadeOut(tween(120))
+                                },
+                                label = "folder_depth_answer"
+                            ) { text ->
+                                Text(
+                                    text = text,
+                                    style = if (isElder) {
+                                        MaterialTheme.typography.bodyLarge.copy(lineHeight = 25.sp)
+                                    } else {
+                                        MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp)
+                                    },
+                                    color = Color(0xFFF4F4F5)
+                                )
+                            }
+
+                            if (activeQ.whatIfNot.isNotBlank()) {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = TubikSage.copy(alpha = 0.14f),
+                                    border = BorderStroke(1.dp, TubikSage.copy(alpha = 0.32f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Lightbulb,
+                                            contentDescription = null,
+                                            tint = TubikYellow,
+                                            modifier = Modifier
+                                                .padding(top = 2.dp)
+                                                .size(16.dp)
+                                        )
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                text = "YA OLMASAYDI?",
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 10.sp,
+                                                    letterSpacing = 0.8.sp
+                                                ),
+                                                color = TubikYellow
+                                            )
+                                            Text(
+                                                text = activeQ.whatIfNot,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = Color(0xFFE4E4E7)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (showKaggleJump) {
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(CircleShape)
+                                        .pressScaleHaptic { onJumpToKaggle(expandedIndex) },
+                                    shape = CircleShape,
+                                    color = TubikIceBlue,
+                                    shadowElevation = 0.dp,
+                                    tonalElevation = 0.dp
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.DataObject,
+                                                contentDescription = null,
+                                                tint = TubikInk,
+                                                modifier = Modifier.size(17.dp)
+                                            )
+                                            Text(
+                                                text = "Bu Sorunun Kaggle Verisine Git →",
+                                                style = MaterialTheme.typography.labelLarge.copy(
+                                                    fontWeight = FontWeight.Bold
+                                                ),
+                                                color = TubikInk,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun Question3DDeckCardFace(
-    q: QuestionItem,
-    index: Int,
-    totalCount: Int,
-    selectedDepth: Int,
-    isFront: Boolean,
-    dragProgress: Float,
-    isElder: Boolean,
-    showMlProjectButton: Boolean,
-    onSelectDepth: (Int) -> Unit,
-    onStartMlProject: () -> Unit
-) {
-    val depths = listOf("30 sn", "Orta", "Derin")
-    val cardShape = RoundedCornerShape(24.dp)
-    val indexLabel = "${(index + 1).toString().padStart(2, '0')}/${totalCount.coerceAtLeast(1).toString().padStart(2, '0')}"
-    val rimBrush = if (isFront) {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = (0.28f + dragProgress * 0.16f).coerceAtMost(0.46f)),
-                ScienceEmerald.copy(alpha = (0.36f + dragProgress * 0.22f).coerceAtMost(0.60f)),
-                Color.White.copy(alpha = 0.06f)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.16f),
-                Color.White.copy(alpha = 0.04f)
-            )
-        )
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .clip(cardShape)
-            .background(SurfaceCard)
-            .border(1.dp, rimBrush, cardShape)
+private fun DarkHighlightPill(text: String) {
+    Surface(
+        shape = CircleShape,
+        color = ObsidianBg,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.09f)),
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp
     ) {
-        // Subtle editorial top emerald tint for active card depth
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(84.dp)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            ScienceEmerald.copy(alpha = if (isFront) 0.14f else 0.04f),
-                            Color.Transparent
-                        )
-                    )
-                )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall.tabular(),
+            color = Color(0xFFD4D4D8),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
         )
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 18.dp, vertical = 16.dp)
-        ) {
-            // Top Meta Row: Card index + inline depth hint
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = ScienceEmerald.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, ScienceEmerald.copy(alpha = 0.34f))
-                ) {
-                    Text(
-                        text = indexLabel,
-                        style = MaterialTheme.typography.labelSmall.tabular(),
-                        color = ScienceEmerald,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
-
-                // Inline 30 sn · Orta · Derin depth pill switcher
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .border(1.dp, AslenThemeTokens.semantic.hairlineBorder, CircleShape)
-                        .padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    depths.forEachIndexed { idx, label ->
-                        val selected = selectedDepth == idx
-                        val bg by animateColorAsState(
-                            targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                            animationSpec = tween(180),
-                            label = "card_depth_bg"
-                        )
-                        val fg by animateColorAsState(
-                            targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            animationSpec = tween(180),
-                            label = "card_depth_fg"
-                        )
-                        Surface(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .pressScaleHaptic { onSelectDepth(idx) },
-                            shape = CircleShape,
-                            color = bg,
-                            shadowElevation = 0.dp,
-                            tonalElevation = 0.dp
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = fg,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            // Bold question title
-            Text(
-                text = q.question,
-                style = if (isElder) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Spacer(Modifier.height(10.dp))
-
-            // Concise readable answer (scrollable for deep answers)
-            val answer = when (selectedDepth) {
-                0 -> q.shortAnswer30s
-                1 -> q.mediumAnswer
-                else -> q.deepAnswer
-            }
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-            ) {
-                AnimatedContent(
-                    targetState = answer,
-                    transitionSpec = {
-                        val bounce = spring<Float>(
-                            dampingRatio = Spring.DampingRatioLowBouncy,
-                            stiffness = Spring.StiffnessMediumLow
-                        )
-                        (fadeIn(tween(200)) + scaleIn(initialScale = 0.98f, animationSpec = bounce)) togetherWith
-                            fadeOut(tween(140))
-                    },
-                    label = "deck_depth_answer"
-                ) { text ->
-                    Text(
-                        text = text,
-                        style = if (isElder) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f)
-                    )
-                }
-            }
-
-            // Compact "Ya Olmasaydı?" callout box
-            if (q.whatIfNot.isNotBlank()) {
-                Spacer(Modifier.height(10.dp))
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = ScienceEmerald.copy(alpha = 0.11f),
-                    border = BorderStroke(1.dp, ScienceEmerald.copy(alpha = 0.30f))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Lightbulb,
-                            contentDescription = null,
-                            tint = ScienceEmerald,
-                            modifier = Modifier
-                                .padding(top = 2.dp)
-                                .size(15.dp)
-                        )
-                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text(
-                                text = "YA OLMASAYDI?",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                color = ScienceEmerald
-                            )
-                            Text(
-                                text = q.whatIfNot,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 1-tap ML Project launcher jumping straight to Veri & Kaggle tab (QUICK_20S & DEEP_SCIENCE only)
-            if (showMlProjectButton) {
-                Spacer(Modifier.height(10.dp))
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(13.dp))
-                        .pressScaleHaptic(onClick = onStartMlProject),
-                    shape = RoundedCornerShape(13.dp),
-                    color = KaggleIceBlue.copy(alpha = 0.13f),
-                    border = BorderStroke(1.dp, KaggleIceBlue.copy(alpha = 0.38f)),
-                    shadowElevation = 0.dp,
-                    tonalElevation = 0.dp
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.DataObject,
-                                contentDescription = null,
-                                tint = KaggleIceBlue,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = "Bu Sorudan ML Projesi Başlat",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                                color = KaggleIceBlue,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                            contentDescription = null,
-                            tint = KaggleIceBlue,
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -1053,7 +1046,7 @@ private fun ActionPlanModule(
 ) {
     val urgencyColor = when {
         result.solution.urgency.contains("Acil", ignoreCase = true) ||
-            result.solution.urgency.contains("Yüksek", ignoreCase = true) -> MythCoral
+            result.solution.urgency.contains("Yüksek", ignoreCase = true) -> TubikCoral
         result.solution.urgency.contains("Orta", ignoreCase = true) ||
             result.solution.urgency.contains("Dikkat", ignoreCase = true) -> WarningAmber
         else -> ScienceEmerald
@@ -1061,7 +1054,7 @@ private fun ActionPlanModule(
 
     EditorialCard(
         modifier = Modifier.fillMaxWidth(),
-        cornerRadius = 20.dp,
+        cornerRadius = 24.dp,
         contentPadding = PaddingValues(18.dp)
     ) {
         Row(
@@ -1072,6 +1065,7 @@ private fun ActionPlanModule(
             Text(
                 text = "3 Pratik Adım",
                 style = if (isElder) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Surface(
@@ -1113,8 +1107,8 @@ private fun ActionPlanModule(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
-                color = MythCoral.copy(alpha = 0.12f),
-                border = BorderStroke(1.dp, MythCoral.copy(alpha = 0.32f))
+                color = TubikCoral.copy(alpha = 0.12f),
+                border = BorderStroke(1.dp, TubikCoral.copy(alpha = 0.32f))
             ) {
                 Row(
                     modifier = Modifier.padding(12.dp),
@@ -1124,7 +1118,7 @@ private fun ActionPlanModule(
                     Icon(
                         imageVector = Icons.Rounded.WarningAmber,
                         contentDescription = null,
-                        tint = MythCoral,
+                        tint = TubikCoral,
                         modifier = Modifier
                             .padding(top = 2.dp)
                             .size(16.dp)
@@ -1133,7 +1127,7 @@ private fun ActionPlanModule(
                         Text(
                             text = "BUNDAN KAÇIN",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MythCoral
+                            color = TubikCoral
                         )
                         Text(
                             text = result.solution.avoidMistake,
@@ -1163,7 +1157,7 @@ private fun MythAndSourcesModule(
 
         EditorialCard(
             modifier = Modifier.fillMaxWidth(),
-            cornerRadius = 20.dp,
+            cornerRadius = 22.dp,
             contentPadding = PaddingValues(16.dp)
         ) {
             VerificationConfidenceBar(
@@ -1175,7 +1169,7 @@ private fun MythAndSourcesModule(
         if (result.mythCheck.sources.isNotEmpty()) {
             EditorialCard(
                 modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 20.dp,
+                cornerRadius = 22.dp,
                 contentPadding = PaddingValues(16.dp)
             ) {
                 Text(
@@ -1191,8 +1185,8 @@ private fun MythAndSourcesModule(
                     result.mythCheck.sources.forEach { src ->
                         Surface(
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            border = BorderStroke(1.dp, AslenThemeTokens.semantic.hairlineBorder)
+                            color = ObsidianBg,
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.09f))
                         ) {
                             Text(
                                 text = src,
@@ -1209,7 +1203,7 @@ private fun MythAndSourcesModule(
         if (result.vision.labels.isNotEmpty() || result.vision.ocrText.isNotBlank()) {
             EditorialCard(
                 modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 20.dp,
+                cornerRadius = 22.dp,
                 contentPadding = PaddingValues(16.dp)
             ) {
                 Text(
@@ -1232,7 +1226,7 @@ private fun MythAndSourcesModule(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         result.vision.labels.forEach { label ->
-                            MetaChip(label)
+                            DarkHighlightPill(label)
                         }
                     }
                 }
@@ -1262,6 +1256,7 @@ private fun MythAndSourcesModule(
 @Composable
 private fun KaggleStudioTabModule(
     result: AnalysisResult,
+    bitmap: Bitmap?,
     initialMlIndex: Int,
     onExportKaggleZip: () -> Unit
 ) {
@@ -1276,18 +1271,19 @@ private fun KaggleStudioTabModule(
             insight = insight,
             onExportKaggleZip = onExportKaggleZip,
             initialMlIndex = safeMlIndex,
+            bitmap = bitmap,
             modifier = Modifier.fillMaxWidth()
         )
     } else {
         EditorialCard(
             modifier = Modifier.fillMaxWidth(),
-            cornerRadius = 20.dp,
+            cornerRadius = 22.dp,
             contentPadding = PaddingValues(18.dp)
         ) {
             Text(
                 text = "KAGGLE VERİ & NOTEBOOK STÜDYOSU",
                 style = MaterialTheme.typography.labelSmall,
-                color = KaggleIceBlue
+                color = TubikIceBlue
             )
             Spacer(Modifier.height(6.dp))
             Text(
@@ -1303,23 +1299,5 @@ private fun KaggleStudioTabModule(
                 onClick = onExportKaggleZip
             )
         }
-    }
-}
-
-@Composable
-private fun MetaChip(text: String) {
-    Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, AslenThemeTokens.semantic.hairlineBorder)
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall.tabular(),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-        )
     }
 }
