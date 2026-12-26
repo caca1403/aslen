@@ -384,7 +384,7 @@ fun ResultScreen(
                 }
 
                 // Floating Glass Audio Dock — automatically hides while keyboard is up
-                AnimatedVisibility(
+                androidx.compose.animation.AnimatedVisibility(
                     visible = !imeVisible,
                     enter = fadeIn(tween(180)),
                     exit = fadeOut(tween(120)),
