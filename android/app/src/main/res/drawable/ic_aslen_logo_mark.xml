@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+
+    <!-- Dark elevated rounded-square badge backdrop (#222224) with subtle hairline border (#32343A) -->
+    <path
+        android:fillColor="#222224"
+        android:strokeColor="#32343A"
+        android:strokeWidth="1.5"
+        android:pathData="M16,1.5 L48,1.5 Q62.5,1.5 62.5,16 L62.5,48 Q62.5,62.5 48,62.5 L16,62.5 Q1.5,62.5 1.5,48 L1.5,16 Q1.5,1.5 16,1.5 Z" />
+
+    <!-- Viewfinder corner brackets in TubikSage (#CBD5CD) -->
+    <path
+        android:strokeColor="#CBD5CD"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000"
+        android:pathData="M10.5,19 L10.5,13.5 Q10.5,10.5 13.5,10.5 L19,10.5" />
+
+    <path
+        android:strokeColor="#CBD5CD"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000"
+        android:pathData="M45,10.5 L50.5,10.5 Q53.5,10.5 53.5,13.5 L53.5,19" />
+
+    <path
+        android:strokeColor="#CBD5CD"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000"
+        android:pathData="M10.5,45 L10.5,50.5 Q10.5,53.5 13.5,53.5 L19,53.5" />
+
+    <path
+        android:strokeColor="#CBD5CD"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000"
+        android:pathData="M53.5,45 L53.5,50.5 Q53.5,53.5 50.5,53.5 L45,53.5" />
+
+    <!-- Top-right TubikCoral pill -->
+    <path
+        android:fillColor="#F66353"
+        android:pathData="M44,14.5 L47.5,14.5 Q49,14.5 49,16 L49,16.8 Q49,18.3 47.5,18.3 L44,18.3 Q42.5,18.3 42.5,16.8 L42.5,16 Q42.5,14.5 44,14.5 Z" />
+
+    <!-- Bottom-left TubikYellow dot, cleanly separated -->
+    <path
+        android:fillColor="#F8CE65"
+        android:pathData="M15.2,44.2 A2.3,2.3 0 1,0 15.2,48.8 A2.3,2.3 0 1,0 15.2,44.2 Z" />
+
+    <!-- Bold white Prism-'A' -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M32,12.5 L45.5,48.5 L38.2,48.5 L32,30.5 L25.8,48.5 L18.5,48.5 Z" />
+
+    <!-- Aperture Lens Bezel -->
+    <path
+        android:fillColor="#141414"
+        android:pathData="M32,32 A7.8,7.8 0 1,0 32,47.6 A7.8,7.8 0 1,0 32,32 Z" />
+
+    <!-- IceBlue Lens Glass -->
+    <path
+        android:fillColor="#C5E5EE"
+        android:pathData="M32,33.9 A5.9,5.9 0 1,0 32,45.7 A5.9,5.9 0 1,0 32,33.9 Z" />
+
+    <!-- Coral Focal Iris -->
+    <path
+        android:fillColor="#F66353"
+        android:pathData="M32,37.2 A2.6,2.6 0 1,0 32,42.4 A2.6,2.6 0 1,0 32,37.2 Z" />
+
+    <!-- Specular Highlight Dot -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M29.9,36.6 A1.05,1.05 0 1,0 29.9,38.7 A1.05,1.05 0 1,0 29.9,36.6 Z" />
+</vector>

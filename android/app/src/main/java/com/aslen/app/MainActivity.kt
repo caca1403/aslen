@@ -82,6 +82,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import com.aslen.app.model.UserProfile
 import com.aslen.app.ui.AslenViewModel
+import com.aslen.app.ui.components.TubikAtmosphericBackdrop
 import com.aslen.app.ui.screens.CompareScreen
 import com.aslen.app.ui.screens.ExploreScreen
 import com.aslen.app.ui.screens.HistoryScreen
@@ -94,6 +95,9 @@ import com.aslen.app.ui.theme.ObsidianBg
 import com.aslen.app.ui.theme.TubikCoral
 import com.aslen.app.ui.theme.TubikIceBlue
 import com.aslen.app.ui.theme.TubikInk
+import com.aslen.app.ui.theme.TubikPeriwinkle
+import com.aslen.app.ui.theme.TubikSage
+import com.aslen.app.ui.theme.TubikYellow
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -246,10 +250,50 @@ class MainActivity : ComponentActivity() {
                                                 val zip = viewModel.createKaggleZipFile()
                                                 if (zip != null) shareFile(zip, "application/zip", "Aslen Kaggle Veri Seti")
                                             }
+                                        },
+                                        ttsSpeedOverride = state.ttsSpeedOverride,
+                                        onCycleTtsSpeed = { viewModel.cycleTtsSpeed() },
+                                        onAskFollowUp = { viewModel.askFollowUpOnCurrentPhoto(it) },
+                                        onSendToCompare = {
+                                            if (viewModel.sendCurrentPhotoToCompareA()) {
+                                                navIndex = 1
+                                            }
                                         }
                                     )
                                 } else {
                                     Box(modifier = Modifier.fillMaxSize()) {
+                                        val backdropDrawable = when (navIndex) {
+                                            0 -> R.drawable.aslen_hero_3d
+                                            1 -> R.drawable.vibe_compare_stage_3d
+                                            2 -> R.drawable.vibe_kaggle_studio_3d
+                                            else -> R.drawable.vibe_hero_lens_3d
+                                        }
+                                        val backdropAccent = when (navIndex) {
+                                            0 -> TubikSage
+                                            1 -> TubikCoral
+                                            2 -> TubikPeriwinkle
+                                            else -> TubikSage
+                                        }
+                                        val backdropSecondary = when (navIndex) {
+                                            0 -> TubikIceBlue
+                                            1 -> TubikYellow
+                                            2 -> TubikIceBlue
+                                            else -> TubikYellow
+                                        }
+                                        val backdropAlpha = when (navIndex) {
+                                            0 -> 0.46f
+                                            1 -> 0.44f
+                                            2 -> 0.42f
+                                            else -> 0.40f
+                                        }
+
+                                        TubikAtmosphericBackdrop(
+                                            drawableRes = backdropDrawable,
+                                            accentColor = backdropAccent,
+                                            secondaryAccent = backdropSecondary,
+                                            imageAlpha = backdropAlpha
+                                        )
+
                                         AnimatedContent(
                                             targetState = navIndex,
                                             modifier = Modifier.fillMaxSize(),
@@ -280,12 +324,15 @@ class MainActivity : ComponentActivity() {
                                                     onImagePicked = { uri, q -> viewModel.analyzeImageUri(uri, q) },
                                                     onAskText = { viewModel.analyzeTextOnly(it) },
                                                     onRunSample = { viewModel.runSampleScenario(it) },
-                                                    onSaveSettings = { viewModel.updateSettings(it) }
+                                                    onSaveSettings = { viewModel.updateSettings(it) },
+                                                    onOpenHistoryItem = { viewModel.openFromHistory(it) }
                                                 )
                                                 1 -> CompareScreen(
                                                     state = state,
                                                     onPickImage = { isA, uri -> viewModel.setCompareImage(isA, uri) },
-                                                    onRunCompare = { viewModel.runCompare(it) }
+                                                    onRunCompare = { viewModel.runCompare(it) },
+                                                    onSwapImages = { viewModel.swapCompareImages() },
+                                                    onClearCompare = { viewModel.clearCompare() }
                                                 )
                                                 2 -> HistoryScreen(
                                                     state = state,

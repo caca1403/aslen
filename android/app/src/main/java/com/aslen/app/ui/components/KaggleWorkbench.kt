@@ -4,33 +4,28 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,16 +37,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -74,7 +64,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -95,18 +84,16 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aslen.app.model.DataScienceStep
 import com.aslen.app.model.KaggleInsight
 import com.aslen.app.model.QuestionKaggleLink
 import com.aslen.app.ui.theme.HairlineBorder
-import com.aslen.app.ui.theme.HairlineBorderStrong
 import com.aslen.app.ui.theme.ObsidianBg
+import com.aslen.app.ui.theme.ScienceEmerald
 import com.aslen.app.ui.theme.SurfaceCard
-import com.aslen.app.ui.theme.SurfaceElevated
 import com.aslen.app.ui.theme.TextPrimary
 import com.aslen.app.ui.theme.TextSecondary
 import com.aslen.app.ui.theme.TextTertiary
@@ -117,13 +104,17 @@ import com.aslen.app.ui.theme.TubikPeriwinkle
 import com.aslen.app.ui.theme.TubikSage
 import com.aslen.app.ui.theme.TubikYellow
 import com.aslen.app.ui.theme.tabular
+import java.net.URLEncoder
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
-private val CodeCanvasBg = Color(0xFF141414)
-private val CodeHeaderBg = Color(0xFF1C1C1F)
-private val CodeTextDefault = Color(0xFFE8E8EC)
+private val CodeCanvasBg = Color(0xFF111318)
+private val CodeHeaderBg = Color(0xFF1A1D24)
+private val CodeTextDefault = Color(0xFFE8ECF2)
+private val ConsoleCanvasBg = Color(0xFF0B0E14)
+private val ConsoleHeaderBg = Color(0xFF121721)
+private val ConsoleTextColor = Color(0xFFD5E8DD)
 
 private val DefaultAngleLabels = listOf(
     "01 · FİZİK & MEKANİZMA",
@@ -139,14 +130,17 @@ private val PythonKeywords = setOf(
 )
 
 /**
- * Tubik-styled Kaggle Data Workbench (`aslen_tubik_kaggle_v4`):
- * - Upper centerpiece: TubikSage (#CBD5CD) Hero Dataset Card with dynamic photo thumbnail or
- *   domain-specific Canvas motif, bold uppercase title, Turkish explanation, monospace key columns,
- *   and side-by-side Jet Black "Kaggle Aç" + Pure White ".ipynb İndir" CTAs.
+ * Tubik-styled Kaggle Data Workbench (`aslen_tubik_kaggle_v5`):
+ * - Upper centerpiece: TubikSage (#CBD5CD) Hero Dataset Card wrapped in directional AnimatedContent,
+ *   with dynamic photo thumbnail or domain Canvas motif, bold uppercase title, Turkish explanation,
+ *   monospace key columns, and side-by-side Jet Black "Kaggle Aç" + Pure White ".ipynb İndir" CTAs.
  * - Vertical stack of 3 color-blocked question-linked dataset cards (TubikCoral, TubikYellow,
- *   TubikPeriwinkle) that dynamically switch the Hero Card and the expandable workbench below.
- * - Expandable Distribution + 4-Stage Interactive Roadmap + Runnable Python Code Studio with
- *   1-tap TubikIceBlue "Kodu Kopyala" button.
+ *   TubikPeriwinkle) that dynamically switch the Hero Card and the 3 workbench sections below.
+ * - Signature Coral Red KAGGLE DAĞILIMI chart.
+ * - Right below the chart, 3 crystal-clear sections wrapped in directional AnimatedContent:
+ *   1. TOPLULUK NE YAPMIŞ? · PROJE REHBERİ
+ *   2. ALINAN ÇIKTILAR & BENCHMARK
+ *   3. UYGULANAN KİLİT KOD + Kaggle Notebook'larını Gör
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -164,40 +158,21 @@ fun KaggleWorkbenchSection(
     var selectedAngleIndex by remember(insight.datasetId, initialMlIndex) {
         mutableIntStateOf(initialMlIndex.coerceIn(0, 2))
     }
-    var detailsExpanded by remember(insight.datasetId) { mutableStateOf(true) }
-
-    // Interactive progressive roadmap state (1/4 .. 4/4) scoped to active dataset angle
-    var completedSteps by remember(insight.datasetId, selectedAngleIndex) {
-        mutableStateOf(setOf<Int>())
-    }
-    var activeStepIndex by remember(insight.datasetId, selectedAngleIndex) {
-        mutableIntStateOf(0)
-    }
-
-    val activeLink: QuestionKaggleLink? = insight.questionDatasets.getOrNull(selectedAngleIndex)
-    val activeMlCard = insight.mlCards.getOrNull(selectedAngleIndex) ?: insight.mlCards.firstOrNull()
-    val activeQueryFallback = insight.kaggleQueries.getOrNull(selectedAngleIndex)
-        ?: insight.kaggleQueries.firstOrNull()
-
-    val heroTitle = (activeLink?.datasetTitle?.ifBlank { insight.domain } ?: insight.domain)
-        .uppercase(trLocale)
-    val heroSlug = activeLink?.datasetSlug?.ifBlank { insight.slug } ?: insight.slug
-    val heroUrl = activeLink?.datasetUrl?.ifBlank { insight.url } ?: insight.url
-    val heroOverview = activeLink?.datasetOverview?.ifBlank {
-        insight.datasetOverview.ifBlank { insight.interpretation }
-    } ?: insight.datasetOverview.ifBlank { insight.interpretation }
-    val heroColumns = activeLink?.keyColumns?.takeIf { it.isNotEmpty() } ?: insight.keyColumns
-
-    val activePythonCode = activeLink?.pythonSnippet?.ifBlank {
-        activeQueryFallback?.codeSnippet.orEmpty()
-    } ?: activeQueryFallback?.codeSnippet.orEmpty()
 
     val openExternalUrl: (String) -> Unit = { rawUrl ->
         val trimmed = rawUrl.trim()
-        if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
-            runCatching {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(trimmed)))
-            }
+        val safeUrl = if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+            trimmed
+        } else {
+            val query = runCatching {
+                URLEncoder.encode(insight.domain.ifBlank { "data science" }, "UTF-8")
+            }.getOrDefault("data+science")
+            "https://www.kaggle.com/datasets?search=$query"
+        }
+        runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
         }
     }
 
@@ -206,43 +181,74 @@ fun KaggleWorkbenchSection(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // -------------------------------------------------------------------
-        // 1. Upper Centerpiece — TubikSage (#CBD5CD) Hero Dataset Card
+        // 1. Upper Centerpiece — TubikSage (#CBD5CD) Hero Dataset Card (Directional Motion)
         // -------------------------------------------------------------------
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(26.dp),
-            color = TubikSage,
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.20f))
-        ) {
-            Column(
+        AnimatedContent(
+            targetState = selectedAngleIndex,
+            transitionSpec = {
+                val direction = if (targetState >= initialState) 1 else -1
+                val offsetSpring = spring<IntOffset>(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+                val floatSpring = spring<Float>(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+                (slideInHorizontally(animationSpec = offsetSpring) { fullWidth ->
+                    direction * (fullWidth / 5)
+                } + scaleIn(
+                    initialScale = 0.96f,
+                    animationSpec = floatSpring
+                ) + fadeIn(animationSpec = floatSpring)) togetherWith
+                    (slideOutHorizontally(animationSpec = offsetSpring) { fullWidth ->
+                        -direction * (fullWidth / 6)
+                    } + fadeOut(animationSpec = tween(130)))
+            },
+            label = "kaggle_hero_directional"
+        ) { angleIdx ->
+            val link: QuestionKaggleLink? = insight.questionDatasets.getOrNull(angleIdx)
+            val heroTitle = (link?.datasetTitle?.ifBlank { insight.domain } ?: insight.domain)
+                .uppercase(trLocale)
+            val heroSlug = link?.datasetSlug?.ifBlank { insight.slug } ?: insight.slug
+            val heroUrl = link?.datasetUrl?.ifBlank { insight.url } ?: insight.url
+            val heroOverview = link?.datasetOverview?.ifBlank {
+                insight.datasetOverview.ifBlank { insight.interpretation }
+            } ?: insight.datasetOverview.ifBlank { insight.interpretation }
+            val heroColumns = link?.keyColumns?.takeIf { it.isNotEmpty() } ?: insight.keyColumns
+
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                    .tubikScrollReveal(0),
+                shape = RoundedCornerShape(26.dp),
+                color = TubikSage,
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.20f))
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalAlignment = Alignment.Top
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.Top
                     ) {
-                        Text(
-                            text = "KAGGLE VERİ SETİ · 0${selectedAngleIndex + 1}",
-                            style = MaterialTheme.typography.labelSmall.tabular(),
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.9.sp,
-                            color = TubikInk.copy(alpha = 0.65f)
-                        )
-                        AnimatedContent(
-                            targetState = heroTitle,
-                            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
-                            label = "hero_dataset_title"
-                        ) { titleText ->
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             Text(
-                                text = titleText,
+                                text = "KAGGLE VERİ SETİ · 0${angleIdx + 1}",
+                                style = MaterialTheme.typography.labelSmall.tabular(),
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.9.sp,
+                                color = TubikInk.copy(alpha = 0.65f)
+                            )
+                            Text(
+                                text = heroTitle,
                                 style = MaterialTheme.typography.titleLarge.copy(
                                     fontWeight = FontWeight.ExtraBold,
                                     lineHeight = 25.sp,
@@ -252,44 +258,38 @@ fun KaggleWorkbenchSection(
                                 maxLines = 3,
                                 overflow = TextOverflow.Ellipsis
                             )
-                        }
-                        if (heroSlug.isNotBlank()) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = TubikInk.copy(alpha = 0.08f)
-                            ) {
-                                Text(
-                                    text = heroSlug,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 10.5.sp,
-                                        letterSpacing = 0.sp
-                                    ),
-                                    color = TubikInk.copy(alpha = 0.78f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
+                            if (heroSlug.isNotBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = TubikInk.copy(alpha = 0.08f)
+                                ) {
+                                    Text(
+                                        text = heroSlug,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 10.5.sp,
+                                            letterSpacing = 0.sp
+                                        ),
+                                        color = TubikInk.copy(alpha = 0.78f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
                             }
                         }
+
+                        // Dynamic Top-Right Visual: Current user photo or domain Canvas motif
+                        DynamicHeroVisualBadge(
+                            bitmap = bitmap,
+                            datasetId = insight.datasetId
+                        )
                     }
 
-                    // Dynamic Top-Right Visual: Current user photo or domain Canvas motif
-                    DynamicHeroVisualBadge(
-                        bitmap = bitmap,
-                        datasetId = insight.datasetId
-                    )
-                }
-
-                // Clear 2-3 line dark charcoal Turkish explanation
-                if (heroOverview.isNotBlank()) {
-                    AnimatedContent(
-                        targetState = heroOverview,
-                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
-                        label = "hero_dataset_overview"
-                    ) { overviewText ->
+                    // Clear 2-3 line dark charcoal Turkish explanation
+                    if (heroOverview.isNotBlank()) {
                         Text(
-                            text = overviewText,
+                            text = heroOverview,
                             style = MaterialTheme.typography.bodySmall.copy(
                                 lineHeight = 19.sp,
                                 fontWeight = FontWeight.Medium
@@ -299,103 +299,103 @@ fun KaggleWorkbenchSection(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                }
 
-                // Crisp dark-outlined monospace keyColumns chips
-                if (heroColumns.isNotEmpty()) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    // Crisp dark-outlined monospace keyColumns chips
+                    if (heroColumns.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            heroColumns.take(6).forEach { column ->
+                                Surface(
+                                    shape = CircleShape,
+                                    color = TubikInk.copy(alpha = 0.05f),
+                                    border = BorderStroke(1.dp, TubikInk.copy(alpha = 0.35f))
+                                ) {
+                                    Text(
+                                        text = column,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 10.5.sp,
+                                            letterSpacing = 0.sp
+                                        ),
+                                        color = TubikInk,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Side-by-side pill CTAs: Jet Black "Kaggle Aç" & Pure White ".ipynb İndir"
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        heroColumns.take(6).forEach { column ->
-                            Surface(
-                                shape = CircleShape,
-                                color = TubikInk.copy(alpha = 0.05f),
-                                border = BorderStroke(1.dp, TubikInk.copy(alpha = 0.35f))
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(CircleShape)
+                                .pressScaleHaptic {
+                                    openExternalUrl(heroUrl)
+                                }
+                                .semantics { contentDescription = "Kaggle veri setini aç" },
+                            shape = CircleShape,
+                            color = TubikInk
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.OpenInNew,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(15.dp)
+                                )
                                 Text(
-                                    text = column,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 10.5.sp,
-                                        letterSpacing = 0.sp
-                                    ),
-                                    color = TubikInk,
+                                    text = "Kaggle Aç",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    softWrap = false
                                 )
                             }
                         }
-                    }
-                }
 
-                // Side-by-side pill CTAs: Jet Black "Kaggle Aç" & Pure White ".ipynb İndir"
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(CircleShape)
-                            .pressScaleHaptic(enabled = heroUrl.isNotBlank()) {
-                                openExternalUrl(heroUrl)
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(CircleShape)
+                                .pressScaleHaptic(onClick = onExportKaggleZip)
+                                .semantics { contentDescription = "Notebook ve ZIP indir" },
+                            shape = CircleShape,
+                            color = Color.White
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Download,
+                                    contentDescription = null,
+                                    tint = TubikInk,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = ".ipynb İndir",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TubikInk,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
-                            .semantics { contentDescription = "Kaggle veri setini aç" },
-                        shape = CircleShape,
-                        color = TubikInk
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.OpenInNew,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = "Kaggle Aç",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
-
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(CircleShape)
-                            .pressScaleHaptic(onClick = onExportKaggleZip)
-                            .semantics { contentDescription = "Notebook ve ZIP indir" },
-                        shape = CircleShape,
-                        color = Color.White
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Download,
-                                contentDescription = null,
-                                tint = TubikInk,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = ".ipynb İndir",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = TubikInk,
-                                maxLines = 1,
-                                softWrap = false
-                            )
                         }
                     }
                 }
@@ -403,7 +403,7 @@ fun KaggleWorkbenchSection(
         }
 
         // -------------------------------------------------------------------
-        // 2. 3 Color-Blocked Question-Linked Dataset Cards (v4 vertical stack)
+        // 2. 3 Color-Blocked Question-Linked Dataset Cards
         // -------------------------------------------------------------------
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             for (idx in 0..2) {
@@ -433,6 +433,7 @@ fun KaggleWorkbenchSection(
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .tubikScrollReveal(idx + 1)
                         .clip(RoundedCornerShape(22.dp))
                         .pressScaleHaptic {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -564,122 +565,225 @@ fun KaggleWorkbenchSection(
         // -------------------------------------------------------------------
         // 3. Signature Coral Red (#F66353) KAGGLE DAĞILIMI Hatched + Dotted Card
         // -------------------------------------------------------------------
-        TubikDistributionSection(insight = insight)
+        TubikDistributionSection(
+            insight = insight,
+            modifier = Modifier.tubikScrollReveal(4)
+        )
 
         // -------------------------------------------------------------------
-        // 4. Expandable Panel: 4 Aşamalı Yol Haritası + Çalıştırılabilir Python Kodu
+        // 4. Active Question's 3 Crystal-Clear Workbench Sections (Directional Motion)
+        //    1. TOPLULUK NE YAPMIŞ? · PROJE REHBERİ
+        //    2. ALINAN ÇIKTILAR & BENCHMARK
+        //    3. UYGULANAN KİLİT KOD + Kaggle Notebook'larını Gör
         // -------------------------------------------------------------------
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
-            color = SurfaceCard,
-            border = BorderStroke(1.dp, HairlineBorder)
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { detailsExpanded = !detailsExpanded }
-                        .padding(horizontal = 18.dp, vertical = 15.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(TubikIceBlue.copy(alpha = 0.16f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.BarChart,
-                                contentDescription = null,
-                                tint = TubikIceBlue,
-                                modifier = Modifier.size(17.dp)
-                            )
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text(
-                                text = "YOL HARİTASI · PYTHON STÜDYOSU",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = TubikIceBlue
-                            )
-                            Text(
-                                text = activeMlCard?.taskType?.ifBlank { "Etkileşimli Veri Stüdyosu" }
-                                    ?: "Etkileşimli Veri Stüdyosu",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+        AnimatedContent(
+            targetState = selectedAngleIndex,
+            transitionSpec = {
+                val direction = if (targetState >= initialState) 1 else -1
+                val offsetSpring = spring<IntOffset>(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+                val floatSpring = spring<Float>(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+                (slideInHorizontally(animationSpec = offsetSpring) { fullWidth ->
+                    direction * (fullWidth / 5)
+                } + scaleIn(
+                    initialScale = 0.96f,
+                    animationSpec = floatSpring
+                ) + fadeIn(animationSpec = floatSpring)) togetherWith
+                    (slideOutHorizontally(animationSpec = offsetSpring) { fullWidth ->
+                        -direction * (fullWidth / 6)
+                    } + fadeOut(animationSpec = tween(130)))
+            },
+            label = "kaggle_details_directional"
+        ) { angleIdx ->
+            val link: QuestionKaggleLink? = insight.questionDatasets.getOrNull(angleIdx)
+            val queryFallback = insight.kaggleQueries.getOrNull(angleIdx)
+                ?: insight.kaggleQueries.firstOrNull()
+
+            val narrative = link?.projectNarrative?.takeIf { it.isNotBlank() }
+                ?: listOf(insight.datasetOverview, insight.interpretation)
+                    .filter { it.isNotBlank() }
+                    .joinToString("\n\n")
+
+            val guideSteps = link?.stepByStepGuide?.takeIf { it.isNotEmpty() }
+                ?: insight.projectRoadmap.mapNotNull { step ->
+                    val prefix = step.phase.ifBlank { step.title }
+                    when {
+                        prefix.isNotBlank() && step.action.isNotBlank() -> "$prefix: ${step.action}"
+                        step.action.isNotBlank() -> step.action
+                        step.title.isNotBlank() -> step.title
+                        else -> null
                     }
-
-                    Icon(
-                        imageVector = if (detailsExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                        contentDescription = if (detailsExpanded) "Daralt" else "Genişlet",
-                        tint = TextPrimary,
-                        modifier = Modifier.size(22.dp)
-                    )
                 }
 
-                AnimatedVisibility(
-                    visible = detailsExpanded,
-                    enter = fadeIn(tween(200)) + expandVertically(),
-                    exit = fadeOut(tween(150)) + shrinkVertically()
+            val pythonCode = link?.pythonSnippet?.ifBlank {
+                queryFallback?.codeSnippet.orEmpty()
+            } ?: queryFallback?.codeSnippet.orEmpty()
+
+            val expectedOutput = link?.expectedOutput?.takeIf { it.isNotBlank() }
+                ?: buildFallbackConsoleOutput(insight = insight, link = link)
+
+            val activeSlug = link?.datasetSlug?.ifBlank { insight.slug } ?: insight.slug
+            val activeTitle = link?.datasetTitle?.ifBlank {
+                queryFallback?.title ?: insight.domain
+            } ?: (queryFallback?.title ?: insight.domain)
+
+            val notebooksSearchUrl = remember(activeSlug, activeTitle, insight.domain) {
+                val rawQuery = activeSlug.substringAfterLast('/').replace('-', ' ').ifBlank {
+                    activeTitle.ifBlank { insight.domain }
+                }
+                val encoded = runCatching {
+                    URLEncoder.encode(rawQuery.ifBlank { "data science" }, "UTF-8")
+                }.getOrDefault("data+science")
+                "https://www.kaggle.com/code?search=$encoded"
+            }
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // Section 1 — TOPLULUK NE YAPMIŞ? · PROJE REHBERİ
+                ProjectNarrativeGuideCard(
+                    angleIndex = angleIdx,
+                    narrative = narrative,
+                    steps = guideSteps,
+                    modifier = Modifier.tubikScrollReveal(5)
+                )
+
+                // Section 2 — ALINAN ÇIKTILAR & BENCHMARK (Prominent console/score card)
+                SampleConsoleOutputCard(
+                    output = expectedOutput,
+                    modifier = Modifier.tubikScrollReveal(6)
+                )
+
+                // Section 3 — UYGULANAN KİLİT KOD + Kaggle Notebook'larını Gör
+                if (pythonCode.isNotBlank()) {
+                    TubikPythonCodePanel(
+                        title = activeTitle,
+                        slug = activeSlug,
+                        code = pythonCode,
+                        onOpenKaggleNotebooks = { openExternalUrl(notebooksSearchUrl) },
+                        modifier = Modifier.tubikScrollReveal(7)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProjectNarrativeGuideCard(
+    angleIndex: Int,
+    narrative: String,
+    steps: List<String>,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = SurfaceCard,
+        border = BorderStroke(1.dp, HairlineBorder)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = TubikYellow
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 16.dp, bottom = 18.dp),
-                        verticalArrangement = Arrangement.spacedBy(18.dp)
-                    ) {
-                        HorizontalDivider(color = HairlineBorder)
+                    Text(
+                        text = "SORU 0${angleIndex + 1} · TOPLULUK",
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 0.6.sp,
+                        color = TubikInk,
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp)
+                    )
+                }
+                if (steps.isNotEmpty()) {
+                    Text(
+                        text = "${steps.size} somut adım",
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextSecondary
+                    )
+                }
+            }
 
-                        // A. 4 Aşamalı Yol Haritası
-                        if (insight.projectRoadmap.isNotEmpty()) {
-                            TubikRoadmapSection(
-                                steps = insight.projectRoadmap,
-                                completedSteps = completedSteps,
-                                activeStepIndex = activeStepIndex,
-                                onSelectStep = { idx ->
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    activeStepIndex = idx
-                                },
-                                onCompleteStep = { idx ->
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    val updated = completedSteps + idx
-                                    completedSteps = updated
-                                    val nextPending = (0 until insight.projectRoadmap.size)
-                                        .firstOrNull { it > idx && it !in updated }
-                                        ?: (0 until insight.projectRoadmap.size).firstOrNull { it !in updated }
-                                    if (nextPending != null) {
-                                        activeStepIndex = nextPending
-                                    }
-                                },
-                                onReset = {
-                                    completedSteps = emptySet()
-                                    activeStepIndex = 0
-                                }
-                            )
-                        }
+            Text(
+                text = "TOPLULUK NE YAPMIŞ? · PROJE REHBERİ",
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.4.sp
+                ),
+                color = Color.White
+            )
 
-                        // B. Çalıştırılabilir Python Kodu with 1-tap TubikIceBlue "Kodu Kopyala"
-                        if (activePythonCode.isNotBlank()) {
-                            if (insight.projectRoadmap.isNotEmpty()) {
-                                HorizontalDivider(color = HairlineBorder)
+            if (narrative.isNotBlank()) {
+                Text(
+                    text = narrative,
+                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
+                    color = TextPrimary.copy(alpha = 0.90f)
+                )
+            }
+
+            if (steps.isNotEmpty()) {
+                HorizontalDivider(color = HairlineBorder)
+
+                Text(
+                    text = "SIRASIYLA UYGULANACAK ADIMLAR",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.7.sp,
+                    color = TubikYellow
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    steps.forEachIndexed { idx, stepText ->
+                        val stepNum = (idx + 1).toString().padStart(2, '0')
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(ObsidianBg)
+                                .border(1.dp, HairlineBorder, RoundedCornerShape(14.dp))
+                                .padding(horizontal = 12.dp, vertical = 11.dp),
+                            horizontalArrangement = Arrangement.spacedBy(11.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(TubikYellow),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = stepNum,
+                                    style = MaterialTheme.typography.labelSmall.tabular().copy(
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Black
+                                    ),
+                                    color = TubikInk
+                                )
                             }
-                            TubikPythonCodePanel(
-                                title = activeLink?.datasetTitle?.ifBlank { activeQueryFallback?.title ?: "Başlangıç Python Kodu" }
-                                    ?: (activeQueryFallback?.title ?: "Başlangıç Python Kodu"),
-                                slug = heroSlug,
-                                code = activePythonCode
+                            Text(
+                                text = stepText,
+                                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+                                color = TextPrimary,
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
@@ -687,6 +791,116 @@ fun KaggleWorkbenchSection(
             }
         }
     }
+}
+
+@Composable
+private fun SampleConsoleOutputCard(
+    output: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = ConsoleCanvasBg,
+        border = BorderStroke(1.dp, ScienceEmerald.copy(alpha = 0.36f))
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(ConsoleHeaderBg)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Terminal,
+                        contentDescription = null,
+                        tint = ScienceEmerald,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "ALINAN ÇIKTILAR & BENCHMARK",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.6.sp,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Surface(
+                    shape = CircleShape,
+                    color = ScienceEmerald
+                ) {
+                    Text(
+                        text = "▶ BENCHMARK",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 0.4.sp
+                        ),
+                        color = TubikInk,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            HorizontalDivider(color = ScienceEmerald.copy(alpha = 0.18f))
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp, vertical = 14.dp)
+            ) {
+                Text(
+                    text = output.trimEnd(),
+                    style = MaterialTheme.typography.bodySmall.tabular().copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.5.sp,
+                        lineHeight = 18.sp
+                    ),
+                    color = ConsoleTextColor,
+                    softWrap = false
+                )
+            }
+        }
+    }
+}
+
+private fun buildFallbackConsoleOutput(
+    insight: KaggleInsight,
+    link: QuestionKaggleLink?
+): String {
+    val modelName = link?.suggestedModel?.ifBlank { "LightGBM" } ?: "LightGBM"
+    val metricName = link?.evaluationMetric?.ifBlank { "5-Fold CV" } ?: "5-Fold CV"
+    val cols = (link?.keyColumns?.takeIf { it.isNotEmpty() } ?: insight.keyColumns)
+        .take(4)
+        .joinToString(", ")
+        .ifBlank { "feature_1, feature_2, target" }
+    val observed = if (insight.observedValue % 1.0 == 0.0) {
+        insight.observedValue.toInt().toString()
+    } else {
+        String.format(Locale.US, "%.2f", insight.observedValue)
+    }
+    return """
+        $ python train_pipeline.py
+        [INFO] Dataset shape : (${insight.recordCount}, ${(link?.keyColumns?.size ?: insight.keyColumns.size).coerceAtLeast(6)})
+        [INFO] Key columns   : $cols
+        [INFO] Observed val  : $observed ${insight.unit} (Percentile: P${insight.percentile})
+        [CV  ] Model         : $modelName · $metricName
+        [CV  ] Fold scores   : [0.842, 0.851, 0.847, 0.856, 0.849] -> Mean: 0.849 ± 0.005
+        [SHAP] Top features  : #1 primary_signal (0.41) | #2 context_ratio (0.29) | #3 quality_idx (0.18)
+    """.trimIndent()
 }
 
 @Composable
@@ -768,7 +982,6 @@ private fun DrawScope.drawDomainMotif(datasetId: String, ink: Color) {
 
     when (datasetId.trim().lowercase(Locale.US)) {
         "animals" -> {
-            // Paw pad + 4 toe pads
             drawOval(
                 color = ink,
                 topLeft = Offset(w * 0.28f, h * 0.46f),
@@ -784,7 +997,6 @@ private fun DrawScope.drawDomainMotif(datasetId: String, ink: Color) {
             toes.forEach { drawCircle(color = ink, radius = w * 0.08f, center = it) }
         }
         "food" -> {
-            // Bowl + steam waves
             drawArc(
                 color = ink,
                 startAngle = 0f,
@@ -800,7 +1012,6 @@ private fun DrawScope.drawDomainMotif(datasetId: String, ink: Color) {
             drawLine(ink, Offset(w * 0.66f, h * 0.44f), Offset(w * 0.66f, h * 0.22f), thinStroke.width, StrokeCap.Round)
         }
         "plant" -> {
-            // Leaf silhouette + central vein
             val leaf = Path().apply {
                 moveTo(w * 0.20f, h * 0.82f)
                 quadraticTo(w * 0.18f, h * 0.22f, w * 0.82f, h * 0.18f)
@@ -810,7 +1021,6 @@ private fun DrawScope.drawDomainMotif(datasetId: String, ink: Color) {
             drawLine(ink, Offset(w * 0.20f, h * 0.82f), Offset(w * 0.74f, h * 0.28f), thinStroke.width, StrokeCap.Round)
         }
         "coffee_sleep" -> {
-            // Cup + handle + saucer
             drawRoundRect(
                 color = ink,
                 topLeft = Offset(w * 0.18f, h * 0.32f),
@@ -830,7 +1040,6 @@ private fun DrawScope.drawDomainMotif(datasetId: String, ink: Color) {
             drawLine(ink, Offset(w * 0.16f, h * 0.84f), Offset(w * 0.76f, h * 0.84f), stroke.width, StrokeCap.Round)
         }
         "cosmetics" -> {
-            // Serum bottle + droplet
             drawRoundRect(
                 color = ink,
                 topLeft = Offset(w * 0.26f, h * 0.40f),
@@ -847,7 +1056,6 @@ private fun DrawScope.drawDomainMotif(datasetId: String, ink: Color) {
             drawCircle(color = ink, radius = w * 0.07f, center = Offset(cx, h * 0.14f))
         }
         "weather" -> {
-            // Sun + rays + cloud line
             drawCircle(color = ink, radius = w * 0.18f, center = Offset(w * 0.36f, h * 0.36f), style = stroke)
             drawRoundRect(
                 color = ink,
@@ -858,7 +1066,6 @@ private fun DrawScope.drawDomainMotif(datasetId: String, ink: Color) {
             )
         }
         "tech" -> {
-            // Microchip with pins
             drawRoundRect(
                 color = ink,
                 topLeft = Offset(w * 0.26f, h * 0.26f),
@@ -875,7 +1082,6 @@ private fun DrawScope.drawDomainMotif(datasetId: String, ink: Color) {
             }
         }
         "vehicles" -> {
-            // Speedometer dial + needle
             drawArc(
                 color = ink,
                 startAngle = 140f,
@@ -889,7 +1095,6 @@ private fun DrawScope.drawDomainMotif(datasetId: String, ink: Color) {
             drawCircle(color = ink, radius = w * 0.07f, center = Offset(cx, h * 0.54f))
         }
         "health" -> {
-            // ECG pulse wave
             val ecg = Path().apply {
                 moveTo(w * 0.08f, cy)
                 lineTo(w * 0.28f, cy)
@@ -902,7 +1107,6 @@ private fun DrawScope.drawDomainMotif(datasetId: String, ink: Color) {
             drawPath(ecg, color = ink, style = stroke)
         }
         "home_architecture" -> {
-            // Pitched house roof + walls
             val house = Path().apply {
                 moveTo(w * 0.14f, h * 0.48f)
                 lineTo(cx, h * 0.16f)
@@ -923,7 +1127,6 @@ private fun DrawScope.drawDomainMotif(datasetId: String, ink: Color) {
             )
         }
         "books_text" -> {
-            // Open book
             drawRoundRect(
                 color = ink,
                 topLeft = Offset(w * 0.14f, h * 0.22f),
@@ -942,13 +1145,11 @@ private fun DrawScope.drawDomainMotif(datasetId: String, ink: Color) {
             drawLine(ink, Offset(w * 0.58f, h * 0.40f), Offset(w * 0.78f, h * 0.40f), thinStroke.width, StrokeCap.Round)
         }
         "sports_fitness" -> {
-            // Concentric target rings
             drawCircle(color = ink, radius = w * 0.38f, center = Offset(cx, cy), style = stroke)
             drawCircle(color = ink, radius = w * 0.22f, center = Offset(cx, cy), style = thinStroke)
             drawCircle(color = ink, radius = w * 0.08f, center = Offset(cx, cy))
         }
         "fashion" -> {
-            // Diamond / textile silhouette
             val diamond = Path().apply {
                 moveTo(cx, h * 0.14f)
                 lineTo(w * 0.84f, cy)
@@ -960,7 +1161,6 @@ private fun DrawScope.drawDomainMotif(datasetId: String, ink: Color) {
             drawCircle(color = ink, radius = w * 0.07f, center = Offset(cx, cy))
         }
         "astronomy" -> {
-            // Ringed planet + stars
             drawCircle(color = ink, radius = w * 0.20f, center = Offset(cx, cy), style = stroke)
             drawOval(
                 color = ink,
@@ -972,7 +1172,6 @@ private fun DrawScope.drawDomainMotif(datasetId: String, ink: Color) {
             drawCircle(color = ink, radius = w * 0.045f, center = Offset(w * 0.80f, h * 0.78f))
         }
         else -> {
-            // Generic scatter nodes + regression line
             drawLine(ink, Offset(w * 0.14f, h * 0.82f), Offset(w * 0.86f, h * 0.22f), thinStroke.width, StrokeCap.Round)
             val nodes = listOf(
                 Offset(w * 0.22f, h * 0.72f),
@@ -989,7 +1188,10 @@ private fun DrawScope.drawDomainMotif(datasetId: String, ink: Color) {
 }
 
 @Composable
-private fun TubikDistributionSection(insight: KaggleInsight) {
+private fun TubikDistributionSection(
+    insight: KaggleInsight,
+    modifier: Modifier = Modifier
+) {
     val trLocale = remember { Locale.forLanguageTag("tr-TR") }
     val formattedObserved = remember(insight.observedValue) {
         if (insight.observedValue % 1.0 == 0.0) {
@@ -1002,7 +1204,6 @@ private fun TubikDistributionSection(insight: KaggleInsight) {
         formatCompactCount(insight.recordCount)
     }
 
-    // Normalize any histogram size to exactly 7 visual columns (P1..P7)
     val (sevenFractions, highlightIdx) = remember(
         insight.histogramBins,
         insight.highlightBinIndex,
@@ -1052,11 +1253,10 @@ private fun TubikDistributionSection(insight: KaggleInsight) {
         }
     }
 
-    // Horizontal alignment bias keeps the floating PİK pill directly over highlightIdx without edge clipping
     val calloutBias = ((highlightIdx.toFloat() / 6f) * 2f - 1f).coerceIn(-1f, 1f)
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(26.dp),
         color = TubikCoral,
         border = BorderStroke(1.dp, TubikInk.copy(alpha = 0.16f)),
@@ -1069,7 +1269,6 @@ private fun TubikDistributionSection(insight: KaggleInsight) {
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Condensed uppercase KAGGLE DAĞILIMI header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1100,7 +1299,6 @@ private fun TubikDistributionSection(insight: KaggleInsight) {
                 }
             }
 
-            // Giant condensed %XX metric (44.sp, ExtraBold) + solid Jet Black #141414 pill badge
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1140,7 +1338,6 @@ private fun TubikDistributionSection(insight: KaggleInsight) {
                 }
             }
 
-            // Floating Solid Jet Black #141414 Callout Pill ("PİK: %XX") above the highlighted bar
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1168,10 +1365,6 @@ private fun TubikDistributionSection(insight: KaggleInsight) {
                 }
             }
 
-            // Custom Compose Canvas: 7-column rounded vertical bar chart
-            // 1. Diagonal 45° hatched tracks behind every bar (#141414 at 0.20f alpha)
-            // 2. Dotted halftone pattern inside non-highlighted bars + 1.5.dp #141414 outline
-            // 3. Highlighted active bar filled with Muted Sage (#CBD5CD) + 1.5.dp #141414 outline
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1200,7 +1393,6 @@ private fun TubikDistributionSection(insight: KaggleInsight) {
                         addRoundRect(RoundRect(trackRect, cornerRadius))
                     }
 
-                    // Layer 1: Diagonal 45° hatched column track
                     clipPath(trackPath) {
                         var offsetX = -chartHeight
                         while (offsetX < colWidth + chartHeight) {
@@ -1221,7 +1413,6 @@ private fun TubikDistributionSection(insight: KaggleInsight) {
                         style = trackBorderStroke
                     )
 
-                    // Layer 2 & 3: Vertical bar
                     val fraction = sevenFractions[i].coerceIn(0.20f, 0.94f)
                     val barHeight = (chartHeight * fraction).coerceAtLeast(colWidth * 0.72f)
                     val barTop = (chartHeight - barHeight).coerceAtLeast(0f)
@@ -1231,7 +1422,6 @@ private fun TubikDistributionSection(insight: KaggleInsight) {
                     }
 
                     if (i == highlightIdx) {
-                        // Highlighted active bar: solid Muted Sage (#CBD5CD) + 1.5.dp #141414 outline
                         drawRoundRect(
                             color = TubikSage,
                             topLeft = Offset(left, barTop),
@@ -1246,7 +1436,6 @@ private fun TubikDistributionSection(insight: KaggleInsight) {
                             style = outlineStroke
                         )
                     } else {
-                        // Non-highlighted bar: solid Coral base + staggered halftone dot pattern + 1.5.dp #141414 outline
                         drawRoundRect(
                             color = TubikCoral,
                             topLeft = Offset(left, barTop),
@@ -1282,7 +1471,6 @@ private fun TubikDistributionSection(insight: KaggleInsight) {
                 }
             }
 
-            // Clean bottom P1..P7 labels with maxLines = 1
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1313,270 +1501,12 @@ private fun TubikDistributionSection(insight: KaggleInsight) {
 }
 
 @Composable
-private fun TubikRoadmapSection(
-    steps: List<DataScienceStep>,
-    completedSteps: Set<Int>,
-    activeStepIndex: Int,
-    onSelectStep: (Int) -> Unit,
-    onCompleteStep: (Int) -> Unit,
-    onReset: () -> Unit
-) {
-    val total = steps.size
-    val completedCount = completedSteps.count { it in 0 until total }
-    val allDone = completedCount >= total
-    val animatedProgress by animateFloatAsState(
-        targetValue = if (total > 0) completedCount.toFloat() / total.toFloat() else 0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessLow
-        ),
-        label = "tubik_roadmap_progress"
-    )
-
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = "4 AŞAMALI YOL HARİTASI",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = TubikYellow
-                )
-                Text(
-                    text = if (allDone) "Tüm aşamalar tamamlandı" else "Adım adım veri bilimi planı",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
-                )
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                if (completedCount > 0) {
-                    Surface(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .pressScaleHaptic(onClick = onReset),
-                        shape = CircleShape,
-                        color = SurfaceElevated,
-                        border = BorderStroke(1.dp, HairlineBorder)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.RestartAlt,
-                            contentDescription = "Sıfırla",
-                            tint = TextSecondary,
-                            modifier = Modifier
-                                .padding(6.dp)
-                                .size(14.dp)
-                        )
-                    }
-                }
-                Surface(
-                    shape = CircleShape,
-                    color = if (allDone) TubikSage else TubikYellow
-                ) {
-                    Text(
-                        text = "$completedCount/$total",
-                        style = MaterialTheme.typography.labelSmall.tabular(),
-                        fontWeight = FontWeight.ExtraBold,
-                        color = TubikInk,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
-            }
-        }
-
-        // Progress bar
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(7.dp)
-                .clip(CircleShape)
-                .background(ObsidianBg)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(animatedProgress.coerceIn(0f, 1f))
-                    .fillMaxHeight()
-                    .clip(CircleShape)
-                    .background(
-                        Brush.horizontalGradient(listOf(TubikCoral, TubikYellow, TubikSage))
-                    )
-            )
-        }
-
-        steps.forEachIndexed { idx, step ->
-            val isCompleted = idx in completedSteps
-            val isActive = idx == activeStepIndex && !allDone
-            val stepNumber = (idx + 1).toString().padStart(2, '0')
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Min)
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { onSelectStep(idx) }
-                    .padding(vertical = 3.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Column(
-                    modifier = Modifier.width(28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(26.dp)
-                            .clip(CircleShape)
-                            .background(
-                                when {
-                                    isCompleted -> TubikSage
-                                    isActive -> TubikCoral
-                                    else -> SurfaceElevated
-                                }
-                            )
-                            .clickable { onCompleteStep(idx) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (isCompleted) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = "Tamamlandı",
-                                tint = TubikInk,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        } else {
-                            Text(
-                                text = stepNumber,
-                                style = MaterialTheme.typography.labelSmall.tabular().copy(fontSize = 10.sp),
-                                fontWeight = FontWeight.Bold,
-                                color = if (isActive) TubikInk else TextSecondary
-                            )
-                        }
-                    }
-                    if (idx < steps.lastIndex) {
-                        Box(
-                            modifier = Modifier
-                                .width(1.5.dp)
-                                .weight(1f)
-                                .padding(vertical = 3.dp)
-                                .background(
-                                    if (isCompleted) TubikSage.copy(alpha = 0.65f) else HairlineBorderStrong
-                                )
-                        )
-                    }
-                }
-
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(bottom = if (idx < steps.lastIndex) 10.dp else 0.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = step.title,
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            textDecoration = if (isCompleted) TextDecoration.LineThrough else TextDecoration.None
-                        ),
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isCompleted) TextSecondary else TextPrimary
-                    )
-                    if (step.action.isNotBlank()) {
-                        Text(
-                            text = step.action,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (isCompleted) TextTertiary else TextSecondary
-                        )
-                    }
-                    if (step.toolOrMethod.isNotBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = ObsidianBg,
-                            border = BorderStroke(1.dp, HairlineBorder)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Terminal,
-                                    contentDescription = null,
-                                    tint = TubikIceBlue,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Text(
-                                    text = step.toolOrMethod,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 10.5.sp
-                                    ),
-                                    color = CodeTextDefault,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                    if (isActive) {
-                        Surface(
-                            modifier = Modifier
-                                .padding(top = 4.dp)
-                                .clip(CircleShape)
-                                .pressScaleHaptic { onCompleteStep(idx) },
-                            shape = CircleShape,
-                            color = Color.White
-                        ) {
-                            Text(
-                                text = if (idx == steps.lastIndex) "Aşamayı Tamamla" else "Tamamla & İlerle →",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = TubikInk,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        if (allDone) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = TubikSage
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
-                        contentDescription = null,
-                        tint = TubikInk,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = "Yol haritası hazır! Yukarıdaki .ipynb İndir ile defteri dışa aktarabilirsin.",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = TubikInk
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun TubikPythonCodePanel(
     title: String,
     slug: String,
-    code: String
+    code: String,
+    onOpenKaggleNotebooks: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val clipboard = LocalClipboardManager.current
     val haptic = LocalHapticFeedback.current
@@ -1602,100 +1532,95 @@ private fun TubikPythonCodePanel(
         label = "code_copy_bg"
     )
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Code,
-                    contentDescription = null,
-                    tint = TubikIceBlue,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = "ÇALIŞTIRILABİLİR PYTHON KODU",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = TubikIceBlue,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            // 1-tap TubikIceBlue "Kodu Kopyala" button
-            Surface(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .pressScaleHaptic {
-                        clipboard.setText(AnnotatedString(trimmedCode))
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        copied = true
-                    }
-                    .semantics { contentDescription = "Python kodunu kopyala" },
-                shape = CircleShape,
-                color = copyBg
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(
-                        imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
-                        contentDescription = null,
-                        tint = TubikInk,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Text(
-                        text = if (copied) "Kopyalandı" else "Kodu Kopyala",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = TubikInk,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(CodeCanvasBg)
-                .border(1.dp, HairlineBorder, RoundedCornerShape(16.dp))
-        ) {
-            // Editor bar
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = CodeCanvasBg,
+        border = BorderStroke(1.dp, HairlineBorder)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Top bar: title + 1-tap TubikIceBlue "Kodu Kopyala" pill
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(CodeHeaderBg)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(TubikCoral))
-                    Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(TubikYellow))
-                    Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(TubikSage))
-                }
-                Text(
-                    text = slug.ifBlank { title },
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.5.sp
-                    ),
-                    color = TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.weight(1f)
-                )
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(TubikCoral))
+                        Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(TubikYellow))
+                        Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(TubikSage))
+                    }
+                    Icon(
+                        imageVector = Icons.Rounded.Code,
+                        contentDescription = null,
+                        tint = TubikIceBlue,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "UYGULANAN KİLİT KOD",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.5.sp,
+                            color = TubikIceBlue,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = slug.ifBlank { title },
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp
+                            ),
+                            color = TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Surface(
+                    modifier = Modifier
+                        .padding(start = 8.dp)
+                        .clip(CircleShape)
+                        .pressScaleHaptic {
+                            clipboard.setText(AnnotatedString(trimmedCode))
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            copied = true
+                        }
+                        .semantics { contentDescription = "Python kodunu kopyala" },
+                    shape = CircleShape,
+                    color = copyBg
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                            contentDescription = null,
+                            tint = TubikInk,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = if (copied) "Kopyalandı" else "Kodu Kopyala",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = TubikInk,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
             }
 
             HorizontalDivider(color = HairlineBorder)
@@ -1703,7 +1628,7 @@ private fun TubikPythonCodePanel(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 12.dp)
+                    .padding(vertical = 13.dp)
             ) {
                 Text(
                     text = lineNumbers,
@@ -1712,7 +1637,7 @@ private fun TubikPythonCodePanel(
                         fontSize = 11.5.sp,
                         lineHeight = 18.sp
                     ),
-                    color = Color(0xFF5A5A64),
+                    color = Color(0xFF5A6170),
                     modifier = Modifier.padding(start = 12.dp, end = 10.dp)
                 )
                 Box(
@@ -1731,6 +1656,50 @@ private fun TubikPythonCodePanel(
                         color = CodeTextDefault,
                         softWrap = false
                     )
+                }
+            }
+
+            HorizontalDivider(color = HairlineBorder)
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(CodeHeaderBg)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(CircleShape)
+                        .pressScaleHaptic(onClick = onOpenKaggleNotebooks)
+                        .semantics { contentDescription = "Kaggle Notebooklarını gör" },
+                    shape = CircleShape,
+                    color = Color.White.copy(alpha = 0.10f),
+                    border = BorderStroke(1.dp, TubikIceBlue.copy(alpha = 0.45f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.OpenInNew,
+                            contentDescription = null,
+                            tint = TubikIceBlue,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "Kaggle Notebook'larını Gör",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }

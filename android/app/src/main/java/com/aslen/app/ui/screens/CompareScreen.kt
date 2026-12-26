@@ -63,6 +63,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,10 +74,10 @@ import androidx.compose.ui.zIndex
 import com.aslen.app.model.CompareCriterion
 import com.aslen.app.model.CompareResult
 import com.aslen.app.ui.AslenUiState
-import com.aslen.app.ui.components.AslenPrimaryButton
 import com.aslen.app.ui.components.AslenShimmerBlock
 import com.aslen.app.ui.components.TubikCircleIconButton
 import com.aslen.app.ui.components.pressScaleHaptic
+import com.aslen.app.ui.components.tubikScrollReveal
 import com.aslen.app.ui.theme.AslenSpacing
 import com.aslen.app.ui.theme.HairlineBorder
 import com.aslen.app.ui.theme.ObsidianBg
@@ -83,6 +86,7 @@ import com.aslen.app.ui.theme.SurfaceElevated
 import com.aslen.app.ui.theme.TextPrimary
 import com.aslen.app.ui.theme.TextSecondary
 import com.aslen.app.ui.theme.TubikCoral
+import com.aslen.app.ui.theme.TubikIceBlue
 import com.aslen.app.ui.theme.TubikInk
 import com.aslen.app.ui.theme.TubikPeriwinkle
 import com.aslen.app.ui.theme.TubikSage
@@ -91,8 +95,6 @@ import com.aslen.app.ui.theme.tabular
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
-
-private enum class CompareViewState { IDLE, LOADING, RESULT }
 
 private val HexagonShape = GenericShape { size, _ ->
     val cx = size.width / 2f
@@ -113,7 +115,9 @@ private val HexagonShape = GenericShape { size, _ ->
 fun CompareScreen(
     state: AslenUiState,
     onPickImage: (Boolean, Uri) -> Unit,
-    onRunCompare: (String) -> Unit
+    onRunCompare: (String) -> Unit,
+    onSwapImages: () -> Unit = {},
+    onClearCompare: () -> Unit = {}
 ) {
     var goal by remember { mutableStateOf("") }
 
@@ -124,16 +128,22 @@ fun CompareScreen(
         if (uri != null) onPickImage(false, uri)
     }
 
-    val viewState = when {
-        state.isComparing -> CompareViewState.LOADING
-        state.compareResult != null -> CompareViewState.RESULT
-        else -> CompareViewState.IDLE
+    val hasA = state.compareBitmapA != null
+    val hasB = state.compareBitmapB != null
+    val canCompare = !state.isComparing && hasA && hasB
+
+    val heroCaption = when {
+        state.isComparing -> "A ve B görselleri kriter bazında puanlanıyor…"
+        !hasA && !hasB -> "İki fotoğraf seç, hedefini yaz; objektif A/B karar kartın saniyeler içinde hazır olsun."
+        !hasB -> "Seçenek A yüklendi. Şimdi B yuvasına ikinci fotoğrafı ekle."
+        !hasA -> "Seçenek B yüklendi. Şimdi A yuvasına ilk fotoğrafı ekle."
+        else -> "İki görsel de hazır. Aşağıdan kıyaslamayı başlatabilirsin."
     }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianBg)
+            .background(Color.Transparent)
             .statusBarsPadding(),
         contentPadding = PaddingValues(
             start = AslenSpacing.screenHorizontal,
@@ -146,7 +156,9 @@ fun CompareScreen(
         // Top row: bold uppercase "KARŞILAŞTIR" + circular refresh/clear button
         item(key = "compare_header") {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .tubikScrollReveal(0),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -168,168 +180,267 @@ fun CompareScreen(
 
                 TubikCircleIconButton(
                     icon = Icons.Rounded.Refresh,
-                    contentDescription = "Kıyaslama odağını temizle",
-                    onClick = { goal = "" }
+                    contentDescription = "Kıyaslamayı ve odağı sıfırla",
+                    onClick = {
+                        goal = ""
+                        onClearCompare()
+                    }
                 )
             }
         }
 
-        // Upper split stage: Two #222224 4:5 photo cards with Coral/Periwinkle folder tabs + Hexagonal Yellow VS badge
-        item(key = "compare_slots") {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    CompareFolderPhotoCard(
-                        tabLabel = "A · SEÇENEK",
-                        tabColor = TubikCoral,
-                        tabTextColor = TubikInk,
-                        bitmap = state.compareBitmapA,
-                        modifier = Modifier
-                            .weight(1f)
-                            .zIndex(1f),
-                        onClick = {
-                            pickA.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        }
-                    )
-                    CompareFolderPhotoCard(
-                        tabLabel = "B · SEÇENEK",
-                        tabColor = TubikPeriwinkle,
-                        tabTextColor = Color.White,
-                        bitmap = state.compareBitmapB,
-                        modifier = Modifier
-                            .weight(1f)
-                            .zIndex(1f),
-                        onClick = {
-                            pickB.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        }
-                    )
-                }
-
-                // Crisp TubikYellow (#F8CE65) hexagonal "VS" badge centered between A and B
-                Box(
+        // Signature TubikSage (#CBD5CD, 26.dp) Hero Comparison Card
+        item(key = "compare_sage_hero") {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .tubikScrollReveal(1),
+                shape = RoundedCornerShape(26.dp),
+                color = TubikSage,
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.20f))
+            ) {
+                Column(
                     modifier = Modifier
-                        .align(Alignment.Center)
-                        .zIndex(3f)
-                        .size(54.dp)
-                        .clip(HexagonShape)
-                        .background(ObsidianBg),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(HexagonShape)
-                            .background(TubikYellow),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "VS",
-                            style = MaterialTheme.typography.labelLarge.tabular(),
+                            text = "GÖRSEL KIYAS STÜDYOSU",
+                            style = MaterialTheme.typography.labelSmall.tabular(),
                             fontWeight = FontWeight.Black,
-                            letterSpacing = 0.6.sp,
-                            color = TubikInk
+                            letterSpacing = 0.9.sp,
+                            color = TubikInk.copy(alpha = 0.68f)
                         )
+                        Surface(
+                            shape = CircleShape,
+                            color = TubikInk.copy(alpha = 0.10f)
+                        ) {
+                            Text(
+                                text = when {
+                                    hasA && hasB -> "2/2 HAZIR"
+                                    hasA || hasB -> "1/2 SEÇİLDİ"
+                                    else -> "0/2 FOTOĞRAF"
+                                },
+                                style = MaterialTheme.typography.labelSmall.tabular().copy(
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                ),
+                                color = TubikInk,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+
+                    // Side-by-side 4:5 photo slots (#141414 inner frames) + centered Yellow Hexagonal VS badge
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CompareFolderPhotoCard(
+                                tabLabel = "A · SEÇENEK",
+                                tabColor = TubikCoral,
+                                tabTextColor = TubikInk,
+                                bitmap = state.compareBitmapA,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .zIndex(1f),
+                                onClick = {
+                                    pickA.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                }
+                            )
+                            CompareFolderPhotoCard(
+                                tabLabel = "B · SEÇENEK",
+                                tabColor = TubikPeriwinkle,
+                                tabTextColor = Color.White,
+                                bitmap = state.compareBitmapB,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .zIndex(1f),
+                                onClick = {
+                                    pickB.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                }
+                            )
+                        }
+
+                        // Centered TubikYellow (#F8CE65) hexagonal VS badge ringed in TubikSage (tap to swap A <-> B)
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .zIndex(3f)
+                                .size(54.dp)
+                                .clip(HexagonShape)
+                                .background(TubikSage)
+                                .pressScaleHaptic(enabled = hasA || hasB) {
+                                    onSwapImages()
+                                }
+                                .semantics {
+                                    contentDescription = "A ve B görsellerini yer değiştir"
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(HexagonShape)
+                                    .background(TubikYellow),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "VS",
+                                    style = MaterialTheme.typography.labelLarge.tabular(),
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = 0.6.sp,
+                                    color = TubikInk
+                                )
+                            }
+                        }
+                    }
+
+                    // Compact dark-ink caption
+                    Text(
+                        text = heroCaption,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = TubikInk.copy(alpha = 0.82f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    // Full-width Jet Black #141414 "Kıyasla" pill CTA right inside the Sage card
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(CircleShape)
+                            .pressScaleHaptic(enabled = canCompare) {
+                                onRunCompare(goal.trim())
+                            },
+                        shape = CircleShape,
+                        color = if (canCompare) TubikInk else TubikInk.copy(alpha = 0.42f)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CompareArrows,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = if (canCompare) 1f else 0.72f),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = if (state.isComparing) "Kıyaslanıyor…" else "Kıyasla",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White.copy(alpha = if (canCompare) 1f else 0.72f),
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Compact goal input bar (#222224) + crisp pure white pill AslenPrimaryButton("Kıyasla")
-        item(key = "compare_controls") {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = goal,
-                    onValueChange = { goal = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = {
-                        Text(
-                            text = "Kıyaslama odağı (ör. hangisi daha sağlıklı?)",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = null,
-                            tint = TextSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    },
-                    trailingIcon = {
-                        if (goal.isNotEmpty()) {
-                            IconButton(onClick = { goal = "" }) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Temizle",
-                                    tint = TextSecondary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(18.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = SurfaceCard,
-                        unfocusedContainerColor = SurfaceCard,
-                        focusedBorderColor = TubikYellow,
-                        unfocusedBorderColor = HairlineBorder,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary,
-                        focusedPlaceholderColor = TextSecondary,
-                        unfocusedPlaceholderColor = TextSecondary,
-                        cursorColor = TubikYellow
+        // #222224 goal input bar below the Sage card
+        item(key = "compare_goal_input") {
+            OutlinedTextField(
+                value = goal,
+                onValueChange = { goal = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .tubikScrollReveal(2),
+                placeholder = {
+                    Text(
+                        text = "Kıyaslama odağı... (ör. hangisi daha sağlıklı?)",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = TextSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
+                trailingIcon = {
+                    if (goal.isNotEmpty()) {
+                        IconButton(onClick = { goal = "" }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Temizle",
+                                tint = TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(18.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = SurfaceCard.copy(alpha = 0.88f),
+                    unfocusedContainerColor = SurfaceCard.copy(alpha = 0.84f),
+                    focusedBorderColor = TubikYellow,
+                    unfocusedBorderColor = Color.White.copy(alpha = 0.12f),
+                    focusedTextColor = TextPrimary,
+                    unfocusedTextColor = TextPrimary,
+                    focusedPlaceholderColor = TextSecondary,
+                    unfocusedPlaceholderColor = TextSecondary,
+                    cursorColor = TubikYellow
                 )
-
-                AslenPrimaryButton(
-                    text = if (state.isComparing) "Kıyaslanıyor…" else "Kıyasla",
-                    icon = Icons.Rounded.CompareArrows,
-                    enabled = !state.isComparing &&
-                        state.compareBitmapA != null &&
-                        state.compareBitmapB != null,
-                    fullWidth = true,
-                    onClick = { onRunCompare(goal.trim()) }
-                )
-            }
+            )
         }
 
-        // Animated idle / shimmer loading / Head-to-Head Scorecard v2
+        // AnimatedContent(targetState = state.compareResult != null)
         item(key = "compare_content") {
             AnimatedContent(
-                targetState = viewState,
+                targetState = state.compareResult != null,
                 transitionSpec = {
-                    (fadeIn(spring(dampingRatio = Spring.DampingRatioNoBouncy)) +
+                    (fadeIn(spring(dampingRatio = Spring.DampingRatioLowBouncy)) +
                         scaleIn(
-                            initialScale = 0.98f,
-                            animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy)
+                            initialScale = 0.96f,
+                            animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy)
                         )) togetherWith fadeOut(
                         spring(stiffness = Spring.StiffnessMediumLow)
                     ) using SizeTransform(clip = false) { _, _ ->
                         spring(dampingRatio = Spring.DampingRatioNoBouncy)
                     }
                 },
-                label = "compare_state"
-            ) { target ->
-                when (target) {
-                    CompareViewState.LOADING -> CompareLoadingSkeleton()
-                    CompareViewState.RESULT -> {
-                        val res = state.compareResult
-                        if (res != null) {
-                            HeadToHeadScorecard(result = res)
-                        }
+                label = "compare_result_state"
+            ) { hasResult ->
+                if (hasResult) {
+                    val res = state.compareResult
+                    if (res != null) {
+                        HeadToHeadScorecard(
+                            result = res,
+                            modifier = Modifier.tubikScrollReveal(3)
+                        )
                     }
-                    CompareViewState.IDLE -> CompareHintStrip(
-                        hasA = state.compareBitmapA != null,
-                        hasB = state.compareBitmapB != null
+                } else if (state.isComparing) {
+                    CompareLoadingSkeleton()
+                } else {
+                    ComparePeriwinkleGuideCard(
+                        hasA = hasA,
+                        hasB = hasB,
+                        hasGoal = goal.isNotBlank(),
+                        modifier = Modifier.tubikScrollReveal(3)
                     )
                 }
             }
@@ -346,15 +457,15 @@ private fun CompareFolderPhotoCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val cardShape = remember { RoundedCornerShape(22.dp) }
+    val cardShape = remember { RoundedCornerShape(20.dp) }
 
     Column(
         modifier = modifier
             .clip(cardShape)
-            .background(SurfaceCard)
+            .background(TubikInk)
             .border(
-                width = 1.dp,
-                color = if (bitmap != null) tabColor.copy(alpha = 0.55f) else HairlineBorder,
+                width = 1.5.dp,
+                color = if (bitmap != null) tabColor.copy(alpha = 0.85f) else TubikInk.copy(alpha = 0.85f),
                 shape = cardShape
             )
             .pressScaleHaptic(onClick = onClick)
@@ -364,7 +475,7 @@ private fun CompareFolderPhotoCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(tabColor)
-                .padding(horizontal = 12.dp, vertical = 7.dp),
+                .padding(horizontal = 11.dp, vertical = 7.dp),
             contentAlignment = Alignment.CenterStart
         ) {
             Text(
@@ -377,12 +488,12 @@ private fun CompareFolderPhotoCard(
             )
         }
 
-        // 4:5 Photo area
+        // 4:5 Photo area (#141414 inner frame)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(4f / 5f)
-                .background(SurfaceCard)
+                .background(TubikInk)
         ) {
             if (bitmap != null) {
                 Image(
@@ -429,7 +540,7 @@ private fun CompareFolderPhotoCard(
                         modifier = Modifier
                             .size(44.dp)
                             .clip(CircleShape)
-                            .background(SurfaceElevated)
+                            .background(SurfaceCard)
                             .border(1.dp, HairlineBorder, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
@@ -460,7 +571,10 @@ private fun CompareFolderPhotoCard(
 }
 
 @Composable
-private fun HeadToHeadScorecard(result: CompareResult) {
+private fun HeadToHeadScorecard(
+    result: CompareResult,
+    modifier: Modifier = Modifier
+) {
     val winsA = remember(result.criteria) {
         result.criteria.count { it.winner.trim().equals("A", ignoreCase = true) }
     }
@@ -472,15 +586,15 @@ private fun HeadToHeadScorecard(result: CompareResult) {
     val bWeight = (1f - aWeight).coerceIn(0.12f, 0.88f)
 
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Sleek #222224 Head-to-Head Scorecard
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
-            color = SurfaceCard,
-            border = BorderStroke(1.dp, HairlineBorder)
+            color = SurfaceCard.copy(alpha = 0.88f),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
         ) {
             Column(
                 modifier = Modifier
@@ -651,15 +765,21 @@ private fun HeadToHeadScorecard(result: CompareResult) {
                 )
             }
 
-            result.criteria.forEach { criterion ->
-                CompactCriterionRow(criterion = criterion)
+            result.criteria.forEachIndexed { idx, criterion ->
+                CompactCriterionRow(
+                    criterion = criterion,
+                    modifier = Modifier.tubikScrollReveal(idx + 1)
+                )
             }
         }
     }
 }
 
 @Composable
-private fun CompactCriterionRow(criterion: CompareCriterion) {
+private fun CompactCriterionRow(
+    criterion: CompareCriterion,
+    modifier: Modifier = Modifier
+) {
     val winnerNorm = criterion.winner.trim()
     val aWins = winnerNorm.equals("A", ignoreCase = true)
     val bWins = winnerNorm.equals("B", ignoreCase = true)
@@ -675,10 +795,10 @@ private fun CompactCriterionRow(criterion: CompareCriterion) {
     }
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        color = SurfaceCard,
-        border = BorderStroke(1.dp, HairlineBorder)
+        color = SurfaceCard.copy(alpha = 0.86f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.11f))
     ) {
         Column(
             modifier = Modifier
@@ -796,40 +916,131 @@ private fun CriterionValueBox(
 }
 
 @Composable
-private fun CompareHintStrip(
+private fun ComparePeriwinkleGuideCard(
     hasA: Boolean,
-    hasB: Boolean
+    hasB: Boolean,
+    hasGoal: Boolean,
+    modifier: Modifier = Modifier
 ) {
-    val message = when {
-        !hasA && !hasB -> "Başlamak için A ve B kartlarına iki fotoğraf ekle."
-        !hasB -> "Seçenek A hazır — şimdi B için bir görsel seç."
-        !hasA -> "Seçenek B hazır — şimdi A için bir görsel seç."
-        else -> "İki görsel de hazır. Kıyasla düğmesine dokun."
-    }
-    val ready = hasA && hasB
+    val steps = listOf(
+        Triple(
+            "01 · İki Fotoğraf Seç",
+            "Yukarıdaki A ve B yuvalarına kıyaslamak istediğin ürünleri, etiketleri veya seçenekleri yükle.",
+            hasA && hasB
+        ),
+        Triple(
+            "02 · Odağı Belirle",
+            "Örn. şeker oranı, malzeme kalitesi veya fiyat/performans odağını isteğe bağlı yaz.",
+            hasGoal
+        ),
+        Triple(
+            "03 · Objektif Skor Al",
+            "Aslen her kriteri A vs B puanlar, kazananı ve gerekçeli önerisini tek kartta sunar.",
+            false
+        )
+    )
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = SurfaceCard,
-        border = BorderStroke(1.dp, if (ready) TubikYellow.copy(alpha = 0.65f) else HairlineBorder)
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(26.dp),
+        color = TubikPeriwinkle,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 15.dp, vertical = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(if (ready) TubikYellow else TubikCoral)
-            )
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (ready) TextPrimary else TextSecondary
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = TubikYellow
+                ) {
+                    Text(
+                        text = "NASIL ÇALIŞIR?",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 0.7.sp,
+                        color = TubikInk,
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp)
+                    )
+                }
+                Text(
+                    text = "3 ADIMDA KARAR",
+                    style = MaterialTheme.typography.labelSmall.tabular(),
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.6.sp,
+                    color = Color.White.copy(alpha = 0.80f)
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                steps.forEachIndexed { idx, (title, subtitle, done) ->
+                    val badgeBg = when {
+                        done -> TubikYellow
+                        idx == 0 -> TubikCoral
+                        idx == 1 -> TubikIceBlue
+                        else -> Color.White
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color.White.copy(alpha = 0.14f))
+                            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(16.dp))
+                            .padding(horizontal = 13.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(11.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(badgeBg),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (done) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = "Hazır",
+                                    tint = TubikInk,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            } else {
+                                Text(
+                                    text = "0${idx + 1}",
+                                    style = MaterialTheme.typography.labelSmall.tabular().copy(
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Black
+                                    ),
+                                    color = TubikInk
+                                )
+                            }
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White
+                            )
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
+                                color = Color.White.copy(alpha = 0.86f)
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

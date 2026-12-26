@@ -10,20 +10,20 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FolderZip
-import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -57,6 +58,7 @@ import com.aslen.app.ui.AslenUiState
 import com.aslen.app.ui.components.AslenEmptyState
 import com.aslen.app.ui.components.VerdictPill
 import com.aslen.app.ui.components.pressScaleHaptic
+import com.aslen.app.ui.components.tubikScrollReveal
 import com.aslen.app.ui.theme.AslenSpacing
 import com.aslen.app.ui.theme.HairlineBorder
 import com.aslen.app.ui.theme.ObsidianBg
@@ -67,6 +69,7 @@ import com.aslen.app.ui.theme.TextSecondary
 import com.aslen.app.ui.theme.TubikCoral
 import com.aslen.app.ui.theme.TubikIceBlue
 import com.aslen.app.ui.theme.TubikInk
+import com.aslen.app.ui.theme.TubikPeriwinkle
 import com.aslen.app.ui.theme.TubikSage
 import com.aslen.app.ui.theme.TubikYellow
 import com.aslen.app.ui.theme.tabular
@@ -101,11 +104,12 @@ fun HistoryScreen(
     val totalMinutesSaved = remember(state.history) {
         state.history.sumOf { it.estimatedMinutesSaved }
     }
+    val canExport = state.history.isNotEmpty()
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianBg)
+            .background(Color.Transparent)
             .statusBarsPadding(),
         contentPadding = PaddingValues(
             start = AslenSpacing.screenHorizontal,
@@ -115,95 +119,123 @@ fun HistoryScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Bold uppercase "HAFIZA" + TubikYellow ".ipynb ZIP" pill button
-        item(key = "history_header") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+        // Signature TubikSage (#CBD5CD, 26.dp) Hero Archive Card
+        item(key = "history_sage_hero") {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .tubikScrollReveal(0),
+                shape = RoundedCornerShape(26.dp),
+                color = TubikSage,
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.20f))
             ) {
                 Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = "HAFIZA",
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 0.8.sp
-                        ),
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "Cihazındaki tüm yerel keşifler",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
-                        maxLines = 1
-                    )
-                }
-
-                Surface(
                     modifier = Modifier
-                        .heightIn(min = 38.dp)
-                        .clip(CircleShape)
-                        .pressScaleHaptic(
-                            enabled = state.history.isNotEmpty(),
-                            onClick = onExportKaggleZip
-                        )
-                        .semantics { contentDescription = "Notebook ve ZIP dışa aktar" },
-                    shape = CircleShape,
-                    color = if (state.history.isNotEmpty()) TubikYellow else SurfaceCard,
-                    border = if (state.history.isNotEmpty()) null else BorderStroke(1.dp, HairlineBorder)
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.FolderZip,
-                            contentDescription = null,
-                            tint = if (state.history.isNotEmpty()) TubikInk else TextSecondary,
-                            modifier = Modifier.size(16.dp)
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "YEREL HAFIZA",
+                                style = MaterialTheme.typography.labelSmall.tabular(),
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 0.9.sp,
+                                color = TubikInk.copy(alpha = 0.65f)
+                            )
+                            Text(
+                                text = "KEŞİF ARŞİVİN",
+                                style = MaterialTheme.typography.headlineMedium.copy(
+                                    fontSize = 30.sp,
+                                    lineHeight = 33.sp,
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = 0.2.sp
+                                ),
+                                color = TubikInk,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Cihazındaki tüm analizler tek tıkla Kaggle veri setine dönüşür.",
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    lineHeight = 18.sp,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                color = TubikInk.copy(alpha = 0.80f),
+                                maxLines = 2
+                            )
+                        }
+                    }
+
+                    // 3 crisp metric pills (IceBlue Keşif, Coral Hurafe, Yellow Dakika Tasarruf)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        HistoryStatPill(
+                            value = "${state.history.size}",
+                            label = "KEŞİF",
+                            containerColor = TubikIceBlue,
+                            modifier = Modifier.weight(1f)
                         )
-                        Text(
-                            text = ".ipynb ZIP",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = if (state.history.isNotEmpty()) TubikInk else TextSecondary,
-                            maxLines = 1
+                        HistoryStatPill(
+                            value = "$mythCount",
+                            label = "HURAFE",
+                            containerColor = TubikCoral,
+                            modifier = Modifier.weight(1f)
+                        )
+                        HistoryStatPill(
+                            value = "${totalMinutesSaved} dk",
+                            label = "DAKİKA TASARRUF",
+                            containerColor = TubikYellow,
+                            modifier = Modifier.weight(1f)
                         )
                     }
-                }
-            }
-        }
 
-        // Compact Ice Blue / Coral / Yellow stat pills
-        item(key = "history_stats") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                HistoryStatPill(
-                    value = "${state.history.size}",
-                    label = "KEŞİF",
-                    containerColor = TubikIceBlue,
-                    modifier = Modifier.weight(1f)
-                )
-                HistoryStatPill(
-                    value = "$mythCount",
-                    label = "HURAFE",
-                    containerColor = TubikCoral,
-                    modifier = Modifier.weight(1f)
-                )
-                HistoryStatPill(
-                    value = "${totalMinutesSaved} dk",
-                    label = "TASARRUF",
-                    containerColor = TubikYellow,
-                    modifier = Modifier.weight(1f)
-                )
+                    // Full-width Jet Black #141414 ".ipynb + CSV ZIP İndir" CTA
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(CircleShape)
+                            .pressScaleHaptic(
+                                enabled = canExport,
+                                onClick = onExportKaggleZip
+                            )
+                            .semantics { contentDescription = "Notebook ve CSV ZIP indir" },
+                        shape = CircleShape,
+                        color = if (canExport) TubikInk else TubikInk.copy(alpha = 0.42f)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.FolderZip,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = if (canExport) 1f else 0.72f),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = ".ipynb + CSV ZIP İndir",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White.copy(alpha = if (canExport) 1f else 0.72f),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -212,7 +244,9 @@ fun HistoryScreen(
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .tubikScrollReveal(1),
                 placeholder = { Text("Geçmişte ara...") },
                 leadingIcon = {
                     Icon(
@@ -237,10 +271,10 @@ fun HistoryScreen(
                 singleLine = true,
                 shape = RoundedCornerShape(18.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = SurfaceCard,
-                    unfocusedContainerColor = SurfaceCard,
+                    focusedContainerColor = SurfaceCard.copy(alpha = 0.88f),
+                    unfocusedContainerColor = SurfaceCard.copy(alpha = 0.84f),
                     focusedBorderColor = TubikIceBlue,
-                    unfocusedBorderColor = HairlineBorder,
+                    unfocusedBorderColor = Color.White.copy(alpha = 0.12f),
                     focusedTextColor = TextPrimary,
                     unfocusedTextColor = TextPrimary,
                     focusedPlaceholderColor = TextSecondary,
@@ -252,11 +286,9 @@ fun HistoryScreen(
 
         when {
             state.history.isEmpty() -> {
-                item(key = "history_empty") {
-                    AslenEmptyState(
-                        icon = Icons.Rounded.History,
-                        title = "Henüz keşif yok",
-                        message = "Keşfet sekmesinden bir fotoğraf çekerek ilk kaydını cihazına ekle."
+                item(key = "history_empty_editorial") {
+                    HistoryEmptyPeriwinkleCard(
+                        modifier = Modifier.tubikScrollReveal(2)
                     )
                 }
             }
@@ -274,7 +306,9 @@ fun HistoryScreen(
             else -> {
                 item(key = "history_list_header") {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .tubikScrollReveal(2),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -292,14 +326,140 @@ fun HistoryScreen(
                     }
                 }
 
-                items(filtered, key = { it.id }) { item ->
+                itemsIndexed(filtered, key = { _, item -> item.id }) { idx, item ->
                     HistoryListRow(
                         item = item,
                         onOpen = { onOpenItem(item) },
-                        onDelete = { onDeleteItem(item.id) }
+                        onDelete = { onDeleteItem(item.id) },
+                        modifier = Modifier.tubikScrollReveal(idx + 3)
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun HistoryEmptyPeriwinkleCard(
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(26.dp),
+        color = TubikPeriwinkle,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = TubikYellow
+                ) {
+                    Text(
+                        text = "YEREL-ÖNCELİKLİ ARŞİV",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 0.7.sp,
+                        color = TubikInk,
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp)
+                    )
+                }
+                Text(
+                    text = "0 BULUT TAKİBİ",
+                    style = MaterialTheme.typography.labelSmall.tabular(),
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White.copy(alpha = 0.80f)
+                )
+            }
+
+            Text(
+                text = "İlk Keşfini Yap, Kendi Veri Setini Kur",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    lineHeight = 23.sp
+                ),
+                color = Color.White
+            )
+
+            Text(
+                text = "Keşfet sekmesinden bir fotoğraf çektiğinde analizler yalnızca bu cihazda saklanır; tek dokunuşla çalışır Jupyter (.ipynb) + CSV paketine dönüştürülür.",
+                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+                color = Color.White.copy(alpha = 0.88f)
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                HistoryEditorialHighlightRow(
+                    icon = Icons.Rounded.Lock,
+                    accent = TubikIceBlue,
+                    title = "Cihaz İçi Gizlilik",
+                    description = "Fotoğrafların ve keşif geçmişin harici bir sunucuda arşivlenmez; kontrol tamamen sende."
+                )
+                HistoryEditorialHighlightRow(
+                    icon = Icons.Rounded.Code,
+                    accent = TubikYellow,
+                    title = "1-Dokunuşta Kaggle .ipynb + CSV",
+                    description = "Biriken keşiflerinden otomatik temizlenmiş CSV tablosu ve hazır Python analiz defteri üret."
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryEditorialHighlightRow(
+    icon: ImageVector,
+    accent: Color,
+    title: String,
+    description: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.14f))
+            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(16.dp))
+            .padding(horizontal = 13.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(11.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .background(accent),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = TubikInk,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = Color.White
+            )
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
+                color = Color.White.copy(alpha = 0.85f)
+            )
         }
     }
 }
@@ -314,10 +474,11 @@ private fun HistoryStatPill(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(18.dp),
-        color = containerColor
+        color = containerColor,
+        border = BorderStroke(1.dp, TubikInk.copy(alpha = 0.14f))
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 11.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
@@ -331,12 +492,13 @@ private fun HistoryStatPill(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.6.sp
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.4.sp
                 ),
-                color = TubikInk.copy(alpha = 0.72f),
-                maxLines = 1
+                color = TubikInk.copy(alpha = 0.74f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -346,7 +508,8 @@ private fun HistoryStatPill(
 private fun HistoryListRow(
     item: AnalysisResult,
     onOpen: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val thumbFile = remember(item.imagePath) {
         val path = item.imagePath
@@ -358,12 +521,12 @@ private fun HistoryListRow(
     }
 
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .pressScaleHaptic(onClick = onOpen),
         shape = RoundedCornerShape(20.dp),
-        color = SurfaceCard,
+        color = SurfaceCard.copy(alpha = 0.86f),
         border = BorderStroke(1.dp, HairlineBorder)
     ) {
         Row(

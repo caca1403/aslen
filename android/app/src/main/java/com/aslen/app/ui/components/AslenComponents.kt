@@ -1,8 +1,11 @@
 package com.aslen.app.ui.components
 
 import android.graphics.Bitmap
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -34,6 +37,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -79,6 +83,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -104,6 +109,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -135,6 +141,7 @@ import com.aslen.app.ui.theme.SurfaceElevated
 import com.aslen.app.ui.theme.TubikCoral
 import com.aslen.app.ui.theme.TubikIceBlue
 import com.aslen.app.ui.theme.TubikInk
+import com.aslen.app.ui.theme.TubikSage
 import com.aslen.app.ui.theme.VibeCobalt
 import com.aslen.app.ui.theme.VibeCoral
 import com.aslen.app.ui.theme.VibeSage
@@ -145,6 +152,7 @@ import com.aslen.app.ui.theme.accentColor
 import com.aslen.app.ui.theme.colors
 import com.aslen.app.ui.theme.parseHexColorSafe
 import com.aslen.app.ui.theme.tabular
+import kotlinx.coroutines.delay
 import java.io.File
 import java.util.Locale
 import kotlin.math.PI
@@ -154,6 +162,34 @@ import kotlin.math.sin
 // ---------------------------------------------------------------------------
 // Tactile Physics & Buttons
 // ---------------------------------------------------------------------------
+
+/**
+ * Reusable draw-phase scroll-reveal motion modifier for Tubik cards and sections.
+ * Staggers up to 6 steps (`index * 45ms`) and smoothly glides + scales (`0.96f -> 1f`,
+ * `28px -> 0px`, `alpha 0f -> 1f`) with a low-bouncy spring.
+ */
+@Composable
+fun Modifier.tubikScrollReveal(index: Int = 0): Modifier {
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        val staggerMs = (index.coerceAtLeast(0).coerceAtMost(6) * 45).toLong()
+        if (staggerMs > 0L) delay(staggerMs)
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioLowBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            )
+        )
+    }
+    return this.graphicsLayer {
+        val p = progress.value
+        alpha = p.coerceIn(0f, 1f)
+        translationY = (1f - p) * 28f
+        scaleX = 0.96f + 0.04f * p
+        scaleY = 0.96f + 0.04f * p
+    }
+}
 
 /**
  * Adds Apple-style spring press-scale (`0.96f`) with subtle haptic confirmation.
@@ -1454,18 +1490,21 @@ fun FloatingGlassTtsBar(
     isSpeaking: Boolean,
     profile: UserProfile,
     onToggleSpeak: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    speedOverride: Float? = null,
+    onCycleSpeed: (() -> Unit)? = null
 ) {
-    val rateLabel = remember(profile.ttsRate) {
-        String.format(Locale.US, "%.2gx", profile.ttsRate)
+    val activeRate = speedOverride ?: profile.ttsRate
+    val rateLabel = remember(activeRate) {
+        String.format(Locale.US, "%.2gx", activeRate)
     }
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val glassShape = RoundedCornerShape(28.dp)
-    val capsuleBg = if (isDark) Color(0xFF1C1C1E) else Color(0xF5FFFFFF)
+    val capsuleBg = if (isDark) Color(0xEC1C1C1E) else Color(0xF5FFFFFF)
     val capsuleBorder = if (isSpeaking) {
         TubikIceBlue.copy(alpha = 0.45f)
     } else if (isDark) {
-        Color.White.copy(alpha = 0.10f)
+        Color.White.copy(alpha = 0.12f)
     } else {
         Color.Black.copy(alpha = 0.10f)
     }
@@ -1507,15 +1546,35 @@ fun FloatingGlassTtsBar(
                 )
             }
             Surface(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .pressScaleHaptic(enabled = onCycleSpeed != null) {
+                        onCycleSpeed?.invoke()
+                    }
+                    .semantics {
+                        contentDescription = "Sesli okuma hızını değiştir"
+                    },
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = BorderStroke(1.dp, AslenThemeTokens.semantic.hairlineBorder)
+                color = if (speedOverride != null) {
+                    TubikIceBlue.copy(alpha = 0.18f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (speedOverride != null) {
+                        TubikIceBlue.copy(alpha = 0.65f)
+                    } else {
+                        AslenThemeTokens.semantic.hairlineBorder
+                    }
+                )
             ) {
                 Text(
                     text = rateLabel,
                     style = MaterialTheme.typography.labelSmall.tabular(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    fontWeight = if (speedOverride != null) FontWeight.Bold else FontWeight.Medium,
+                    color = if (speedOverride != null) TubikIceBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                 )
             }
             Box(
@@ -2640,4 +2699,191 @@ fun VibeMascotSunLens(
         )
     }
 }
+
+/**
+ * Adaptive atmospheric image backdrop inspired by `ozeldemirweb`'s opening hero:
+ * - Upper 68% artwork or user photo with slow breathing zoom and smooth crossfade
+ * - Dual vertical + subtle edge cinematic scrim melting seamlessly into `ObsidianBg`
+ * - Breathing dual-accent radial glow + ultra-subtle editorial micro-grid
+ */
+@Composable
+fun TubikAtmosphericBackdrop(
+    @DrawableRes drawableRes: Int?,
+    accentColor: Color,
+    secondaryAccent: Color = TubikSage,
+    bitmap: Bitmap? = null,
+    imageAlpha: Float = 0.44f,
+    modifier: Modifier = Modifier
+) {
+    val infiniteTransition = rememberInfiniteTransition(label = "tubik_backdrop_motion")
+    val breathScale by infiniteTransition.animateFloat(
+        initialValue = 1.02f,
+        targetValue = 1.07f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 14_000, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "tubik_backdrop_zoom"
+    )
+    val glowPulse by infiniteTransition.animateFloat(
+        initialValue = 0.40f,
+        targetValue = 0.90f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 7_500, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "tubik_backdrop_glow"
+    )
+
+    val animatedPrimary by animateColorAsState(
+        targetValue = accentColor,
+        animationSpec = tween(durationMillis = 520),
+        label = "tubik_backdrop_primary"
+    )
+    val animatedSecondary by animateColorAsState(
+        targetValue = secondaryAccent,
+        animationSpec = tween(durationMillis = 520),
+        label = "tubik_backdrop_secondary"
+    )
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(ObsidianBg)
+    ) {
+        // Layer 2: Upper 68% artwork or captured photo with smooth Crossfade
+        Crossfade(
+            targetState = Triple(drawableRes, bitmap, accentColor),
+            animationSpec = tween(durationMillis = 520),
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.68f)
+                .align(Alignment.TopCenter),
+            label = "tubik_backdrop_crossfade"
+        ) { (resId, bmp, _) ->
+            when {
+                bmp != null -> Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = breathScale
+                            scaleY = breathScale
+                            alpha = imageAlpha
+                        }
+                )
+                resId != null -> Image(
+                    painter = painterResource(resId),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = breathScale
+                            scaleY = breathScale
+                            alpha = imageAlpha
+                        }
+                )
+            }
+        }
+
+        // Layer 3: hero-shade cinematic vertical scrim + subtle radial edge vignette
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.00f to ObsidianBg.copy(alpha = 0.68f),
+                            0.18f to ObsidianBg.copy(alpha = 0.24f),
+                            0.46f to ObsidianBg.copy(alpha = 0.56f),
+                            0.74f to ObsidianBg.copy(alpha = 0.94f),
+                            1.00f to ObsidianBg
+                        )
+                    )
+                )
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.horizontalGradient(
+                        colorStops = arrayOf(
+                            0.00f to ObsidianBg.copy(alpha = 0.36f),
+                            0.20f to Color.Transparent,
+                            0.80f to Color.Transparent,
+                            1.00f to ObsidianBg.copy(alpha = 0.36f)
+                        )
+                    )
+                )
+        )
+
+        // Layer 4: hero-glow breathing dual radial aura + ultra-subtle upper editorial micro-grid
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+
+            // Subtle upper editorial micro-grid (1px lines fading downward)
+            val stepPx = 42.dp.toPx()
+            val gridHeight = h * 0.54f
+            var x = stepPx
+            while (x < w) {
+                drawLine(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color.White.copy(alpha = 0.032f), Color.Transparent),
+                        startY = 0f,
+                        endY = gridHeight
+                    ),
+                    start = Offset(x, 0f),
+                    end = Offset(x, gridHeight),
+                    strokeWidth = 1f
+                )
+                x += stepPx
+            }
+            var y = stepPx
+            while (y < gridHeight) {
+                val fade = (1f - y / gridHeight).coerceIn(0f, 1f)
+                drawLine(
+                    color = Color.White.copy(alpha = 0.025f * fade),
+                    start = Offset(0f, y),
+                    end = Offset(w, y),
+                    strokeWidth = 1f
+                )
+                y += stepPx
+            }
+
+            // Primary upper-left/center palette aura
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        animatedPrimary.copy(alpha = 0.24f * glowPulse),
+                        Color.Transparent
+                    ),
+                    center = Offset(w * 0.24f, h * 0.20f),
+                    radius = w * 0.85f
+                ),
+                radius = w * 0.85f,
+                center = Offset(w * 0.24f, h * 0.20f)
+            )
+
+            // Secondary lower-right ambient aura
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        animatedSecondary.copy(alpha = 0.14f * glowPulse),
+                        Color.Transparent
+                    ),
+                    center = Offset(w * 0.84f, h * 0.52f),
+                    radius = w * 0.72f
+                ),
+                radius = w * 0.72f,
+                center = Offset(w * 0.84f, h * 0.52f)
+            )
+        }
+    }
+}
+
 

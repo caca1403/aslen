@@ -3,6 +3,7 @@ package com.aslen.app.ai
 import android.graphics.Bitmap
 import android.util.Base64
 import com.aslen.app.BuildConfig
+import com.aslen.app.data.KaggleReferenceEngine
 import com.aslen.app.model.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -120,19 +121,14 @@ class GeminiFlashClient {
                 .removePrefix("http://www.kaggle.com/datasets/")
                 .removePrefix("kaggle.com/datasets/")
                 .trim('/')
+            val verifiedSlugs = KaggleReferenceEngine.VERIFIED_KAGGLE_SLUGS
             val resolvedDomain = parsed.kaggleDomain.trim().ifBlank { kaggle.domain }
             val resolvedSlug = cleanSlug.ifBlank { kaggle.slug }
-            val resolvedUrl = if (cleanSlug.isNotBlank()) {
-                if (cleanSlug.contains('/') && cleanSlug != "kaggle/search") {
-                    "https://www.kaggle.com/datasets/$cleanSlug"
-                } else {
-                    "https://www.kaggle.com/search?q=" +
-                        java.net.URLEncoder.encode(cleanSlug.ifBlank { resolvedDomain }, "UTF-8") +
-                        "+in%3Adatasets"
-                }
-            } else {
-                kaggle.url
-            }
+            val resolvedUrl = KaggleReferenceEngine.resolveSafeKaggleUrl(
+                slug = resolvedSlug,
+                fallbackQuery = resolvedDomain,
+                verifiedSlugs = verifiedSlugs
+            )
             val resolvedOverview = parsed.kaggleDatasetOverview.trim().ifBlank { kaggle.datasetOverview }
             val resolvedKeyColumns = parsed.kaggleKeyColumns
                 .map { it.trim() }
@@ -160,15 +156,22 @@ class GeminiFlashClient {
                     .removePrefix("kaggle.com/datasets/")
                     .trim('/')
                     .ifBlank { fallbackLink?.datasetSlug ?: resolvedSlug }
-                val safeLinkUrl = when {
-                    link.datasetUrl.startsWith("https://www.kaggle.com/") -> link.datasetUrl
-                    cleanedLinkSlug.contains('/') && !cleanedLinkSlug.startsWith("kaggle/search") ->
-                        "https://www.kaggle.com/datasets/$cleanedLinkSlug"
-                    else -> fallbackLink?.datasetUrl ?: resolvedUrl
+                val resolvedTitle = link.datasetTitle.trim()
+                    .ifBlank { fallbackLink?.datasetTitle ?: "$resolvedDomain Veri Seti ${idx + 1}" }
+                val safeLinkUrl = KaggleReferenceEngine.resolveSafeKaggleUrl(
+                    slug = cleanedLinkSlug,
+                    fallbackQuery = resolvedTitle.ifBlank { resolvedDomain },
+                    verifiedSlugs = verifiedSlugs
+                )
+                val rawPy = link.pythonSnippet.trim()
+                val resolvedPy = if (rawPy.lines().count { it.isNotBlank() } >= 10) {
+                    rawPy
+                } else {
+                    fallbackLink?.pythonSnippet?.ifBlank { rawPy } ?: rawPy
                 }
                 link.copy(
                     angleLabel = link.angleLabel.trim().ifBlank { fallbackLink?.angleLabel ?: defaultAngles[idx] },
-                    datasetTitle = link.datasetTitle.trim().ifBlank { fallbackLink?.datasetTitle ?: "$resolvedDomain Veri Seti ${idx + 1}" },
+                    datasetTitle = resolvedTitle,
                     datasetSlug = cleanedLinkSlug,
                     datasetUrl = safeLinkUrl,
                     datasetOverview = link.datasetOverview.trim().ifBlank { fallbackLink?.datasetOverview ?: resolvedOverview },
@@ -176,7 +179,16 @@ class GeminiFlashClient {
                         .ifEmpty { fallbackLink?.keyColumns ?: resolvedKeyColumns },
                     suggestedModel = link.suggestedModel.trim().ifBlank { fallbackLink?.suggestedModel ?: "LightGBM / Random Forest" },
                     evaluationMetric = link.evaluationMetric.trim().ifBlank { fallbackLink?.evaluationMetric ?: "Macro F1 / RMSE" },
-                    pythonSnippet = link.pythonSnippet.trim().ifBlank { fallbackLink?.pythonSnippet.orEmpty() }
+                    pythonSnippet = resolvedPy,
+                    projectNarrative = link.projectNarrative.trim()
+                        .ifBlank { fallbackLink?.projectNarrative.orEmpty() },
+                    stepByStepGuide = link.stepByStepGuide
+                        .map { it.trim() }
+                        .filter { it.isNotBlank() }
+                        .take(5)
+                        .ifEmpty { fallbackLink?.stepByStepGuide.orEmpty() },
+                    expectedOutput = link.expectedOutput.trim()
+                        .ifBlank { fallbackLink?.expectedOutput.orEmpty() }
                 )
             }
             val resolvedQuestionDatasets = if (parsedLinks.size >= 3) {
@@ -196,10 +208,14 @@ class GeminiFlashClient {
                 projectTitle = parsed.dataScienceProjectTitle.ifBlank { "$resolvedDomain — Uçtan Uca Veri Bilimi Projesi" },
                 projectRoadmap = parsed.dataScienceRoadmap.take(4).ifEmpty { kaggle.projectRoadmap },
                 kaggleQueries = parsed.kaggleQueries.take(3).map { q ->
-                    val safeUrl = if (q.kaggleSearchUrl.startsWith("https://www.kaggle.com/")) q.kaggleSearchUrl
-                    else resolvedUrl
+                    val qSlug = q.datasetSlug.ifBlank { resolvedSlug }
+                    val safeUrl = KaggleReferenceEngine.resolveSafeKaggleUrl(
+                        slug = qSlug,
+                        fallbackQuery = q.title.ifBlank { resolvedDomain },
+                        verifiedSlugs = verifiedSlugs
+                    )
                     q.copy(
-                        datasetSlug = q.datasetSlug.ifBlank { resolvedSlug },
+                        datasetSlug = qSlug,
                         kaggleSearchUrl = safeUrl
                     )
                 }.ifEmpty { kaggle.kaggleQueries },
@@ -519,12 +535,21 @@ class GeminiFlashClient {
               "angleLabel": "01 · FİZİK & MEKANİZMA (veya bu konuya özel kısa açı etiketi)",
               "datasetTitle": "1. soru ve fotoğrafla DOĞRUDAN bağlantılı gerçek Kaggle veri seti başlığı",
               "datasetSlug": "sahip/gercek-kaggle-slug-1",
-              "datasetUrl": "https://www.kaggle.com/datasets/sahip/gercek-kaggle-slug-1",
+              "datasetUrl": "https://www.kaggle.com/datasets?search=ilgili+arama+terimleri",
               "datasetOverview": "Bu veri setinin HEM 1. soru HEM de kullanıcının fotoğrafıyla doğrudan nasıl bağlantılı olduğunu anlatan 2 net Türkçe cümle",
+              "projectNarrative": "Veri setinin genel yapısı + Kaggle topluluğunun bu veri setinde en çok kullandığı yaklaşım + Baseline vs. Güçlü Model somut skor kıyası ve en etkili değişkenleri anlatan 3-4 cümlelik akıcı Türkçe özet",
+              "stepByStepGuide": [
+                "1. Temizleme & EDA: Eksik/aykırı kayıtları filtrele ve hedef dağılımını çıkar.",
+                "2. Özellik Mühendisliği: Topluluk notebook'larında fark yaratan oran/etkileşim özelliklerini üret.",
+                "3. Baseline vs. Güçlü Model: Basit referans model ile LightGBM/XGBoost/RF modelini aynı katlarda kıyasla.",
+                "4. 5-Katlı Doğrulama: Sızıntısız StratifiedKFold/KFold CV ile kararlılık ve genelleme ölç.",
+                "5. Çıktı & SHAP Yorumu: En etkili 3 değişkeni ve pratik karar bulgusunu raporla."
+              ],
               "keyColumns": ["sutun_a", "sutun_b", "sutun_c", "sutun_d"],
               "suggestedModel": "LightGBM / Random Forest / EfficientNet vb.",
               "evaluationMetric": "Macro F1 / RMSE / ROC-AUC vb.",
-              "pythonSnippet": "kagglehub.dataset_download('sahip/gercek-kaggle-slug-1') + pandas/sklearn ile 6-12 satırlık çalıştırılabilir Python kodu (\\n ile kaçışlı)"
+              "pythonSnippet": "Gereksiz boilerplate olmadan, o veri setinde gerçekten uygulanan 15-25 satırlık özlü, yüksek değerli kilit analiz/modelleme kodu (Baseline vs. Güçlü Model + 5-katlı CV + en önemli 3 özellik, \\n ile kaçışlı)",
+              "expectedOutput": "Bu veri setinde Kaggle topluluk notebook'larında alınan gerçekçi çıktı ve benchmark tablosu: Veri boyutu, Baseline skoru vs. Güçlü Model skoru, Top-3 etkili özellik ve 1 satırlık temel bulgu (\\n ile kaçışlı)"
             }
           ],
           "dataScienceProjectTitle": "Doğrudan bu fotoğraf/soru ve CV metriklerinden doğan, portföylük ve somut Veri Bilimi proje başlığı (jenerik olmasın)",
@@ -542,7 +567,7 @@ class GeminiFlashClient {
               "datasetSlug": "Yukarıda seçtiğin gerçek kaggleDatasetSlug",
               "howItIsQueried": "Bu betiğin kullanıcının fotoğrafı/sorusuyla doğrudan nasıl eşleştiğini ve hangi hipotezi/metriği test ettiğini açıklayan 1-2 cümle",
               "codeSnippet": "15-25 satırlık GERÇEK, ÇALIŞTIRILABİLİR, çok satırlı Python kodu (JSON içinde \\n ile kaçışlı!). 1-2 satırlık oyuncak/stub kod YASAK. Script 1: kagglehub.dataset_download('<kaggleDatasetSlug>') + pandas yükleme + shape, eksik oran, medyan/Q1/Q3/IQR ve gözlenen değer persentil kıyası. Script 2: scikit-learn Pipeline + StratifiedKFold/KFold 5-katlı CV + LightGBM/RandomForest/LogisticRegression + değerlendirme metriği + özellik önemi/SHAP notu. Script 3 (isteğe bağlı, domain'e uygunsa): DuckDB SQL veya OpenCV görsel özellik çıkarımı.",
-              "kaggleSearchUrl": "https://www.kaggle.com/datasets/<kaggleDatasetSlug>"
+              "kaggleSearchUrl": "https://www.kaggle.com/datasets?search=<arama>"
             }
           ]
         }
@@ -552,7 +577,7 @@ class GeminiFlashClient {
           1) Soru 1 — 01 · FİZİK & MEKANİZMA (veya konuya özel 1. açı: neden/nasıl oluşuyor, biyolojik/kimyasal/fiziksel çalışma prensibi)
           2) Soru 2 — 02 · DAVRANIŞ & PRATİK ETKİ (veya konuya özel 2. açı: günlük yaşam, kullanım, bakım, sağlık veya karar üzerindeki somut etki)
           3) Soru 3 — 03 · VERİ, ÇEVRE & MODEL (veya konuya özel 3. açı: çevresel/ekonomik boyut, istatistiksel dağılım veya büyük veri kıyaslaması)
-        - "questionDatasets" dizisinde tam 3 FARKLI Kaggle veri seti üret: 1. eleman questions[0] + fotoğraf ile, 2. eleman questions[1] + fotoğraf ile, 3. eleman questions[2] + fotoğraf ile DOĞRUDAN bağlantılı olsun. Her biri gerçek "sahip/veri-seti" slug'ı, net Türkçe "datasetOverview", gerçek "keyColumns", "suggestedModel", "evaluationMetric" ve çalıştırılabilir "pythonSnippet" içersin.
+        - "questionDatasets" dizisinde tam 3 FARKLI Kaggle veri seti üret: 1. eleman questions[0] + fotoğraf ile, 2. eleman questions[1] + fotoğraf ile, 3. eleman questions[2] + fotoğraf ile DOĞRUDAN bağlantılı olsun. HER BİRİ şunları eksiksiz içermeli: gerçek "sahip/veri-seti" slug'ı, net Türkçe "datasetOverview", Kaggle topluluğunun ne yaptığını ve Baseline vs. Güçlü Model skorlarını özetleyen 3-4 cümlelik Türkçe "projectNarrative", 5 somut adımdan oluşan "stepByStepGuide", gerçek "keyColumns", "suggestedModel", "evaluationMetric", gereksiz boilerplate olmadan 15-25 satırlık özlü ve yüksek değerli "pythonSnippet" (Baseline vs. Güçlü Model + 5-katlı CV + Top-3 özellik) ve topluluk notebook'larında alınan gerçekçi benchmark tablosu + temel bulgu ("expectedOutput").
         - "dataScienceRoadmap" dizisinde tam 4 detaylı aşama üret: (1) Aşama 1 · Veri Toplama & EDA, (2) Aşama 2 · Özellik Mühendisliği, (3) Aşama 3 · Modelleme & 5-Katlı CV, (4) Aşama 4 · Açıklanabilirlik (SHAP) & Ürünleştirme.
         - "kaggleQueries" dizisinde tam 2 veya 3 adet, her biri 15-25 satırlık çalıştırılabilir Python betiği üret; tek/iki satırlık örnekler, sahte API'ler veya placeholder '...' bırakma. JSON içinde satır sonlarını \\n ile düzgün kaçışla ve çift tırnak çatışması yaratma.
         """.trimIndent()

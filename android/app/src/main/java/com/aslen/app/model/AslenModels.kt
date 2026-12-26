@@ -131,7 +131,10 @@ data class QuestionKaggleLink(
     val keyColumns: List<String> = emptyList(),
     val suggestedModel: String = "",
     val evaluationMetric: String = "",
-    val pythonSnippet: String = ""
+    val pythonSnippet: String = "",
+    val projectNarrative: String = "",
+    val stepByStepGuide: List<String> = emptyList(),
+    val expectedOutput: String = ""
 )
 
 @Serializable

@@ -8,6 +8,7 @@ import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.aslen.app.BuildConfig
 import com.aslen.app.ai.GeminiFlashClient
 import com.aslen.app.audio.TurkishTtsManager
 import com.aslen.app.data.KaggleReferenceEngine
@@ -38,6 +39,7 @@ data class AslenUiState(
     val compareBitmapB: Bitmap? = null,
     val isComparing: Boolean = false,
     val compareResult: CompareResult? = null,
+    val ttsSpeedOverride: Float? = null,
     val snackbarMessage: String? = null
 )
 
@@ -303,6 +305,19 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun cycleTtsSpeed() {
+        val nextOverride = when (_uiState.value.ttsSpeedOverride) {
+            null -> 1.15f
+            1.15f -> 0.85f
+            0.85f -> 1.0f
+            else -> 1.15f
+        }
+        _uiState.update { it.copy(ttsSpeedOverride = nextOverride) }
+        if (ttsManager.isSpeaking.value) {
+            speakCurrentResult()
+        }
+    }
+
     fun speakCurrentResult() {
         val res = _uiState.value.currentResult ?: return
         val profile = _uiState.value.activeProfile
@@ -314,7 +329,64 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
             UserProfile.CHILD -> 0.94f
             else -> 0.98f
         }
-        ttsManager.speak(script, rate = naturalRate)
+        val activeRate = _uiState.value.ttsSpeedOverride ?: naturalRate
+        val effectiveKey = _uiState.value.settings.geminiApiKey.trim()
+            .ifBlank { BuildConfig.GEMINI_API_KEY.trim() }
+        ttsManager.speakNatural(script, rate = activeRate, apiKey = effectiveKey)
+    }
+
+    fun askFollowUpOnCurrentPhoto(followUpQuery: String) {
+        val trimmed = followUpQuery.trim()
+        if (trimmed.isBlank()) {
+            _uiState.update { it.copy(snackbarMessage = "Önce devam sorunu yaz") }
+            return
+        }
+        val current = _uiState.value.currentResult
+        val bmp = _uiState.value.currentBitmap
+        val contextualQuery = "Önceki analiz (${current?.title.orEmpty()}) hakkında devam sorusu: $trimmed"
+        viewModelScope.launch {
+            runAnalysisPipeline(bitmap = bmp, query = contextualQuery, simulatedVision = null)
+        }
+    }
+
+    fun sendCurrentPhotoToCompareA(): Boolean {
+        val bmp = _uiState.value.currentBitmap ?: return false
+        ttsManager.stop()
+        _uiState.update {
+            it.copy(
+                compareBitmapA = bmp,
+                compareResult = null,
+                currentResult = null,
+                snackbarMessage = "Fotoğraf Kıyasla A yuvasına eklendi"
+            )
+        }
+        return true
+    }
+
+    fun swapCompareImages() {
+        _uiState.update { state ->
+            if (state.compareBitmapA == null && state.compareBitmapB == null) {
+                state
+            } else {
+                state.copy(
+                    compareBitmapA = state.compareBitmapB,
+                    compareBitmapB = state.compareBitmapA,
+                    compareResult = if (state.compareBitmapA != null && state.compareBitmapB != null) null else state.compareResult,
+                    snackbarMessage = "A ve B yer değiştirildi"
+                )
+            }
+        }
+    }
+
+    fun clearCompare() {
+        _uiState.update {
+            it.copy(
+                compareBitmapA = null,
+                compareBitmapB = null,
+                compareResult = null,
+                snackbarMessage = "Kıyaslama sıfırlandı"
+            )
+        }
     }
 
     fun setCompareImage(isSlotA: Boolean, uri: Uri) {

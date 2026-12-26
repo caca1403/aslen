@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -62,6 +63,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -73,11 +76,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aslen.app.BuildConfig
+import com.aslen.app.R
 import com.aslen.app.model.AppSettings
 import com.aslen.app.model.UserProfile
 import com.aslen.app.ui.components.AslenPrimaryButton
 import com.aslen.app.ui.components.ProfilePillSelector
 import com.aslen.app.ui.components.pressScaleHaptic
+import com.aslen.app.ui.components.tubikScrollReveal
 import com.aslen.app.ui.theme.AslenSpacing
 import com.aslen.app.ui.theme.HairlineBorder
 import com.aslen.app.ui.theme.HairlineBorderStrong
@@ -141,7 +146,7 @@ fun SettingsScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianBg)
+            .background(Color.Transparent)
             .statusBarsPadding(),
         contentPadding = PaddingValues(
             start = AslenSpacing.screenHorizontal,
@@ -153,7 +158,12 @@ fun SettingsScreen(
     ) {
         // Bold uppercase "AYARLAR" header
         item(key = "settings_header") {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .tubikScrollReveal(0),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
                 Text(
                     text = "AYARLAR",
                     style = MaterialTheme.typography.headlineMedium.copy(
@@ -175,7 +185,9 @@ fun SettingsScreen(
         // Section 1 — Gemini API Key, Cloudflare Worker URL, and Gemini Model ALWAYS VISIBLE on EVERY profile
         item(key = "settings_ai_connection") {
             SettingsCard(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .tubikScrollReveal(1),
                 cornerRadius = 22.dp,
                 contentPadding = PaddingValues(18.dp)
             ) {
@@ -379,7 +391,9 @@ fun SettingsScreen(
         // Section 2 — Experience & Voice
         item(key = "settings_experience") {
             SettingsCard(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .tubikScrollReveal(2),
                 cornerRadius = 22.dp,
                 contentPadding = PaddingValues(vertical = 18.dp)
             ) {
@@ -451,6 +465,7 @@ fun SettingsScreen(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .tubikScrollReveal(3)
                     .clip(RoundedCornerShape(18.dp))
                     .pressScaleHaptic(onClick = onReplayOnboarding),
                 shape = RoundedCornerShape(18.dp),
@@ -480,17 +495,30 @@ fun SettingsScreen(
             }
         }
 
-        // Footer
+        // Footer with Aslen Brand Logo Mark
         item(key = "settings_footer") {
-            Text(
-                text = "Aslen v1.6.0 · Yerel-Öncelikli",
-                style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary.copy(alpha = 0.72f),
-                textAlign = TextAlign.Center,
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp)
-            )
+                    .padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.ic_aslen_logo_mark),
+                    contentDescription = "Aslen logosu",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                )
+                Text(
+                    text = "Aslen v1.8.0 · Yerel-Öncelikli",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary.copy(alpha = 0.78f),
+                    textAlign = TextAlign.Center
+                )
+            }
         }
     }
 }
@@ -505,8 +533,8 @@ private fun SettingsCard(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(cornerRadius),
-        color = SurfaceCard,
-        border = BorderStroke(1.dp, HairlineBorder),
+        color = SurfaceCard.copy(alpha = 0.86f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.11f)),
         shadowElevation = 0.dp,
         tonalElevation = 0.dp
     ) {

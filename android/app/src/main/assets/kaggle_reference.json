@@ -213,8 +213,8 @@
     {
       "id": "tech",
       "domain": "Elektronik & Teknoloji",
-      "slug": "pratikbarua/laptop-price-prediction-dataset",
-      "url": "https://www.kaggle.com/datasets/pratikbarua/laptop-price-prediction-dataset",
+      "slug": "jacksondivakarr/laptop-price-prediction-dataset",
+      "url": "https://www.kaggle.com/datasets/jacksondivakarr/laptop-price-prediction-dataset",
       "recordCount": 1303,
       "metricName": "Donanım Performans & Verimlilik Endeksi",
       "unit": "puan",
