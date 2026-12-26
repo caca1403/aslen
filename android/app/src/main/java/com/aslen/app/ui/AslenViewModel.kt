@@ -16,14 +16,17 @@ import com.aslen.app.data.LocalHistoryStore
 import com.aslen.app.export.PosterGenerator
 import com.aslen.app.model.*
 import com.aslen.app.vision.OnDeviceVisionEngine
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
 import java.util.UUID
 
 data class AslenUiState(
@@ -37,8 +40,13 @@ data class AslenUiState(
     val history: List<AnalysisResult> = emptyList(),
     val compareBitmapA: Bitmap? = null,
     val compareBitmapB: Bitmap? = null,
+    val compareGoal: String = "",
     val isComparing: Boolean = false,
     val compareResult: CompareResult? = null,
+    val compareError: String? = null,
+    val checkedStepsByResult: Map<String, Set<Int>> = emptyMap(),
+    val isReplayingOnboarding: Boolean = false,
+    val isExportingZip: Boolean = false,
     val ttsSpeedOverride: Float? = null,
     val snackbarMessage: String? = null
 )
@@ -56,163 +64,251 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(AslenUiState())
     val uiState: StateFlow<AslenUiState> = _uiState
 
-    val sampleScenarios = listOf(
-        SampleScenario(
-            id = "coffee",
-            title = "Gece Kahvesi",
-            subtitle = "Kafein uykuyu nasıl etkiler?",
-            domainHint = "Kahve, Kafein & Uyku",
-            queryText = "Gece 22:00'de içilen Türk kahvesi uykuyu gerçekten herkeste aynı oranda mı bozar, ne yapmalıyım?",
-            simulatedOcr = "Türk Kahvesi · Orta Kavrulmuş · ~65 mg kafein",
-            simulatedLabels = listOf("Coffee (%96)", "Cup (%91)", "Drink (%88)")
-        ),
-        SampleScenario(
-            id = "leaf",
-            title = "Bitki Stresi",
-            subtitle = "Yaprak uçları neden sararır?",
-            domainHint = "Bitki & Doğa",
-            queryText = "Evdeki salon bitkisinin alt yaprakları sararıp kenarlardan kuruyor, fazla sulama mı ışık eksikliği mi?",
-            simulatedOcr = "",
-            simulatedLabels = listOf("Houseplant (%95)", "Leaf (%92)", "Plant (%90)")
-        ),
-        SampleScenario(
-            id = "label",
-            title = "Etiket Analizi",
-            subtitle = "Şekersiz içecek masum mu?",
-            domainHint = "Gıda & Etiket",
-            queryText = "Üzerinde 'Şekersiz' yazan gazlı içecek etiketi gerçekten tamamen masum mu?",
-            simulatedOcr = "İçindekiler: Su, Karbondioksit, Fosforik Asit (E338), Aspartam, Asesulfam K, Kafein, Aroma Vericiler. Enerji: 0.4 kcal/100ml",
-            simulatedLabels = listOf("Beverage (%94)", "Bottle (%89)", "Food Label (%86)")
-        ),
-        SampleScenario(
-            id = "myth",
-            title = "Hurafe Testi",
-            subtitle = "Limonlu su yağ yakar mı?",
-            domainHint = "Gıda & Etiket",
-            queryText = "Sabah aç karnına limonlu ılık su içmek vücuttaki yağları doğrudan eritir iddiası doğru mu hurafe mi?",
-            simulatedOcr = "Sabah aç karnına 1 bardak ılık limonlu su 7 günde göbek yağlarını eritir!",
-            simulatedLabels = listOf("Text Screenshot (%90)", "Food (%78)")
-        )
-    )
+    private var analysisJob: Job? = null
+    private var compareJob: Job? = null
+    private var analysisGeneration = 0L
+    private var compareGeneration = 0L
+    private var lastDeletedItem: AnalysisResult? = null
 
     init {
-        val savedSettings = historyStore.loadSettings()
-        val savedHistory = historyStore.loadHistory()
-        _uiState.update {
-            it.copy(
-                settings = savedSettings,
-                activeProfile = savedSettings.selectedProfile,
-                history = savedHistory
-            )
+        viewModelScope.launch {
+            val (savedSettings, savedHistory) = withContext(Dispatchers.IO) {
+                historyStore.cleanupTempCache()
+                historyStore.loadSettings() to historyStore.loadHistory()
+            }
+            _uiState.update {
+                it.copy(
+                    settings = savedSettings,
+                    activeProfile = savedSettings.selectedProfile,
+                    history = savedHistory
+                )
+            }
+        }
+        viewModelScope.launch {
+            ttsManager.statusMessage.collectLatest { msg ->
+                if (!msg.isNullOrBlank()) {
+                    _uiState.update { it.copy(snackbarMessage = msg) }
+                    ttsManager.consumeStatusMessage()
+                }
+            }
         }
     }
 
     fun selectProfile(profile: UserProfile) {
         val updatedSettings = _uiState.value.settings.copy(selectedProfile = profile)
-        historyStore.saveSettings(updatedSettings)
+        viewModelScope.launch(Dispatchers.IO) {
+            historyStore.saveSettings(updatedSettings)
+        }
         _uiState.update {
             it.copy(
                 activeProfile = profile,
                 settings = updatedSettings,
+                ttsSpeedOverride = null,
                 currentResult = it.currentResult?.copy(profileUsed = profile)
             )
         }
     }
 
     fun updateSettings(settings: AppSettings) {
-        historyStore.saveSettings(settings)
-        _uiState.update { it.copy(settings = settings, activeProfile = settings.selectedProfile, snackbarMessage = "Ayarlar kaydedildi") }
+        val sanitized = settings.copy(
+            darkTheme = true,
+            geminiApiKey = settings.geminiApiKey.trim(),
+            workerUrl = settings.workerUrl.trim(),
+            geminiModel = normalizeGeminiModel(settings.geminiModel)
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            historyStore.saveSettings(sanitized)
+        }
+        _uiState.update {
+            it.copy(
+                settings = sanitized,
+                activeProfile = sanitized.selectedProfile,
+                snackbarMessage = "Ayarlar kaydedildi"
+            )
+        }
+    }
+
+    fun updateAutoSpeakElder(enabled: Boolean) {
+        val updated = _uiState.value.settings.copy(autoSpeakElder = enabled)
+        viewModelScope.launch(Dispatchers.IO) {
+            historyStore.saveSettings(updated)
+        }
+        _uiState.update {
+            it.copy(
+                settings = updated,
+                snackbarMessage = if (enabled) "Otomatik sesli okuma açıldı" else "Otomatik sesli okuma kapatıldı"
+            )
+        }
+    }
+
+    fun updateDefaultProfile(profile: UserProfile) {
+        selectProfile(profile)
+        _uiState.update { it.copy(snackbarMessage = "Varsayılan mod: ${profile.title}") }
     }
 
     fun completeOnboarding() {
         val updatedSettings = _uiState.value.settings.copy(hasCompletedOnboarding = true)
-        historyStore.saveSettings(updatedSettings)
-        _uiState.update { it.copy(settings = updatedSettings) }
+        viewModelScope.launch(Dispatchers.IO) {
+            historyStore.saveSettings(updatedSettings)
+        }
+        _uiState.update { it.copy(settings = updatedSettings, isReplayingOnboarding = false) }
     }
 
     fun replayOnboarding() {
-        val updatedSettings = _uiState.value.settings.copy(hasCompletedOnboarding = false)
-        _uiState.update { it.copy(settings = updatedSettings) }
+        _uiState.update { it.copy(isReplayingOnboarding = true) }
+    }
+
+    fun dismissOnboardingReplay() {
+        _uiState.update { it.copy(isReplayingOnboarding = false) }
     }
 
     fun clearSnackbar() {
         _uiState.update { it.copy(snackbarMessage = null) }
     }
 
+    fun showMessage(message: String) {
+        _uiState.update { it.copy(snackbarMessage = message) }
+    }
+
+    fun cancelAnalysis() {
+        analysisGeneration += 1
+        analysisJob?.cancel()
+        analysisJob = null
+        _uiState.update {
+            it.copy(
+                isAnalyzing = false,
+                analyzeStepIndex = 0,
+                analyzeStepText = "",
+                currentBitmap = if (it.currentResult == null) null else it.currentBitmap,
+                snackbarMessage = "Analiz iptal edildi"
+            )
+        }
+    }
+
     fun closeResult() {
+        analysisGeneration += 1
+        analysisJob?.cancel()
+        analysisJob = null
         ttsManager.stop()
-        _uiState.update { it.copy(currentResult = null) }
+        _uiState.update {
+            it.copy(
+                isAnalyzing = false,
+                currentResult = null,
+                currentBitmap = null
+            )
+        }
     }
 
     fun openFromHistory(item: AnalysisResult) {
-        val bmp = item.imagePath?.let { path ->
-            val f = File(path)
-            if (f.exists()) BitmapFactory.decodeFile(f.absolutePath) else null
+        analysisGeneration += 1
+        analysisJob?.cancel()
+        analysisJob = null
+        ttsManager.stop()
+        viewModelScope.launch {
+            val bmp = withContext(Dispatchers.IO) {
+                item.imagePath?.let { path -> decodeBitmapFromFile(File(path)) }
+            }
+            _uiState.update {
+                it.copy(
+                    isAnalyzing = false,
+                    currentResult = item,
+                    currentBitmap = bmp
+                )
+            }
         }
-        _uiState.update { it.copy(currentResult = item, currentBitmap = bmp) }
     }
 
     fun deleteFromHistory(id: String) {
-        val updated = historyStore.deleteObservation(id)
-        _uiState.update { it.copy(history = updated, snackbarMessage = "Kayıt silindi") }
-    }
-
-    fun analyzeImageUri(uri: Uri, query: String) {
+        val target = _uiState.value.history.firstOrNull { it.id == id }
+        lastDeletedItem = target
         viewModelScope.launch {
-            val bitmap = withContext(Dispatchers.IO) { decodeBitmapFromUri(uri) }
-            if (bitmap == null) {
-                _uiState.update { it.copy(snackbarMessage = "Fotoğraf okunamadı") }
-                return@launch
+            val updated = withContext(Dispatchers.IO) { historyStore.deleteObservation(id) }
+            _uiState.update { state ->
+                state.copy(
+                    history = updated,
+                    currentResult = if (state.currentResult?.id == id) null else state.currentResult,
+                    currentBitmap = if (state.currentResult?.id == id) null else state.currentBitmap,
+                    checkedStepsByResult = state.checkedStepsByResult - id,
+                    snackbarMessage = "Kayıt silindi"
+                )
             }
-            runAnalysisPipeline(bitmap = bitmap, query = query, simulatedVision = null)
         }
     }
 
-    fun analyzeBitmap(bitmap: Bitmap, query: String) {
-        viewModelScope.launch {
-            runAnalysisPipeline(bitmap = bitmap, query = query, simulatedVision = null)
+    fun toggleActionStep(resultId: String, stepIndex: Int) {
+        _uiState.update { state ->
+            val currentSet = state.checkedStepsByResult[resultId].orEmpty()
+            val updatedSet = if (stepIndex in currentSet) currentSet - stepIndex else currentSet + stepIndex
+            state.copy(checkedStepsByResult = state.checkedStepsByResult + (resultId to updatedSet))
+        }
+    }
+
+    fun updateCompareGoal(goal: String) {
+        _uiState.update { it.copy(compareGoal = goal) }
+    }
+
+    fun analyzeImageUri(uri: Uri, query: String) {
+        val gen = ++analysisGeneration
+        analysisJob?.cancel()
+        analysisJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isAnalyzing = true,
+                    analyzeStepIndex = 0,
+                    analyzeStepText = "1/4 · Fotoğraf hazırlanıyor…"
+                )
+            }
+            val bitmap = withContext(Dispatchers.IO) { decodeBitmapFromUri(uri) }
+            if (gen != analysisGeneration) return@launch
+            if (bitmap == null) {
+                _uiState.update { it.copy(isAnalyzing = false, snackbarMessage = "Fotoğraf okunamadı") }
+                return@launch
+            }
+            runAnalysisPipeline(gen = gen, bitmap = bitmap, query = query, baseVision = null)
         }
     }
 
     fun analyzeTextOnly(query: String) {
-        if (query.isBlank()) {
+        val trimmed = query.trim()
+        if (trimmed.isBlank()) {
             _uiState.update { it.copy(snackbarMessage = "Bir soru veya iddia yaz") }
             return
         }
-        viewModelScope.launch {
-            runAnalysisPipeline(bitmap = null, query = query.trim(), simulatedVision = null)
+        val gen = ++analysisGeneration
+        analysisJob?.cancel()
+        analysisJob = viewModelScope.launch {
+            runAnalysisPipeline(gen = gen, bitmap = null, query = trimmed, baseVision = null)
         }
     }
 
-    fun runSampleScenario(scenario: SampleScenario) {
-        viewModelScope.launch {
-            val simulated = VisionSummary(
-                hasImage = false,
-                labels = scenario.simulatedLabels,
-                ocrText = scenario.simulatedOcr,
-                pins = listOf(
-                    DetectedPin(
-                        id = 1,
-                        label = scenario.title,
-                        confidence = 0.94f,
-                        normX = 0.50f,
-                        normY = 0.45f,
-                        detail = "Örnek senaryo odak noktası"
-                    )
-                ),
-                brightnessScore = 62,
-                greenRatioPercent = if (scenario.id == "leaf") 41 else 0,
-                yellowBrownRatioPercent = if (scenario.id == "leaf") 27 else 0,
-                colorNote = if (scenario.id == "leaf") "Yaprak dokusunda %27 sarı-kahverengi stres oranı ölçüldü." else "Örnek senaryo girdisi hazır."
-            )
-            runAnalysisPipeline(bitmap = null, query = scenario.queryText, simulatedVision = simulated)
+    fun askFollowUpOnCurrentPhoto(followUpQuery: String) {
+        val trimmed = followUpQuery.trim()
+        if (trimmed.isBlank()) {
+            _uiState.update { it.copy(snackbarMessage = "Önce devam sorunu yaz") }
+            return
+        }
+        val current = _uiState.value.currentResult
+        val bmp = _uiState.value.currentBitmap
+        val priorContext = buildString {
+            append("Önceki analiz")
+            current?.title?.takeIf(String::isNotBlank)?.let { append(" ($it)") }
+            current?.oneLineSummary?.takeIf(String::isNotBlank)?.let { append(" — özet: ${it.take(180)}") }
+            append(". Devam sorusu: ")
+            append(trimmed)
+        }
+        val preservedVision = if (bmp == null) current?.vision else null
+        val gen = ++analysisGeneration
+        analysisJob?.cancel()
+        analysisJob = viewModelScope.launch {
+            runAnalysisPipeline(gen = gen, bitmap = bmp, query = priorContext, baseVision = preservedVision)
         }
     }
 
     private suspend fun runAnalysisPipeline(
+        gen: Long,
         bitmap: Bitmap?,
         query: String,
-        simulatedVision: VisionSummary?
+        baseVision: VisionSummary?
     ) {
         ttsManager.stop()
         val profile = _uiState.value.activeProfile
@@ -227,90 +323,82 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
-        val vision = when {
-            bitmap != null -> visionEngine.analyze(bitmap)
-            simulatedVision != null -> simulatedVision
-            else -> VisionSummary(hasImage = false, colorNote = "Metin tabanlı bilimsel analiz.")
-        }
+        try {
+            val vision = when {
+                bitmap != null -> visionEngine.analyze(bitmap)
+                baseVision != null -> baseVision
+                else -> VisionSummary(hasImage = false, colorNote = "Metin tabanlı bilimsel analiz.")
+            }
+            if (gen != analysisGeneration) return
 
-        _uiState.update {
-            it.copy(
-                analyzeStepIndex = 1,
-                analyzeStepText = "2/4 · Benzer örneklerle karşılaştırılıyor…"
+            _uiState.update {
+                it.copy(
+                    analyzeStepIndex = 1,
+                    analyzeStepText = "2/4 · Cevap ve sorular hazırlanıyor…"
+                )
+            }
+
+            val obsId = UUID.randomUUID().toString().take(8)
+            val savedImgPath = bitmap?.let {
+                withContext(Dispatchers.IO) { historyStore.saveThumbnail(it, obsId) }
+            }
+
+            val result = geminiClient.analyze(
+                obsId = obsId,
+                bitmap = bitmap,
+                query = query,
+                profile = profile,
+                vision = vision,
+                kaggleEngine = kaggleEngine,
+                settings = settings,
+                imagePath = savedImgPath,
+                onProgress = { stepIdx, stepText ->
+                    if (gen == analysisGeneration) {
+                        _uiState.update {
+                            it.copy(
+                                analyzeStepIndex = stepIdx,
+                                analyzeStepText = stepText
+                            )
+                        }
+                    }
+                }
             )
-        }
-        delay(220)
-        val kaggle = kaggleEngine.matchInsight(query = query, vision = vision)
+            if (gen != analysisGeneration) return
 
-        _uiState.update {
-            it.copy(
-                analyzeStepIndex = 2,
-                analyzeStepText = "3/4 · Cevap hazırlanıyor…"
-            )
-        }
+            val updatedHistory = withContext(Dispatchers.IO) { historyStore.saveObservation(result) }
+            if (gen != analysisGeneration) return
 
-        val obsId = UUID.randomUUID().toString().take(8)
-        val savedImgPath = bitmap?.let { withContext(Dispatchers.IO) { historyStore.saveThumbnail(it, obsId) } }
+            _uiState.update {
+                it.copy(
+                    isAnalyzing = false,
+                    currentResult = result,
+                    history = updatedHistory
+                )
+            }
 
-        val result = geminiClient.analyze(
-            bitmap = bitmap,
-            query = query,
-            profile = profile,
-            vision = vision,
-            kaggle = kaggle,
-            settings = settings,
-            imagePath = savedImgPath
-        )
-
-        _uiState.update {
-            it.copy(
-                analyzeStepIndex = 3,
-                analyzeStepText = "4/4 · Sonuç sana uygun şekilde düzenleniyor…"
-            )
-        }
-
-        val enrichedKaggle = kaggleEngine.matchInsight(
-            query = query,
-            vision = vision,
-            questions = result.questions.map { it.question }
-        )
-        val mergedKaggle = result.kaggleInsight?.let { aiK ->
-            enrichedKaggle.copy(
-                domain = aiK.domain.ifBlank { enrichedKaggle.domain },
-                slug = aiK.slug.ifBlank { enrichedKaggle.slug },
-                url = aiK.url.ifBlank { enrichedKaggle.url },
-                metricName = aiK.metricName.ifBlank { enrichedKaggle.metricName },
-                interpretation = aiK.interpretation.ifBlank { enrichedKaggle.interpretation },
-                datasetOverview = aiK.datasetOverview.ifBlank { enrichedKaggle.datasetOverview },
-                keyColumns = aiK.keyColumns.ifEmpty { enrichedKaggle.keyColumns },
-                projectTitle = aiK.projectTitle.ifBlank { enrichedKaggle.projectTitle },
-                projectRoadmap = aiK.projectRoadmap.ifEmpty { enrichedKaggle.projectRoadmap },
-                kaggleQueries = aiK.kaggleQueries.ifEmpty { enrichedKaggle.kaggleQueries },
-                questionDatasets = aiK.questionDatasets.ifEmpty { enrichedKaggle.questionDatasets }
-            )
-        } ?: enrichedKaggle
-        val finalResult = result.copy(kaggleInsight = mergedKaggle)
-        val updatedHistory = withContext(Dispatchers.IO) { historyStore.saveObservation(finalResult) }
-
-        _uiState.update {
-            it.copy(
-                isAnalyzing = false,
-                currentResult = finalResult,
-                history = updatedHistory
-            )
-        }
-
-        if (profile == UserProfile.ELDER_60 && settings.autoSpeakElder) {
-            speakCurrentResult()
+            if (profile == UserProfile.ELDER_60 && settings.autoSpeakElder) {
+                speakCurrentResult()
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            if (gen == analysisGeneration) {
+                _uiState.update {
+                    it.copy(
+                        isAnalyzing = false,
+                        snackbarMessage = "Analiz tamamlanamadı: ${t.message?.take(60) ?: "Beklenmeyen hata"}"
+                    )
+                }
+            }
         }
     }
 
     fun cycleTtsSpeed() {
-        val nextOverride = when (_uiState.value.ttsSpeedOverride) {
-            null -> 1.15f
-            1.15f -> 0.85f
-            0.85f -> 1.0f
-            else -> 1.15f
+        val currentRate = _uiState.value.ttsSpeedOverride ?: _uiState.value.activeProfile.ttsRate
+        val nextOverride = when {
+            currentRate < 0.95f -> 1.0f
+            currentRate < 1.08f -> 1.15f
+            else -> 0.85f
         }
         _uiState.update { it.copy(ttsSpeedOverride = nextOverride) }
         if (ttsManager.isSpeaking.value) {
@@ -349,12 +437,7 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
             UserProfile.QUICK_20S -> "crisp, clear, natural Turkish narrator"
             UserProfile.DEEP_SCIENCE -> "warm, articulate, documentary-style Turkish narrator"
         }
-        val naturalRate = when (profile) {
-            UserProfile.ELDER_60 -> 0.88f
-            UserProfile.CHILD -> 0.94f
-            else -> 0.98f
-        }
-        val activeRate = _uiState.value.ttsSpeedOverride ?: naturalRate
+        val activeRate = _uiState.value.ttsSpeedOverride ?: profile.ttsRate
         val effectiveKey = _uiState.value.settings.geminiApiKey.trim()
             .ifBlank { BuildConfig.GEMINI_API_KEY.trim() }
         ttsManager.speakNatural(
@@ -365,28 +448,24 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    fun askFollowUpOnCurrentPhoto(followUpQuery: String) {
-        val trimmed = followUpQuery.trim()
-        if (trimmed.isBlank()) {
-            _uiState.update { it.copy(snackbarMessage = "Önce devam sorunu yaz") }
-            return
-        }
-        val current = _uiState.value.currentResult
-        val bmp = _uiState.value.currentBitmap
-        val contextualQuery = "Önceki analiz (${current?.title.orEmpty()}) hakkında devam sorusu: $trimmed"
-        viewModelScope.launch {
-            runAnalysisPipeline(bitmap = bmp, query = contextualQuery, simulatedVision = null)
-        }
-    }
-
     fun sendCurrentPhotoToCompareA(): Boolean {
         val bmp = _uiState.value.currentBitmap ?: return false
+        analysisGeneration += 1
+        analysisJob?.cancel()
+        analysisJob = null
+        compareGeneration += 1
+        compareJob?.cancel()
+        compareJob = null
         ttsManager.stop()
         _uiState.update {
             it.copy(
+                isAnalyzing = false,
+                isComparing = false,
                 compareBitmapA = bmp,
                 compareResult = null,
+                compareError = null,
                 currentResult = null,
+                currentBitmap = null,
                 snackbarMessage = "Fotoğraf Kıyasla A yuvasına eklendi"
             )
         }
@@ -394,104 +473,195 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun swapCompareImages() {
+        compareGeneration += 1
+        compareJob?.cancel()
+        compareJob = null
         _uiState.update { state ->
             if (state.compareBitmapA == null && state.compareBitmapB == null) {
                 state
             } else {
                 state.copy(
+                    isComparing = false,
                     compareBitmapA = state.compareBitmapB,
                     compareBitmapB = state.compareBitmapA,
-                    compareResult = if (state.compareBitmapA != null && state.compareBitmapB != null) null else state.compareResult,
+                    compareResult = null,
+                    compareError = null,
                     snackbarMessage = "A ve B yer değiştirildi"
                 )
             }
         }
     }
 
+    fun removeCompareImage(isSlotA: Boolean) {
+        compareGeneration += 1
+        compareJob?.cancel()
+        compareJob = null
+        _uiState.update { state ->
+            if (isSlotA) {
+                state.copy(isComparing = false, compareBitmapA = null, compareResult = null, compareError = null)
+            } else {
+                state.copy(isComparing = false, compareBitmapB = null, compareResult = null, compareError = null)
+            }
+        }
+    }
+
     fun clearCompare() {
+        compareGeneration += 1
+        compareJob?.cancel()
+        compareJob = null
         _uiState.update {
             it.copy(
+                isComparing = false,
                 compareBitmapA = null,
                 compareBitmapB = null,
+                compareGoal = "",
                 compareResult = null,
+                compareError = null,
                 snackbarMessage = "Kıyaslama sıfırlandı"
             )
         }
     }
 
     fun setCompareImage(isSlotA: Boolean, uri: Uri) {
+        compareGeneration += 1
+        compareJob?.cancel()
+        compareJob = null
         viewModelScope.launch {
             val bmp = withContext(Dispatchers.IO) { decodeBitmapFromUri(uri) }
             if (bmp == null) {
-                _uiState.update { it.copy(snackbarMessage = "Fotoğraf yüklenemedi") }
+                _uiState.update { it.copy(isComparing = false, snackbarMessage = "Fotoğraf yüklenemedi") }
                 return@launch
             }
             _uiState.update {
-                if (isSlotA) it.copy(compareBitmapA = bmp, compareResult = null)
-                else it.copy(compareBitmapB = bmp, compareResult = null)
+                if (isSlotA) it.copy(isComparing = false, compareBitmapA = bmp, compareResult = null, compareError = null)
+                else it.copy(isComparing = false, compareBitmapB = bmp, compareResult = null, compareError = null)
             }
         }
     }
 
-    fun runCompare(goal: String) {
+    fun runCompare(goal: String = _uiState.value.compareGoal) {
         val a = _uiState.value.compareBitmapA
         val b = _uiState.value.compareBitmapB
         if (a == null || b == null) {
             _uiState.update { it.copy(snackbarMessage = "Önce A ve B fotoğraflarını seç") }
             return
         }
-        viewModelScope.launch {
-            _uiState.update { it.copy(isComparing = true) }
-            val vA = visionEngine.analyze(a)
-            val vB = visionEngine.analyze(b)
-            val res = geminiClient.compare(a, b, vA, vB, goal, _uiState.value.settings)
-            _uiState.update { it.copy(isComparing = false, compareResult = res) }
+        val gen = ++compareGeneration
+        compareJob?.cancel()
+        compareJob = viewModelScope.launch {
+            _uiState.update { it.copy(isComparing = true, compareError = null, compareGoal = goal) }
+            try {
+                val vA = visionEngine.analyze(a)
+                val vB = visionEngine.analyze(b)
+                if (gen != compareGeneration) return@launch
+                val res = geminiClient.compare(a, b, vA, vB, goal, _uiState.value.settings)
+                if (gen != compareGeneration) return@launch
+                _uiState.update {
+                    it.copy(
+                        isComparing = false,
+                        compareResult = res,
+                        compareError = res.errorMessage
+                    )
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                if (gen == compareGeneration) {
+                    _uiState.update {
+                        it.copy(
+                            isComparing = false,
+                            compareError = t.message?.take(100) ?: "Karşılaştırma tamamlanamadı"
+                        )
+                    }
+                }
+            }
         }
     }
 
     suspend fun createPosterFile(): File? = withContext(Dispatchers.Default) {
         val res = _uiState.value.currentResult ?: return@withContext null
-        posterGenerator.generatePoster(res, _uiState.value.currentBitmap)
+        runCatching { posterGenerator.generatePoster(res, _uiState.value.currentBitmap) }.getOrNull()
     }
 
-    suspend fun createKaggleZipFile(): File? = withContext(Dispatchers.IO) {
+    suspend fun createKaggleZipFile(): File? {
         val items = _uiState.value.history
-        if (items.isEmpty()) return@withContext null
-        kaggleEngine.exportKaggleZip(items)
+        if (items.isEmpty() || _uiState.value.isExportingZip) return null
+        _uiState.update { it.copy(isExportingZip = true) }
+        return try {
+            withContext(Dispatchers.IO) {
+                runCatching { kaggleEngine.exportKaggleZip(items) }.getOrNull()
+            }
+        } finally {
+            _uiState.update { it.copy(isExportingZip = false) }
+        }
     }
 
-    private fun decodeBitmapFromUri(uri: Uri): Bitmap? = runCatching {
+    private fun decodeBitmapFromFile(file: File, maxDimTarget: Int = 1600): Bitmap? = runCatching {
+        if (!file.exists()) return@runCatching null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        val maxDim = maxOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+        val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
         var sample = 1
-        while (maxDim / sample > 1600) sample *= 2
+        while (maxDim / sample > maxDimTarget) sample *= 2
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-        val raw = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
-            ?: return@runCatching null
-
-        val rotationDegrees = runCatching {
-            context.contentResolver.openInputStream(uri)?.use { stream ->
-                when (ExifInterface(stream).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
-                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                    else -> 0f
-                }
-            } ?: 0f
-        }.getOrDefault(0f)
-
-        if (rotationDegrees == 0f) raw
-        else {
-            val matrix = Matrix().apply { postRotate(rotationDegrees) }
-            val rotated = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
-            if (rotated != raw) raw.recycle()
-            rotated
-        }
+        val raw = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return@runCatching null
+        val orientation = runCatching {
+            ExifInterface(file.absolutePath).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL
+            )
+        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+        applyExifOrientation(raw, orientation)
     }.getOrNull()
 
+    private fun decodeBitmapFromUri(uri: Uri): Bitmap? {
+        val tempFile = File.createTempFile("aslen_pick_", ".img", context.cacheDir)
+        return try {
+            val copied = context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(tempFile).use { output -> input.copyTo(output) }
+                true
+            } ?: false
+            if (!copied || tempFile.length() <= 0L) null else decodeBitmapFromFile(tempFile)
+        } catch (_: Throwable) {
+            null
+        } finally {
+            tempFile.delete()
+        }
+    }
+
+    private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
+        val matrix = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.setRotate(180f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> {
+                matrix.setRotate(180f)
+                matrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                matrix.setRotate(90f)
+                matrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.setRotate(90f)
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                matrix.setRotate(-90f)
+                matrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(270f)
+            else -> return bitmap
+        }
+        val transformed = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        if (transformed != bitmap) bitmap.recycle()
+        return transformed
+    }
+
     override fun onCleared() {
+        analysisJob?.cancel()
+        compareJob?.cancel()
         ttsManager.shutdown()
+        visionEngine.close()
+        kaggleEngine.close()
         super.onCleared()
     }
 }

@@ -1,17 +1,16 @@
 package com.aslen.app.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -20,6 +19,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,24 +28,28 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
-import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CompareArrows
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -55,36 +59,45 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import com.aslen.app.R
 import com.aslen.app.model.CompareCriterion
 import com.aslen.app.model.CompareResult
-import com.aslen.app.ui.AslenUiState
+import com.aslen.app.model.UserProfile
+import com.aslen.app.ui.components.AslenPrimaryButton
 import com.aslen.app.ui.components.AslenShimmerBlock
+import com.aslen.app.ui.components.TubikAtmosphericBackdrop
 import com.aslen.app.ui.components.TubikCircleIconButton
 import com.aslen.app.ui.components.pressScaleHaptic
-import com.aslen.app.ui.components.tubikScrollReveal
 import com.aslen.app.ui.theme.AslenSpacing
 import com.aslen.app.ui.theme.HairlineBorder
+import com.aslen.app.ui.theme.HairlineBorderStrong
 import com.aslen.app.ui.theme.ObsidianBg
 import com.aslen.app.ui.theme.SurfaceCard
 import com.aslen.app.ui.theme.SurfaceElevated
 import com.aslen.app.ui.theme.TextPrimary
 import com.aslen.app.ui.theme.TextSecondary
+import com.aslen.app.ui.theme.TextTertiary
 import com.aslen.app.ui.theme.TubikCoral
 import com.aslen.app.ui.theme.TubikIceBlue
 import com.aslen.app.ui.theme.TubikInk
@@ -92,356 +105,282 @@ import com.aslen.app.ui.theme.TubikPeriwinkle
 import com.aslen.app.ui.theme.TubikSage
 import com.aslen.app.ui.theme.TubikYellow
 import com.aslen.app.ui.theme.tabular
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
+import java.io.File
+import java.util.Locale
 
-private val HexagonShape = GenericShape { size, _ ->
-    val cx = size.width / 2f
-    val cy = size.height / 2f
-    val rx = size.width / 2f
-    val ry = size.height / 2f
-    for (i in 0 until 6) {
-        val angle = (60.0 * i - 30.0) * PI / 180.0
-        val x = cx + rx * cos(angle).toFloat()
-        val y = cy + ry * sin(angle).toFloat()
-        if (i == 0) moveTo(x, y) else lineTo(x, y)
-    }
-    close()
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CompareScreen(
-    state: AslenUiState,
-    onPickImage: (Boolean, Uri) -> Unit,
+    bitmapA: Bitmap?,
+    bitmapB: Bitmap?,
+    goal: String,
+    activeProfile: UserProfile,
+    isComparing: Boolean,
+    compareResult: CompareResult?,
+    compareError: String?,
+    onGoalChange: (String) -> Unit,
+    onPickImage: (isSlotA: Boolean, uri: Uri) -> Unit,
+    onRemoveImage: (isSlotA: Boolean) -> Unit,
+    onSwapImages: () -> Unit,
+    onClearAll: () -> Unit,
     onRunCompare: (String) -> Unit,
-    onSwapImages: () -> Unit = {},
-    onClearCompare: () -> Unit = {}
+    onMessage: (String) -> Unit = {}
 ) {
-    var goal by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val isChild = activeProfile == UserProfile.CHILD
+    val hasA = bitmapA != null
+    val hasB = bitmapB != null
+    val canCompare = hasA && hasB && !isComparing
 
-    val pickA = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+    var pendingCameraIsA by rememberSaveable { mutableStateOf(true) }
+    var pendingCameraUriStr by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val galleryA = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) onPickImage(true, uri)
     }
-    val pickB = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+    val galleryB = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) onPickImage(false, uri)
     }
 
-    val hasA = state.compareBitmapA != null
-    val hasB = state.compareBitmapB != null
-    val canCompare = !state.isComparing && hasA && hasB
-
-    val heroCaption = when {
-        state.isComparing -> "A ve B görselleri kriter bazında puanlanıyor…"
-        !hasA && !hasB -> "İki fotoğraf seç, hedefini yaz; objektif A/B karar kartın saniyeler içinde hazır olsun."
-        !hasB -> "Seçenek A yüklendi. Şimdi B yuvasına ikinci fotoğrafı ekle."
-        !hasA -> "Seçenek B yüklendi. Şimdi A yuvasına ilk fotoğrafı ekle."
-        else -> "İki görsel de hazır. Aşağıdan kıyaslamayı başlatabilirsin."
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val uriStr = pendingCameraUriStr
+        pendingCameraUriStr = null
+        if (ok && uriStr != null) {
+            onPickImage(pendingCameraIsA, Uri.parse(uriStr))
+        } else if (uriStr != null) {
+            runCatching { context.contentResolver.delete(Uri.parse(uriStr), null, null) }
+        }
     }
 
-    LazyColumn(
+    val launchCameraForSlot: (Boolean) -> Unit = { isA ->
+        val file = runCatching {
+            File.createTempFile("aslen_cmp_", ".jpg", context.cacheDir)
+        }.getOrNull()
+        if (file == null) {
+            onMessage("Kamera dosyası oluşturulamadı")
+        } else {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            pendingCameraIsA = isA
+            pendingCameraUriStr = uri.toString()
+            cameraLauncher.launch(uri)
+        }
+    }
+
+    val cameraPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) launchCameraForSlot(pendingCameraIsA)
+        else onMessage("Kamera izni verilmedi; galeri ile devam edebilirsin")
+    }
+
+    val requestCameraSlot: (Boolean) -> Unit = { isA ->
+        pendingCameraIsA = isA
+        val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        if (hasPerm) launchCameraForSlot(isA)
+        else cameraPermLauncher.launch(Manifest.permission.CAMERA)
+    }
+
+    val submitCompare = {
+        if (canCompare) {
+            keyboard?.hide()
+            onRunCompare(goal.trim())
+        }
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Transparent)
-            .statusBarsPadding(),
-        contentPadding = PaddingValues(
-            start = AslenSpacing.screenHorizontal,
-            end = AslenSpacing.screenHorizontal,
-            top = AslenSpacing.md,
-            bottom = 124.dp
-        ),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .background(ObsidianBg)
     ) {
-        // Top row: bold uppercase "KARŞILAŞTIR" + circular refresh/clear button
-        item(key = "compare_header") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .tubikScrollReveal(0),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "KARŞILAŞTIR",
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 0.8.sp
-                        ),
-                        color = Color.White
+        TubikAtmosphericBackdrop(
+            backdropResId = R.drawable.vibe_compare_stage_3d,
+            accentColor = TubikPeriwinkle
+        )
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .imePadding()
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(
+                start = AslenSpacing.screenHorizontal,
+                end = AslenSpacing.screenHorizontal,
+                top = 14.dp,
+                bottom = 112.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Header
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "A / B KARŞILAŞTIRMA",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TubikIceBlue
+                        )
+                        Text(
+                            text = if (isChild) "İki Fotoğrafı Kıyasla" else "Hangisi Daha Mantıklı?",
+                            style = MaterialTheme.typography.headlineLarge,
+                            color = TextPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (hasA || hasB || compareResult != null) {
+                        TubikCircleIconButton(
+                            icon = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Karşılaştırmayı sıfırla",
+                            onClick = onClearAll
+                        )
+                    }
+                }
+            }
+
+            // A / ⇄ / B Dedicated Non-Overlapping Gutter Stage
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CompareSlotCard(
+                        badge = "A",
+                        accentColor = TubikSage,
+                        bitmap = bitmapA,
+                        onPickGallery = {
+                            galleryA.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                        onPickCamera = { requestCameraSlot(true) },
+                        onRemove = { onRemoveImage(true) },
+                        modifier = Modifier.weight(1f)
                     )
-                    Text(
-                        text = "A vs B görsel karar kartı",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+
+                    // Dedicated 48dp center swap control — ZERO hitbox stealing over slots!
+                    TubikCircleIconButton(
+                        icon = Icons.Rounded.SwapHoriz,
+                        contentDescription = "A ve B görsellerini yer değiştir",
+                        enabled = hasA || hasB,
+                        containerColor = TubikPeriwinkle,
+                        contentColor = Color.White,
+                        borderColor = Color.White.copy(alpha = 0.25f),
+                        onClick = onSwapImages
+                    )
+
+                    CompareSlotCard(
+                        badge = "B",
+                        accentColor = TubikYellow,
+                        bitmap = bitmapB,
+                        onPickGallery = {
+                            galleryB.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                        onPickCamera = { requestCameraSlot(false) },
+                        onRemove = { onRemoveImage(false) },
+                        modifier = Modifier.weight(1f)
                     )
                 }
-
-                TubikCircleIconButton(
-                    icon = Icons.Rounded.Refresh,
-                    contentDescription = "Kıyaslamayı ve odağı sıfırla",
-                    onClick = {
-                        goal = ""
-                        onClearCompare()
-                    }
-                )
             }
-        }
 
-        // Signature TubikSage (#CBD5CD, 26.dp) Hero Comparison Card
-        item(key = "compare_sage_hero") {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .tubikScrollReveal(1),
-                shape = RoundedCornerShape(26.dp),
-                color = TubikSage,
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.20f))
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+            // Step 02 Goal Input BEFORE Step 03 Action Button (logical reading order!)
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    color = SurfaceCard,
+                    border = BorderStroke(1.dp, HairlineBorderStrong)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            text = "GÖRSEL KIYAS STÜDYOSU",
-                            style = MaterialTheme.typography.labelSmall.tabular(),
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = 0.9.sp,
-                            color = TubikInk.copy(alpha = 0.68f)
+                            text = "02 · Kıyas hedefin (isteğe bağlı)",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = TextPrimary
                         )
-                        Surface(
-                            shape = CircleShape,
-                            color = TubikInk.copy(alpha = 0.10f)
+                        OutlinedTextField(
+                            value = goal,
+                            onValueChange = onGoalChange,
+                            placeholder = {
+                                Text("Örn: Hangisi daha sağlıklı veya kaliteli?")
+                            },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { submitCompare() }),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = TubikIceBlue,
+                                unfocusedBorderColor = HairlineBorderStrong,
+                                focusedTextColor = TextPrimary,
+                                unfocusedTextColor = TextPrimary
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        AslenPrimaryButton(
+                            text = when {
+                                isComparing -> "Karşılaştırılıyor…"
+                                !hasA || !hasB -> "Önce A ve B Seç"
+                                else -> "Kıyasla"
+                            },
+                            icon = Icons.Rounded.AutoAwesome,
+                            enabled = canCompare,
+                            isLoading = isComparing,
+                            onClick = submitCompare
+                        )
+                    }
+                }
+            }
+
+            // Error / Retry Banner
+            if (!compareError.isNullOrBlank()) {
+                item {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = SurfaceCard,
+                        border = BorderStroke(1.dp, TubikCoral.copy(alpha = 0.55f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text(
-                                text = when {
-                                    hasA && hasB -> "2/2 HAZIR"
-                                    hasA || hasB -> "1/2 SEÇİLDİ"
-                                    else -> "0/2 FOTOĞRAF"
-                                },
-                                style = MaterialTheme.typography.labelSmall.tabular().copy(
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                ),
-                                color = TubikInk,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                text = compareError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TubikCoral,
+                                modifier = Modifier.weight(1f)
                             )
-                        }
-                    }
-
-                    // Side-by-side 4:5 photo slots (#141414 inner frames) + centered Yellow Hexagonal VS badge
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            CompareFolderPhotoCard(
-                                tabLabel = "A · SEÇENEK",
-                                tabColor = TubikCoral,
-                                tabTextColor = TubikInk,
-                                bitmap = state.compareBitmapA,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .zIndex(1f),
-                                onClick = {
-                                    pickA.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                    )
-                                }
-                            )
-                            CompareFolderPhotoCard(
-                                tabLabel = "B · SEÇENEK",
-                                tabColor = TubikPeriwinkle,
-                                tabTextColor = Color.White,
-                                bitmap = state.compareBitmapB,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .zIndex(1f),
-                                onClick = {
-                                    pickB.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                    )
-                                }
-                            )
-                        }
-
-                        // Centered TubikYellow (#F8CE65) hexagonal VS badge ringed in TubikSage (tap to swap A <-> B)
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .zIndex(3f)
-                                .size(54.dp)
-                                .clip(HexagonShape)
-                                .background(TubikSage)
-                                .pressScaleHaptic(enabled = hasA || hasB) {
-                                    onSwapImages()
-                                }
-                                .semantics {
-                                    contentDescription = "A ve B görsellerini yer değiştir"
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(46.dp)
-                                    .clip(HexagonShape)
-                                    .background(TubikYellow),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "VS",
-                                    style = MaterialTheme.typography.labelLarge.tabular(),
-                                    fontWeight = FontWeight.Black,
-                                    letterSpacing = 0.6.sp,
-                                    color = TubikInk
+                            if (canCompare) {
+                                TubikCircleIconButton(
+                                    icon = Icons.Rounded.Refresh,
+                                    contentDescription = "Tekrar dene",
+                                    containerColor = TubikCoral,
+                                    contentColor = TubikInk,
+                                    onClick = submitCompare
                                 )
                             }
                         }
                     }
-
-                    // Compact dark-ink caption
-                    Text(
-                        text = heroCaption,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            lineHeight = 18.sp,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        color = TubikInk.copy(alpha = 0.82f),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    // Full-width Jet Black #141414 "Kıyasla" pill CTA right inside the Sage card
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(CircleShape)
-                            .pressScaleHaptic(enabled = canCompare) {
-                                onRunCompare(goal.trim())
-                            },
-                        shape = CircleShape,
-                        color = if (canCompare) TubikInk else TubikInk.copy(alpha = 0.42f)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 14.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.CompareArrows,
-                                contentDescription = null,
-                                tint = Color.White.copy(alpha = if (canCompare) 1f else 0.72f),
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = if (state.isComparing) "Kıyaslanıyor…" else "Kıyasla",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color.White.copy(alpha = if (canCompare) 1f else 0.72f),
-                                maxLines = 1
-                            )
-                        }
-                    }
                 }
             }
-        }
 
-        // #222224 goal input bar below the Sage card
-        item(key = "compare_goal_input") {
-            OutlinedTextField(
-                value = goal,
-                onValueChange = { goal = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .tubikScrollReveal(2),
-                placeholder = {
-                    Text(
-                        text = "Kıyaslama odağı... (ör. hangisi daha sağlıklı?)",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = null,
-                        tint = TextSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                },
-                trailingIcon = {
-                    if (goal.isNotEmpty()) {
-                        IconButton(onClick = { goal = "" }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Temizle",
-                                tint = TextSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+            // Animated Result State
+            item {
+                AnimatedContent(
+                    targetState = Triple(isComparing, compareResult != null, compareResult),
+                    transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(120)) },
+                    label = "compare_result_state"
+                ) { (loading, hasResult, res) ->
+                    when {
+                        loading -> CompareLoadingCard()
+                        hasResult && res != null -> HeadToHeadScorecard(result = res)
+                        else -> CompareGuideStrip()
                     }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(18.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = SurfaceCard.copy(alpha = 0.88f),
-                    unfocusedContainerColor = SurfaceCard.copy(alpha = 0.84f),
-                    focusedBorderColor = TubikYellow,
-                    unfocusedBorderColor = Color.White.copy(alpha = 0.12f),
-                    focusedTextColor = TextPrimary,
-                    unfocusedTextColor = TextPrimary,
-                    focusedPlaceholderColor = TextSecondary,
-                    unfocusedPlaceholderColor = TextSecondary,
-                    cursorColor = TubikYellow
-                )
-            )
-        }
-
-        // AnimatedContent(targetState = state.compareResult != null)
-        item(key = "compare_content") {
-            AnimatedContent(
-                targetState = state.compareResult != null,
-                transitionSpec = {
-                    (fadeIn(spring(dampingRatio = Spring.DampingRatioLowBouncy)) +
-                        scaleIn(
-                            initialScale = 0.96f,
-                            animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy)
-                        )) togetherWith fadeOut(
-                        spring(stiffness = Spring.StiffnessMediumLow)
-                    ) using SizeTransform(clip = false) { _, _ ->
-                        spring(dampingRatio = Spring.DampingRatioNoBouncy)
-                    }
-                },
-                label = "compare_result_state"
-            ) { hasResult ->
-                if (hasResult) {
-                    val res = state.compareResult
-                    if (res != null) {
-                        HeadToHeadScorecard(
-                            result = res,
-                            modifier = Modifier.tubikScrollReveal(3)
-                        )
-                    }
-                } else if (state.isComparing) {
-                    CompareLoadingSkeleton()
-                } else {
-                    ComparePeriwinkleGuideCard(
-                        hasA = hasA,
-                        hasB = hasB,
-                        hasGoal = goal.isNotBlank(),
-                        modifier = Modifier.tubikScrollReveal(3)
-                    )
                 }
             }
         }
@@ -449,420 +388,426 @@ fun CompareScreen(
 }
 
 @Composable
-private fun CompareFolderPhotoCard(
-    tabLabel: String,
-    tabColor: Color,
-    tabTextColor: Color,
+private fun CompareSlotCard(
+    badge: String,
+    accentColor: Color,
     bitmap: Bitmap?,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
+    onPickGallery: () -> Unit,
+    onPickCamera: () -> Unit,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val cardShape = remember { RoundedCornerShape(20.dp) }
+    val cachedImg = remember(bitmap) { bitmap?.asImageBitmap() }
+    val shape = RoundedCornerShape(20.dp)
 
-    Column(
+    Surface(
         modifier = modifier
-            .clip(cardShape)
-            .background(TubikInk)
-            .border(
-                width = 1.5.dp,
-                color = if (bitmap != null) tabColor.copy(alpha = 0.85f) else TubikInk.copy(alpha = 0.85f),
-                shape = cardShape
-            )
-            .pressScaleHaptic(onClick = onClick)
+            .aspectRatio(4f / 5f)
+            .pressScaleHaptic(onClick = onPickGallery),
+        shape = shape,
+        color = SurfaceCard,
+        border = BorderStroke(1.dp, if (cachedImg != null) accentColor.copy(alpha = 0.7f) else HairlineBorderStrong)
     ) {
-        // Color-coded top folder tab
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(tabColor)
-                .padding(horizontal = 11.dp, vertical = 7.dp),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            Text(
-                text = tabLabel,
-                style = MaterialTheme.typography.labelSmall.tabular(),
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 0.7.sp,
-                color = tabTextColor,
-                maxLines = 1
-            )
-        }
-
-        // 4:5 Photo area (#141414 inner frame)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(4f / 5f)
-                .background(TubikInk)
-        ) {
-            if (bitmap != null) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (cachedImg != null) {
                 Image(
-                    bitmap = bitmap.asImageBitmap(),
-                    contentDescription = tabLabel,
+                    bitmap = cachedImg,
+                    contentDescription = "Seçenek $badge fotoğrafı",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
+                // Top-right remove button (48dp hitbox!)
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
-                        .align(Alignment.BottomCenter)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f))
-                            )
-                        )
-                )
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(8.dp),
-                    shape = CircleShape,
-                    color = ObsidianBg.copy(alpha = 0.88f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
+                        .align(Alignment.TopEnd)
+                        .size(48.dp)
+                        .padding(6.dp)
+                        .pressScaleHaptic(onClick = onRemove)
+                        .clip(CircleShape)
+                        .background(TubikInk.copy(alpha = 0.85f))
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = "Seçenek $badge görselini kaldır"
+                        },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "Değiştir",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                        color = Color.White,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             } else {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .padding(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(SurfaceCard)
-                            .border(1.dp, HairlineBorder, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AddPhotoAlternate,
-                            contentDescription = null,
-                            tint = tabColor,
-                            modifier = Modifier.size(21.dp)
-                        )
-                    }
-                    Spacer(Modifier.height(10.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.AddPhotoAlternate,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(30.dp)
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Fotoğraf Seç",
-                        style = MaterialTheme.typography.labelLarge,
+                        text = "Fotoğraf $badge",
+                        style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                        text = "Dokun ve ekle",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary,
-                        maxLines = 1
-                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Surface(
+                        modifier = Modifier
+                            .heightIn(min = 36.dp)
+                            .pressScaleHaptic(onClick = onPickCamera),
+                        shape = CircleShape,
+                        color = SurfaceElevated,
+                        border = BorderStroke(1.dp, HairlineBorderStrong)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CameraAlt,
+                                contentDescription = null,
+                                tint = TextSecondary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "Çek",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextPrimary
+                            )
+                        }
+                    }
                 }
+            }
+
+            // Crisp corner badge
+            Surface(
+                shape = CircleShape,
+                color = accentColor,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(10.dp)
+            ) {
+                Text(
+                    text = badge,
+                    style = MaterialTheme.typography.labelMedium.tabular(),
+                    fontWeight = FontWeight.Bold,
+                    color = TubikInk,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                )
             }
         }
     }
 }
 
 @Composable
-private fun HeadToHeadScorecard(
-    result: CompareResult,
-    modifier: Modifier = Modifier
-) {
-    val winsA = remember(result.criteria) {
-        result.criteria.count { it.winner.trim().equals("A", ignoreCase = true) }
-    }
-    val winsB = remember(result.criteria) {
-        result.criteria.count { it.winner.trim().equals("B", ignoreCase = true) }
-    }
-    val totalDecided = (winsA + winsB).coerceAtLeast(1)
-    val aWeight = if (winsA == 0 && winsB == 0) 0.5f else (winsA.toFloat() / totalDecided.toFloat()).coerceIn(0.12f, 0.88f)
-    val bWeight = (1f - aWeight).coerceIn(0.12f, 0.88f)
-
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+private fun CompareGuideStrip() {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = SurfaceCard,
+        border = BorderStroke(1.dp, HairlineBorder)
     ) {
-        // Sleek #222224 Head-to-Head Scorecard
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "NASIL ÇALIŞIR?",
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary
+            )
+            Text(
+                text = "01  A ve B yuvalarına galeri veya kameradan iki seçenek ekle.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextPrimary
+            )
+            Text(
+                text = "02  İstersen neye göre kıyaslanacağını yaz.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextPrimary
+            )
+            Text(
+                text = "03  Işık, okunabilirlik ve yapay zekâ kriterleriyle net özet al.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextPrimary
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompareLoadingCard() {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = SurfaceCard,
+        border = BorderStroke(1.dp, HairlineBorderStrong)
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "İki fotoğraf karşılaştırılıyor…",
+                style = MaterialTheme.typography.titleSmall,
+                color = TextPrimary
+            )
+            AslenShimmerBlock(modifier = Modifier.fillMaxWidth().height(16.dp))
+            AslenShimmerBlock(modifier = Modifier.fillMaxWidth(0.85f).height(46.dp))
+            AslenShimmerBlock(modifier = Modifier.fillMaxWidth().height(46.dp))
+        }
+    }
+}
+
+private fun normalizeWinner(raw: String): String {
+    val clean = raw.trim().uppercase(Locale.forLanguageTag("tr-TR"))
+    return when {
+        clean == "A" || clean == "SEÇENEK A" || clean.startsWith("A ") -> "A"
+        clean == "B" || clean == "SEÇENEK B" || clean.startsWith("B ") -> "B"
+        else -> "Eşit"
+    }
+}
+
+@Composable
+private fun HeadToHeadScorecard(result: CompareResult) {
+    val winsA = result.criteria.count { normalizeWinner(it.winner) == "A" }
+    val winsB = result.criteria.count { normalizeWinner(it.winner) == "B" }
+    val totalDecisive = (winsA + winsB).coerceAtLeast(1)
+
+    val statusLabel = when {
+        winsA > winsB -> "A ÖNDE"
+        winsB > winsA -> "B ÖNDE"
+        else -> "BERABERE"
+    }
+    val statusColor = when {
+        winsA > winsB -> TubikSage
+        winsB > winsA -> TubikYellow
+        else -> SurfaceElevated
+    }
+    val statusInk = if (winsA == winsB) TextPrimary else TubikInk
+
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // Verdict Banner
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            color = SurfaceCard.copy(alpha = 0.88f),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
+            shape = RoundedCornerShape(22.dp),
+            color = TubikPeriwinkle,
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = TubikYellow
-                    ) {
+                    Surface(shape = CircleShape, color = statusColor) {
                         Text(
-                            text = "KAZANAN",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = 0.8.sp,
-                            color = TubikInk,
+                            text = statusLabel,
+                            style = MaterialTheme.typography.labelSmall.tabular(),
+                            fontWeight = FontWeight.Bold,
+                            color = statusInk,
                             modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp)
                         )
                     }
-                    if (result.aiEngineLabel.isNotBlank()) {
-                        Text(
-                            text = result.aiEngineLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary,
-                            maxLines = 1
+                    Text(
+                        text = "$winsA — $winsB",
+                        style = MaterialTheme.typography.titleLarge.tabular(),
+                        color = Color.White
+                    )
+                }
+
+                // Honest win-split bar (neutral track when 0—0, zero fake 12% floor!)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.20f))
+                ) {
+                    if (winsA > 0) {
+                        Box(
+                            modifier = Modifier
+                                .weight(winsA.toFloat() / totalDecisive.toFloat())
+                                .fillMaxHeight()
+                                .background(TubikSage)
+                        )
+                    }
+                    if (winsB > 0) {
+                        Box(
+                            modifier = Modifier
+                                .weight(winsB.toFloat() / totalDecisive.toFloat())
+                                .fillMaxHeight()
+                                .background(TubikYellow)
                         )
                     }
                 }
 
-                // Coral A vs Periwinkle B dual-color split score bar
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(9.dp)
-                                    .clip(CircleShape)
-                                    .background(TubikCoral)
-                            )
-                            Text(
-                                text = "A · ${result.labelA}",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Text(
-                            text = "$winsA — $winsB",
-                            style = MaterialTheme.typography.titleSmall.tabular(),
-                            fontWeight = FontWeight.ExtraBold,
-                            color = TubikYellow,
-                            modifier = Modifier.padding(horizontal = 8.dp)
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                text = "${result.labelB} · B",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(9.dp)
-                                    .clip(CircleShape)
-                                    .background(TubikPeriwinkle)
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(10.dp)
-                            .clip(CircleShape)
-                            .background(ObsidianBg),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(aWeight)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(topStart = 50.dp, bottomStart = 50.dp))
-                                .background(TubikCoral)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .weight(bWeight)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(topEnd = 50.dp, bottomEnd = 50.dp))
-                                .background(TubikPeriwinkle)
-                        )
-                    }
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = result.labelA,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = result.labelB,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White,
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
 
-                // Concise summary
                 Text(
                     text = result.winnerSummary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextPrimary
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = Color.White
                 )
 
                 if (result.recommendation.isNotBlank()) {
-                    HorizontalDivider(color = HairlineBorder)
-                    Row(
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color.Black.copy(alpha = 0.22f)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CheckCircle,
-                            contentDescription = null,
-                            tint = TubikSage,
-                            modifier = Modifier
-                                .padding(top = 2.dp)
-                                .size(16.dp)
-                        )
                         Text(
                             text = result.recommendation,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White,
+                            modifier = Modifier.fillMaxWidth().padding(12.dp)
                         )
                     }
                 }
             }
         }
 
-        // Compact #222224 criteria rows with Coral/Periwinkle winning dots and tabular() values
-        if (result.criteria.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+        // Criteria Rows (IntrinsicSize.Max + fillMaxHeight for clean equal boxes)
+        result.criteria.forEach { criterion ->
+            CriterionRow(criterion = criterion)
+        }
+
+        // On-device Vision Comparison Strip
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = SurfaceCard,
+            border = BorderStroke(1.dp, HairlineBorder)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "KRİTER SKORLARI",
+                    text = "CİHAZ İÇİ ÖLÇÜMLER · ${result.aiEngineLabel}",
                     style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = TextSecondary
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = "${result.criteria.size} ölçüt",
-                    style = MaterialTheme.typography.labelSmall.tabular(),
-                    color = TextSecondary
-                )
-            }
-
-            result.criteria.forEachIndexed { idx, criterion ->
-                CompactCriterionRow(
-                    criterion = criterion,
-                    modifier = Modifier.tubikScrollReveal(idx + 1)
-                )
+                HorizontalDivider(color = HairlineBorder)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(
+                        text = "A Işık: %${result.visionA.brightnessScore} · OCR: ${result.visionA.ocrText.length}",
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        color = TextPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "B Işık: %${result.visionB.brightnessScore} · OCR: ${result.visionB.ocrText.length}",
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        color = TextPrimary,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun CompactCriterionRow(
-    criterion: CompareCriterion,
-    modifier: Modifier = Modifier
-) {
-    val winnerNorm = criterion.winner.trim()
-    val aWins = winnerNorm.equals("A", ignoreCase = true)
-    val bWins = winnerNorm.equals("B", ignoreCase = true)
-    val dotColor = when {
-        aWins -> TubikCoral
-        bWins -> TubikPeriwinkle
-        else -> TextSecondary
-    }
-    val winnerTag = when {
-        aWins -> "A"
-        bWins -> "B"
-        else -> "="
-    }
-
+private fun CriterionRow(criterion: CompareCriterion) {
+    val winner = normalizeWinner(criterion.winner)
     Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = SurfaceCard.copy(alpha = 0.86f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.11f))
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = SurfaceCard,
+        border = BorderStroke(1.dp, HairlineBorderStrong)
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 15.dp, vertical = 13.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp)
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Text(
+                    text = criterion.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = TextPrimary,
                     modifier = Modifier.weight(1f)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(9.dp)
-                            .clip(CircleShape)
-                            .background(dotColor)
-                    )
-                    Text(
-                        text = criterion.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
+                )
                 Surface(
                     shape = CircleShape,
-                    color = dotColor.copy(alpha = 0.20f)
+                    color = when (winner) {
+                        "A" -> TubikSage
+                        "B" -> TubikYellow
+                        else -> SurfaceElevated
+                    }
                 ) {
                     Text(
-                        text = winnerTag,
-                        style = MaterialTheme.typography.labelSmall.tabular(),
-                        fontWeight = FontWeight.ExtraBold,
-                        color = dotColor,
+                        text = when (winner) {
+                            "A" -> "A önde"
+                            "B" -> "B önde"
+                            else -> "Eşit"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (winner == "Eşit") TextSecondary else TubikInk,
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                     )
                 }
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Max),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 CriterionValueBox(
-                    side = "A",
+                    tag = "A",
                     value = criterion.valueA,
-                    isWinner = aWins,
-                    accent = TubikCoral,
-                    modifier = Modifier.weight(1f)
+                    isWinner = winner == "A",
+                    accent = TubikSage,
+                    modifier = Modifier.weight(1f).fillMaxHeight()
                 )
                 CriterionValueBox(
-                    side = "B",
+                    tag = "B",
                     value = criterion.valueB,
-                    isWinner = bWins,
-                    accent = TubikPeriwinkle,
-                    modifier = Modifier.weight(1f)
+                    isWinner = winner == "B",
+                    accent = TubikYellow,
+                    modifier = Modifier.weight(1f).fillMaxHeight()
                 )
             }
         }
@@ -871,7 +816,7 @@ private fun CompactCriterionRow(
 
 @Composable
 private fun CriterionValueBox(
-    side: String,
+    tag: String,
     value: String,
     isWinner: Boolean,
     accent: Color,
@@ -883,211 +828,21 @@ private fun CriterionValueBox(
             .background(if (isWinner) accent.copy(alpha = 0.14f) else ObsidianBg)
             .border(
                 width = 1.dp,
-                color = if (isWinner) accent.copy(alpha = 0.60f) else HairlineBorder,
+                color = if (isWinner) accent.copy(alpha = 0.55f) else HairlineBorder,
                 shape = RoundedCornerShape(12.dp)
             )
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(6.dp)
-                    .clip(CircleShape)
-                    .background(if (isWinner) accent else TextSecondary.copy(alpha = 0.45f))
-            )
-            Text(
-                text = side,
-                style = MaterialTheme.typography.labelSmall.tabular(),
-                fontWeight = FontWeight.Bold,
-                color = if (isWinner) accent else TextSecondary
-            )
-        }
+        Text(
+            text = tag,
+            style = MaterialTheme.typography.labelSmall.tabular(),
+            color = if (isWinner) accent else TextTertiary
+        )
         Text(
             text = value,
-            style = MaterialTheme.typography.bodySmall.tabular(),
-            fontWeight = if (isWinner) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (isWinner) Color.White else TextSecondary
+            style = MaterialTheme.typography.bodySmall,
+            color = TextPrimary
         )
-    }
-}
-
-@Composable
-private fun ComparePeriwinkleGuideCard(
-    hasA: Boolean,
-    hasB: Boolean,
-    hasGoal: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val steps = listOf(
-        Triple(
-            "01 · İki Fotoğraf Seç",
-            "Yukarıdaki A ve B yuvalarına kıyaslamak istediğin ürünleri, etiketleri veya seçenekleri yükle.",
-            hasA && hasB
-        ),
-        Triple(
-            "02 · Odağı Belirle",
-            "Örn. şeker oranı, malzeme kalitesi veya fiyat/performans odağını isteğe bağlı yaz.",
-            hasGoal
-        ),
-        Triple(
-            "03 · Objektif Skor Al",
-            "Aslen her kriteri A vs B puanlar, kazananı ve gerekçeli önerisini tek kartta sunar.",
-            false
-        )
-    )
-
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(26.dp),
-        color = TubikPeriwinkle,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = TubikYellow
-                ) {
-                    Text(
-                        text = "NASIL ÇALIŞIR?",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 0.7.sp,
-                        color = TubikInk,
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp)
-                    )
-                }
-                Text(
-                    text = "3 ADIMDA KARAR",
-                    style = MaterialTheme.typography.labelSmall.tabular(),
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.6.sp,
-                    color = Color.White.copy(alpha = 0.80f)
-                )
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                steps.forEachIndexed { idx, (title, subtitle, done) ->
-                    val badgeBg = when {
-                        done -> TubikYellow
-                        idx == 0 -> TubikCoral
-                        idx == 1 -> TubikIceBlue
-                        else -> Color.White
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color.White.copy(alpha = 0.14f))
-                            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(16.dp))
-                            .padding(horizontal = 13.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(11.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(26.dp)
-                                .clip(CircleShape)
-                                .background(badgeBg),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (done) {
-                                Icon(
-                                    imageVector = Icons.Rounded.CheckCircle,
-                                    contentDescription = "Hazır",
-                                    tint = TubikInk,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            } else {
-                                Text(
-                                    text = "0${idx + 1}",
-                                    style = MaterialTheme.typography.labelSmall.tabular().copy(
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.Black
-                                    ),
-                                    color = TubikInk
-                                )
-                            }
-                        }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color.White
-                            )
-                            Text(
-                                text = subtitle,
-                                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
-                                color = Color.White.copy(alpha = 0.86f)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CompareLoadingSkeleton() {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
-            color = SurfaceCard,
-            border = BorderStroke(1.dp, HairlineBorder)
-        ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                AslenShimmerBlock(
-                    modifier = Modifier
-                        .fillMaxWidth(0.28f)
-                        .height(18.dp),
-                    cornerRadius = 9.dp
-                )
-                AslenShimmerBlock(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(12.dp),
-                    cornerRadius = 6.dp
-                )
-                AslenShimmerBlock(
-                    modifier = Modifier
-                        .fillMaxWidth(0.84f)
-                        .height(14.dp),
-                    cornerRadius = 7.dp
-                )
-            }
-        }
-        repeat(2) {
-            AslenShimmerBlock(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(86.dp),
-                cornerRadius = 18.dp
-            )
-        }
     }
 }

@@ -1,166 +1,277 @@
 package com.aslen.app.export
 
 import android.content.Context
-import android.graphics.*
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.os.Build
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import android.text.TextUtils
 import com.aslen.app.model.AnalysisResult
 import com.aslen.app.model.MythVerdict
 import java.io.File
 import java.io.FileOutputStream
 
 /**
- * 1 Tık 1080x1350 PNG İnfografik Poster üreticisi (offline Android Canvas).
- * Sıcak editoryal kemik-kağıt (#F7F4EE), Aslen Zümrüt (#1F5E4B) ve Sıcak Kehribar (#C46D22).
+ * Offline 1080x1350 editorial PNG infographic poster generator.
+ * Uses dynamic badge sizing, crop-accurate pin projection, vertical overflow guards,
+ * and unique profile-scoped filenames so Coil never serves a stale poster.
  */
 class PosterGenerator(private val context: Context) {
+
+    private object PosterPalette {
+        val paper = Color.parseColor("#F7F4EE")
+        val paperWell = Color.parseColor("#EAE4D8")
+        val sage = Color.parseColor("#CBD5CD")
+        val ink = Color.parseColor("#101012")
+        val muted = Color.parseColor("#52565E")
+        val divider = Color.parseColor("#D8D2C5")
+        val pinFill = Color.parseColor("#B94A3E")
+        val track = Color.parseColor("#DCE3EE")
+        val indigo = Color.parseColor("#4349C6")
+        val verdictTrue = Color.parseColor("#166534")
+        val verdictPartial = Color.parseColor("#9A5207")
+        val verdictMyth = Color.parseColor("#A92B20")
+        val verdictInfo = Color.parseColor("#1E3A8A")
+    }
 
     fun generatePoster(result: AnalysisResult, bitmap: Bitmap?): File {
         val width = 1080
         val height = 1350
+        val maxContentBottom = height - 118f
+        val marginX = 64f
+        val contentWidth = width - (marginX * 2f).toInt()
+
         val outBmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(outBmp)
+        var drawBitmap: Bitmap? = null
+        try {
+            val canvas = Canvas(outBmp)
+            canvas.drawColor(PosterPalette.paper)
 
-        // Kemik-kağıt arka plan
-        canvas.drawColor(Color.parseColor("#F7F4EE"))
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        val emerald = Color.parseColor("#1F5E4B")
-        val amber = Color.parseColor("#C46D22")
-        val ink = Color.parseColor("#17191C")
-        val muted = Color.parseColor("#5C626B")
+            // Top accent band
+            paint.color = PosterPalette.ink
+            canvas.drawRect(0f, 0f, width.toFloat(), 14f, paint)
 
-        // Üst şerit
-        paint.color = emerald
-        canvas.drawRect(0f, 0f, width.toFloat(), 16f, paint)
+            // Brand header (measured tagline offset prevents overlap on OEM fonts)
+            val brandPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = PosterPalette.ink
+                textSize = 36f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                letterSpacing = 0.08f
+            }
+            val brandText = "ASLEN"
+            canvas.drawText(brandText, marginX, 82f, brandPaint)
 
-        // Marka başlığı
-        val brandPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = emerald
-            textSize = 36f
-            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
-        }
-        canvas.drawText("ASLEN", 64f, 84f, brandPaint)
+            val tagX = marginX + brandPaint.measureText(brandText) + 24f
+            val tagPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = PosterPalette.muted
+                textSize = 23f
+            }
+            val maxTagWidth = (width - marginX - tagX).toInt().coerceAtLeast(120)
+            val tagText = TextUtils.ellipsize(
+                "Her şeyin aslı · ${result.profileUsed.title}",
+                tagPaint,
+                maxTagWidth.toFloat(),
+                TextUtils.TruncateAt.END
+            ).toString()
+            canvas.drawText(tagText, tagX, 79f, tagPaint)
 
-        val tagPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = muted
-            textSize = 24f
-        }
-        canvas.drawText("Her şeyin aslı, tek karede · ${result.profileUsed.title}", 210f, 82f, tagPaint)
+            // Photo card + crop-accurate pins
+            val photoRect = RectF(marginX, 118f, width - marginX, 638f)
+            val validBitmap = bitmap != null && !bitmap.isRecycled && bitmap.width > 0 && bitmap.height > 0
+            if (validBitmap) {
+                val srcBmp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && bitmap!!.config == Bitmap.Config.HARDWARE) {
+                    bitmap.copy(Bitmap.Config.ARGB_8888, false).also { drawBitmap = it }
+                } else {
+                    bitmap!!
+                }
+                val srcRect = centerCropRect(srcBmp.width, srcBmp.height, photoRect.width(), photoRect.height())
+                val saveCount = canvas.save()
+                val clipPath = Path().apply { addRoundRect(photoRect, 28f, 28f, Path.Direction.CW) }
+                canvas.clipPath(clipPath)
+                canvas.drawBitmap(srcBmp, srcRect, photoRect, paint)
 
-        // Fotoğraf alanı + nesne pinleri
-        val photoRect = RectF(64f, 120f, width - 64f, 640f)
-        if (bitmap != null) {
-            val saveCount = canvas.save()
-            val clipPath = Path().apply { addRoundRect(photoRect, 28f, 28f, Path.Direction.CW) }
-            canvas.clipPath(clipPath)
-            val srcRect = centerCropRect(bitmap.width, bitmap.height, photoRect.width(), photoRect.height())
-            canvas.drawBitmap(bitmap, srcRect, photoRect, paint)
-            canvas.restoreToCount(saveCount)
-
-            // Nesne pinleri
-            result.vision.pins.take(4).forEach { pin ->
-                val px = photoRect.left + pin.normX * photoRect.width()
-                val py = photoRect.top + pin.normY * photoRect.height()
-                paint.color = Color.WHITE
-                canvas.drawCircle(px, py, 24f, paint)
-                paint.color = amber
-                canvas.drawCircle(px, py, 19f, paint)
+                // Project pins through centerCropRect so portrait/wide photos align accurately
                 val numPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = Color.WHITE
-                    textSize = 22f
+                    textSize = 21f
                     typeface = Typeface.DEFAULT_BOLD
                     textAlign = Paint.Align.CENTER
                 }
-                canvas.drawText("${pin.id}", px, py + 8f, numPaint)
+                val fontMetrics = numPaint.fontMetrics
+                val textOffsetY = -(fontMetrics.ascent + fontMetrics.descent) / 2f
+
+                result.vision.pins.take(4).forEach { pin ->
+                    val nx = pin.normX.takeIf { it.isFinite() } ?: return@forEach
+                    val ny = pin.normY.takeIf { it.isFinite() } ?: return@forEach
+                    val srcX = nx * srcBmp.width
+                    val srcY = ny * srcBmp.height
+                    if (srcX < srcRect.left || srcX > srcRect.right || srcY < srcRect.top || srcY > srcRect.bottom) {
+                        return@forEach
+                    }
+                    val px = photoRect.left + ((srcX - srcRect.left) / srcRect.width().coerceAtLeast(1)) * photoRect.width()
+                    val py = photoRect.top + ((srcY - srcRect.top) / srcRect.height().coerceAtLeast(1)) * photoRect.height()
+                    paint.color = Color.WHITE
+                    canvas.drawCircle(px, py, 24f, paint)
+                    paint.color = PosterPalette.pinFill
+                    canvas.drawCircle(px, py, 19f, paint)
+                    canvas.drawText("${pin.id}", px, py + textOffsetY, numPaint)
+                }
+                canvas.restoreToCount(saveCount)
+            } else {
+                paint.color = PosterPalette.sage
+                canvas.drawRoundRect(photoRect, 28f, 28f, paint)
+                val emptyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = PosterPalette.ink
+                    textSize = 34f
+                    typeface = Typeface.DEFAULT_BOLD
+                    textAlign = Paint.Align.CENTER
+                }
+                canvas.drawText("Metin & Veri Analizi", width / 2f, photoRect.centerY() + 12f, emptyPaint)
             }
-        } else {
-            paint.color = Color.parseColor("#EAE4D8")
-            canvas.drawRoundRect(photoRect, 28f, 28f, paint)
-            val emptyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = emerald
-                textSize = 34f
-                typeface = Typeface.DEFAULT_BOLD
-                textAlign = Paint.Align.CENTER
+
+            // Title (strict 2-3 lines budget)
+            var cursorY = 684f
+            val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = PosterPalette.ink
+                textSize = 44f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             }
-            canvas.drawText("Metin & Veri Bilimi Analizi", width / 2f, 390f, emptyPaint)
-        }
+            cursorY += drawWrapped(canvas, result.title, titlePaint, marginX, cursorY, contentWidth, maxLines = 2) + 18f
 
-        // Başlık
-        var cursorY = 690f
-        val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = ink
-            textSize = 46f
-            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
-        }
-        cursorY += drawWrapped(canvas, result.title, titlePaint, 64f, cursorY, width - 128) + 18f
-
-        // Özet
-        val summaryText = result.profileAdaptiveSummary[result.profileUsed.name] ?: result.oneLineSummary
-        val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = ink
-            textSize = 30f
-        }
-        cursorY += drawWrapped(canvas, summaryText, bodyPaint, 64f, cursorY, width - 128) + 28f
-
-        // Hurafe Damgası
-        val verdictColor = when (result.mythCheck.verdict) {
-            MythVerdict.TRUE -> Color.parseColor("#166534")
-            MythVerdict.PARTIAL -> Color.parseColor("#9A5207")
-            MythVerdict.MYTH -> Color.parseColor("#A92B20")
-            MythVerdict.INFO -> Color.parseColor("#1E4079")
-        }
-        paint.color = verdictColor
-        val badgeRect = RectF(64f, cursorY, 440f, cursorY + 56f)
-        canvas.drawRoundRect(badgeRect, 14f, 14f, paint)
-        val badgeText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = 26f
-            typeface = Typeface.DEFAULT_BOLD
-        }
-        canvas.drawText("Doğrulama: ${result.mythCheck.verdict.label}", 88f, cursorY + 37f, badgeText)
-        cursorY += 80f
-
-        // Kaggle Persentil Çubuğu
-        result.kaggleInsight?.let { k ->
-            val kTitle = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#1E4079")
-                textSize = 26f
-                typeface = Typeface.DEFAULT_BOLD
+            // Summary (strict 3 lines budget)
+            val summaryText = result.profileAdaptiveSummary[result.profileUsed.name] ?: result.oneLineSummary
+            val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = PosterPalette.ink
+                textSize = 29f
             }
-            canvas.drawText("Kaggle Kanıtı · ${k.slug} (${k.recordCount} kayıt)", 64f, cursorY, kTitle)
-            cursorY += 20f
+            cursorY += drawWrapped(canvas, summaryText, bodyPaint, marginX, cursorY, contentWidth, maxLines = 3) + 28f
 
-            val barBg = RectF(64f, cursorY, width - 64f, cursorY + 28f)
-            paint.color = Color.parseColor("#DCE3EE")
-            canvas.drawRoundRect(barBg, 14f, 14f, paint)
-
-            val fillRight = 64f + ((width - 128f) * (k.percentile / 100f))
-            paint.color = Color.parseColor("#1E4079")
-            canvas.drawRoundRect(RectF(64f, cursorY, fillRight, cursorY + 28f), 14f, 14f, paint)
-            cursorY += 58f
-
-            val kSub = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = muted
-                textSize = 24f
+            // Verdict badge with dynamic measured width
+            if (cursorY + 60f <= maxContentBottom) {
+                val verdictColor = when (result.mythCheck.verdict) {
+                    MythVerdict.TRUE -> PosterPalette.verdictTrue
+                    MythVerdict.PARTIAL -> PosterPalette.verdictPartial
+                    MythVerdict.MYTH -> PosterPalette.verdictMyth
+                    MythVerdict.INFO -> PosterPalette.verdictInfo
+                }
+                val badgePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    textSize = 25f
+                    typeface = Typeface.DEFAULT_BOLD
+                }
+                val badgeLabel = "Doğrulama: ${result.mythCheck.verdict.label}"
+                val maxBadgeWidth = (width - marginX * 2f)
+                val ellipsizedBadge = TextUtils.ellipsize(
+                    badgeLabel,
+                    badgePaint,
+                    maxBadgeWidth - 48f,
+                    TextUtils.TruncateAt.END
+                ).toString()
+                val badgeWidth = (badgePaint.measureText(ellipsizedBadge) + 48f).coerceAtMost(maxBadgeWidth)
+                paint.color = verdictColor
+                val badgeRect = RectF(marginX, cursorY, marginX + badgeWidth, cursorY + 56f)
+                canvas.drawRoundRect(badgeRect, 14f, 14f, paint)
+                val fm = badgePaint.fontMetrics
+                val baseline = badgeRect.centerY() - (fm.ascent + fm.descent) / 2f
+                canvas.drawText(ellipsizedBadge, marginX + 24f, baseline, badgePaint)
+                cursorY += 86f
             }
-            drawWrapped(canvas, "Persentil: %${k.percentile} · ${k.metricName}", kSub, 64f, cursorY, width - 128)
-        }
 
-        // Alt imza
-        paint.color = Color.parseColor("#DDD6C8")
-        canvas.drawLine(64f, height - 92f, width - 64f, height - 92f, paint)
-        val footPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = muted
-            textSize = 24f
-        }
-        canvas.drawText("aslen.app · ML Kit + Gemini Flash + Kaggle Veri Köprüsü", 64f, height - 46f, footPaint)
+            // Kaggle live metadata block (only drawn if vertical budget allows)
+            result.kaggleInsight?.let { k ->
+                if (cursorY + 112f <= maxContentBottom) {
+                    val kTitlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = PosterPalette.indigo
+                        textSize = 25f
+                        typeface = Typeface.DEFAULT_BOLD
+                    }
+                    val headerText = if (k.isLiveVerified) {
+                        "Canlı Kaggle · ${k.slug}"
+                    } else {
+                        "Kaggle · ${k.slug}"
+                    }
+                    val kHeaderHeight = drawWrapped(
+                        canvas,
+                        headerText,
+                        kTitlePaint,
+                        marginX,
+                        cursorY,
+                        contentWidth,
+                        maxLines = 1
+                    )
+                    cursorY += kHeaderHeight + 16f
 
-        val file = File(context.cacheDir, "aslen-poster-${result.id}.png")
-        FileOutputStream(file).use { outBmp.compress(Bitmap.CompressFormat.PNG, 95, it) }
-        outBmp.recycle()
-        return file
+                    val barBg = RectF(marginX, cursorY, width - marginX, cursorY + 26f)
+                    paint.color = PosterPalette.track
+                    canvas.drawRoundRect(barBg, 13f, 13f, paint)
+
+                    val fillRatio = when {
+                        k.isLiveVerified && k.usabilityRating > 0f -> k.usabilityRating.coerceIn(0f, 1f)
+                        k.percentile > 0 -> (k.percentile / 100f).coerceIn(0f, 1f)
+                        else -> 0.5f
+                    }
+                    val fillW = ((width - marginX * 2f) * fillRatio).coerceAtLeast(26f)
+                    paint.color = PosterPalette.indigo
+                    canvas.drawRoundRect(RectF(marginX, cursorY, (marginX + fillW).coerceAtMost(width - marginX), cursorY + 26f), 13f, 13f, paint)
+                    cursorY += 42f
+
+                    val kSubPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = PosterPalette.muted
+                        textSize = 23f
+                    }
+                    val summaryLine = if (k.isLiveVerified) {
+                        val score10 = String.format(java.util.Locale.US, "%.1f/10", k.usabilityRating * 10f)
+                        "${k.downloadCount} indirme · ${k.voteCount} oy · ${k.kernelCount} notebook · Skor $score10"
+                    } else {
+                        k.metricName.ifBlank { "Canlı Kaggle araması" }
+                    }
+                    if (cursorY + 34f <= maxContentBottom) {
+                        drawWrapped(
+                            canvas,
+                            summaryLine,
+                            kSubPaint,
+                            marginX,
+                            cursorY,
+                            contentWidth,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            // Footer
+            paint.color = PosterPalette.divider
+            canvas.drawLine(marginX, height - 92f, width - marginX, height - 92f, paint)
+            val footPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = PosterPalette.muted
+                textSize = 22f
+            }
+            val footerText = TextUtils.ellipsize(
+                "aslen.app · ${result.aiEngineLabel}",
+                footPaint,
+                contentWidth.toFloat(),
+                TextUtils.TruncateAt.END
+            ).toString()
+            canvas.drawText(footerText, marginX, height - 46f, footPaint)
+
+            if (!context.cacheDir.exists()) context.cacheDir.mkdirs()
+            val file = File(context.cacheDir, "aslen-poster-${result.id}-${result.profileUsed.name}.png")
+            FileOutputStream(file).use { outBmp.compress(Bitmap.CompressFormat.PNG, 95, it) }
+            return file
+        } finally {
+            drawBitmap?.let { if (!it.isRecycled) it.recycle() }
+            if (!outBmp.isRecycled) outBmp.recycle()
+        }
     }
 
     private fun drawWrapped(
@@ -169,12 +280,15 @@ class PosterGenerator(private val context: Context) {
         paint: TextPaint,
         x: Float,
         y: Float,
-        maxWidth: Int
+        maxWidth: Int,
+        maxLines: Int
     ): Float {
-        val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, maxWidth)
+        if (text.isBlank()) return 0f
+        val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, maxWidth.coerceAtLeast(1))
             .setAlignment(Layout.Alignment.ALIGN_NORMAL)
             .setLineSpacing(6f, 1f)
-            .setMaxLines(4)
+            .setEllipsize(TextUtils.TruncateAt.END)
+            .setMaxLines(maxLines)
             .build()
         canvas.save()
         canvas.translate(x, y)
@@ -184,16 +298,18 @@ class PosterGenerator(private val context: Context) {
     }
 
     private fun centerCropRect(srcW: Int, srcH: Int, dstW: Float, dstH: Float): Rect {
-        val srcRatio = srcW.toFloat() / srcH.toFloat()
-        val dstRatio = dstW / dstH
+        val safeSrcW = srcW.coerceAtLeast(1)
+        val safeSrcH = srcH.coerceAtLeast(1)
+        val srcRatio = safeSrcW.toFloat() / safeSrcH.toFloat()
+        val dstRatio = dstW.coerceAtLeast(1f) / dstH.coerceAtLeast(1f)
         return if (srcRatio > dstRatio) {
-            val newW = (srcH * dstRatio).toInt()
-            val left = (srcW - newW) / 2
-            Rect(left, 0, left + newW, srcH)
+            val newW = (safeSrcH * dstRatio).toInt().coerceIn(1, safeSrcW)
+            val left = (safeSrcW - newW) / 2
+            Rect(left, 0, left + newW, safeSrcH)
         } else {
-            val newH = (srcW / dstRatio).toInt()
-            val top = (srcH - newH) / 2
-            Rect(0, top, srcW, top + newH)
+            val newH = (safeSrcW / dstRatio).toInt().coerceIn(1, safeSrcH)
+            val top = (safeSrcH - newH) / 2
+            Rect(0, top, safeSrcW, top + newH)
         }
     }
 }

@@ -2,6 +2,7 @@ package com.aslen.app.data
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.util.AtomicFile
 import com.aslen.app.model.AnalysisResult
 import com.aslen.app.model.AppSettings
 import com.aslen.app.model.normalizeGeminiModel
@@ -17,54 +18,129 @@ class LocalHistoryStore(private val context: Context) {
         prettyPrint = true
     }
 
+    private val ioLock = Any()
     private val historyFile = File(context.filesDir, "aslen_history.json")
     private val settingsFile = File(context.filesDir, "aslen_settings.json")
     private val imagesDir = File(context.filesDir, "obs_images").apply { mkdirs() }
 
-    fun loadHistory(): List<AnalysisResult> {
+    fun loadHistory(): List<AnalysisResult> = synchronized(ioLock) {
         if (!historyFile.exists()) return emptyList()
         return runCatching {
-            json.decodeFromString<List<AnalysisResult>>(historyFile.readText())
-        }.getOrDefault(emptyList())
+            json.decodeFromString<List<AnalysisResult>>(AtomicFile(historyFile).readFully().toString(Charsets.UTF_8))
+        }.getOrElse {
+            runCatching {
+                json.decodeFromString<List<AnalysisResult>>(historyFile.readText(Charsets.UTF_8))
+            }.getOrDefault(emptyList())
+        }
     }
 
-    fun saveObservation(item: AnalysisResult): List<AnalysisResult> {
-        val current = loadHistory().filterNot { it.id == item.id }
-        val updated = (listOf(item) + current).take(60)
-        historyFile.writeText(json.encodeToString(updated))
-        return updated
+    fun saveObservation(item: AnalysisResult): List<AnalysisResult> = synchronized(ioLock) {
+        val existing = loadHistoryLocked()
+        val combined = listOf(item) + existing.filterNot { it.id == item.id }
+        val updated = combined.take(MAX_HISTORY_ITEMS)
+        val evicted = combined.drop(MAX_HISTORY_ITEMS)
+        writeAtomicText(historyFile, json.encodeToString(updated))
+        evicted.forEach { deleteImageSafe(it.imagePath) }
+        updated
     }
 
-    fun deleteObservation(id: String): List<AnalysisResult> {
-        val updated = loadHistory().filterNot { it.id == id }
-        historyFile.writeText(json.encodeToString(updated))
-        return updated
+    fun deleteObservation(id: String): List<AnalysisResult> = synchronized(ioLock) {
+        val existing = loadHistoryLocked()
+        val removed = existing.filter { it.id == id }
+        val updated = existing.filterNot { it.id == id }
+        writeAtomicText(historyFile, json.encodeToString(updated))
+        removed.forEach { deleteImageSafe(it.imagePath) }
+        updated
     }
 
     fun saveThumbnail(bitmap: Bitmap, id: String): String {
+        if (!imagesDir.exists()) imagesDir.mkdirs()
         val out = File(imagesDir, "obs_$id.jpg")
-        FileOutputStream(out).use { fos ->
+        val tmp = File(imagesDir, "obs_$id.jpg.tmp")
+        FileOutputStream(tmp).use { fos ->
             bitmap.compress(Bitmap.CompressFormat.JPEG, 82, fos)
+            fos.flush()
+        }
+        if (!tmp.renameTo(out)) {
+            tmp.copyTo(out, overwrite = true)
+            tmp.delete()
         }
         return out.absolutePath
     }
 
-    fun loadSettings(): AppSettings {
+    fun loadSettings(): AppSettings = synchronized(ioLock) {
         if (!settingsFile.exists()) return AppSettings()
         val loaded = runCatching {
-            json.decodeFromString<AppSettings>(settingsFile.readText())
-        }.getOrDefault(AppSettings())
+            json.decodeFromString<AppSettings>(AtomicFile(settingsFile).readFully().toString(Charsets.UTF_8))
+        }.getOrElse {
+            runCatching {
+                json.decodeFromString<AppSettings>(settingsFile.readText(Charsets.UTF_8))
+            }.getOrDefault(AppSettings())
+        }
         val normalized = normalizeGeminiModel(loaded.geminiModel)
-        return if (normalized != loaded.geminiModel) {
-            val migrated = loaded.copy(geminiModel = normalized)
-            runCatching { saveSettings(migrated) }
-            migrated
+        val migrated = if (normalized != loaded.geminiModel || !loaded.darkTheme) {
+            loaded.copy(geminiModel = normalized, darkTheme = true)
         } else {
             loaded
         }
+        if (migrated != loaded) {
+            runCatching { writeAtomicText(settingsFile, json.encodeToString(migrated)) }
+        }
+        migrated
     }
 
-    fun saveSettings(settings: AppSettings) {
-        settingsFile.writeText(json.encodeToString(settings))
+    fun saveSettings(settings: AppSettings) = synchronized(ioLock) {
+        writeAtomicText(settingsFile, json.encodeToString(settings.copy(darkTheme = true)))
+    }
+
+    fun cleanupTempCache() {
+        runCatching {
+            val cache = context.cacheDir ?: return
+            val cutoff = System.currentTimeMillis() - TEMP_CACHE_MAX_AGE_MS
+            cache.listFiles()?.forEach { file ->
+                val isTemp = file.name.startsWith("aslen_cam_") ||
+                    file.name.startsWith("aslen-poster-") ||
+                    file.name.startsWith("aslen-kaggle-dataset-")
+                if (isTemp && file.lastModified() < cutoff) {
+                    file.delete()
+                }
+            }
+        }
+    }
+
+    private fun loadHistoryLocked(): List<AnalysisResult> {
+        if (!historyFile.exists()) return emptyList()
+        return runCatching {
+            json.decodeFromString<List<AnalysisResult>>(AtomicFile(historyFile).readFully().toString(Charsets.UTF_8))
+        }.getOrDefault(emptyList())
+    }
+
+    private fun writeAtomicText(target: File, text: String) {
+        val atomic = AtomicFile(target)
+        var fos: FileOutputStream? = null
+        try {
+            fos = atomic.startWrite()
+            fos.write(text.toByteArray(Charsets.UTF_8))
+            fos.flush()
+            atomic.finishWrite(fos)
+        } catch (t: Throwable) {
+            if (fos != null) atomic.failWrite(fos)
+            throw t
+        }
+    }
+
+    private fun deleteImageSafe(path: String?) {
+        if (path.isNullOrBlank()) return
+        runCatching {
+            val f = File(path)
+            if (f.canonicalPath.startsWith(imagesDir.canonicalPath) && f.exists()) {
+                f.delete()
+            }
+        }
+    }
+
+    companion object {
+        private const val MAX_HISTORY_ITEMS = 60
+        private const val TEMP_CACHE_MAX_AGE_MS = 24L * 60L * 60L * 1000L
     }
 }

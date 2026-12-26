@@ -9,8 +9,7 @@ import androidx.compose.ui.unit.sp
 import com.aslen.app.R
 
 /**
- * Tall condensed display typeface (Barlow Condensed) matching the approved
- * Tubik editorial mockups for uppercase headings.
+ * Tall condensed display typeface (Barlow Condensed) for authoritative editorial headings.
  */
 val TubikDisplayFont = FontFamily(
     Font(R.font.barlow_condensed_semibold, FontWeight.SemiBold),
@@ -19,20 +18,14 @@ val TubikDisplayFont = FontFamily(
 )
 
 /**
- * Base tabular-numerals style for metrics, confidence scores, percentages,
- * timestamps, and Kaggle data readouts.
- */
-val TabularNumStyle: TextStyle = TextStyle(fontFeatureSettings = "tnum")
-
-/**
  * Applies tabular lining figures (`tnum`) to any [TextStyle] so aligned numbers
  * never jitter horizontally during animation or updates.
  */
 fun TextStyle.tabular(): TextStyle = this.copy(fontFeatureSettings = "tnum")
 
 /**
- * High-contrast editorial typography scale with tall condensed display headings,
- * readable sans-serif body line heights, and crisp uppercase-ready micro labels.
+ * High-craft editorial typography scale with generous leading for Turkish diacritics
+ * (İ, Ğ, Ü, Ö, Ş, Ç), proper weight hierarchy, and 11.sp minimum readable micro labels.
  */
 fun aslenTypography(scale: Float = 1f): Typography {
     val s = scale.coerceIn(0.85f, 1.45f)
@@ -40,85 +33,85 @@ fun aslenTypography(scale: Float = 1f): Typography {
         displayLarge = TextStyle(
             fontFamily = TubikDisplayFont,
             fontWeight = FontWeight.ExtraBold,
-            fontSize = (46f * s).sp,
-            lineHeight = (46f * s).sp,
-            letterSpacing = (-0.5f * s).sp
+            fontSize = (44f * s).sp,
+            lineHeight = (50f * s).sp,
+            letterSpacing = (-0.4f * s).sp
         ),
         displayMedium = TextStyle(
             fontFamily = TubikDisplayFont,
             fontWeight = FontWeight.ExtraBold,
-            fontSize = (38f * s).sp,
-            lineHeight = (40f * s).sp,
-            letterSpacing = (-0.4f * s).sp
+            fontSize = (36f * s).sp,
+            lineHeight = (42f * s).sp,
+            letterSpacing = (-0.3f * s).sp
         ),
         displaySmall = TextStyle(
             fontFamily = TubikDisplayFont,
             fontWeight = FontWeight.ExtraBold,
-            fontSize = (32f * s).sp,
-            lineHeight = (34f * s).sp,
-            letterSpacing = (-0.3f * s).sp
+            fontSize = (31f * s).sp,
+            lineHeight = (36f * s).sp,
+            letterSpacing = (-0.2f * s).sp
         ),
         headlineLarge = TextStyle(
             fontFamily = TubikDisplayFont,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.ExtraBold,
             fontSize = (28f * s).sp,
-            lineHeight = (31f * s).sp,
+            lineHeight = (33f * s).sp,
             letterSpacing = (-0.2f * s).sp
         ),
         headlineMedium = TextStyle(
             fontFamily = TubikDisplayFont,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = (26f * s).sp,
-            lineHeight = (28f * s).sp,
-            letterSpacing = (-0.2f * s).sp
+            fontWeight = FontWeight.Bold,
+            fontSize = (25f * s).sp,
+            lineHeight = (30f * s).sp,
+            letterSpacing = (-0.1f * s).sp
         ),
         headlineSmall = TextStyle(
             fontFamily = TubikDisplayFont,
             fontWeight = FontWeight.Bold,
             fontSize = (22f * s).sp,
-            lineHeight = (25f * s).sp,
-            letterSpacing = (-0.1f * s).sp
+            lineHeight = (27f * s).sp,
+            letterSpacing = 0.sp
         ),
         titleLarge = TextStyle(
             fontFamily = TubikDisplayFont,
             fontWeight = FontWeight.Bold,
             fontSize = (20f * s).sp,
-            lineHeight = (24f * s).sp,
+            lineHeight = (25f * s).sp,
             letterSpacing = 0.sp
         ),
         titleMedium = TextStyle(
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.SemiBold,
             fontSize = (15.5f * s).sp,
-            lineHeight = (21f * s).sp,
-            letterSpacing = (-0.15f * s).sp
+            lineHeight = (22f * s).sp,
+            letterSpacing = (-0.1f * s).sp
         ),
         titleSmall = TextStyle(
             fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.SemiBold,
             fontSize = (14f * s).sp,
-            lineHeight = (19f * s).sp,
-            letterSpacing = (-0.05f * s).sp
+            lineHeight = (20f * s).sp,
+            letterSpacing = 0.sp
         ),
         bodyLarge = TextStyle(
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
             fontSize = (15.5f * s).sp,
-            lineHeight = (24f * s).sp,
+            lineHeight = (24.5f * s).sp,
             letterSpacing = 0.sp
         ),
         bodyMedium = TextStyle(
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
             fontSize = (14f * s).sp,
-            lineHeight = (21f * s).sp,
+            lineHeight = (21.5f * s).sp,
             letterSpacing = 0.sp
         ),
         bodySmall = TextStyle(
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Normal,
             fontSize = (12.5f * s).sp,
-            lineHeight = (18f * s).sp,
+            lineHeight = (18.5f * s).sp,
             letterSpacing = 0.05.sp
         ),
         labelLarge = TextStyle(
@@ -133,14 +126,14 @@ fun aslenTypography(scale: Float = 1f): Typography {
             fontWeight = FontWeight.SemiBold,
             fontSize = (12f * s).sp,
             lineHeight = (16f * s).sp,
-            letterSpacing = 0.25.sp
+            letterSpacing = 0.2.sp
         ),
         labelSmall = TextStyle(
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.SemiBold,
-            fontSize = (10.5f * s).sp,
-            lineHeight = (14f * s).sp,
-            letterSpacing = 0.85.sp // crisp uppercase tracking
+            fontSize = (11f * s).sp,
+            lineHeight = (15f * s).sp,
+            letterSpacing = 0.6.sp
         )
     )
 }

@@ -70,4 +70,27 @@ class AslenModelsTest {
         val shortBytes = ByteArray(8)
         assertFalse(TurkishTtsManager.isWavContainer(shortBytes))
     }
+
+    @Test
+    fun modelValidationRejectsPathInjectionAndChecksRemoteEngine() {
+        assertTrue(isValidGeminiModelName("gemini-3.8-flash"))
+        assertTrue(isValidGeminiModelName("gemini-helium"))
+        assertFalse(isValidGeminiModelName("../secret"))
+        assertFalse(isValidGeminiModelName("bad model!"))
+        assertEquals("gemini-3.8-flash", normalizeGeminiModel("../../evil"))
+
+        assertFalse(AppSettings().hasRemoteEngine())
+        assertTrue(AppSettings(geminiApiKey = "test-key").hasRemoteEngine())
+        assertTrue(AppSettings().hasRemoteEngine(buildConfigWorker = "https://worker.example"))
+    }
+
+    @Test
+    fun kaggleLiveFieldsDeserializeWithSafeDefaults() {
+        val raw = """{"datasetId":"x/y","domain":"Test","slug":"x/y","url":"https://www.kaggle.com/datasets/x/y"}"""
+        val decoded = json.decodeFromString<KaggleInsight>(raw)
+        assertEquals("x/y", decoded.slug)
+        assertFalse(decoded.isLiveVerified)
+        assertEquals(0, decoded.downloadCount)
+        assertTrue(decoded.histogramBins.isEmpty())
+    }
 }

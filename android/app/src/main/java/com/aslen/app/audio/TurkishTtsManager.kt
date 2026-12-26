@@ -2,12 +2,17 @@ package com.aslen.app.audio
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.Build
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import android.util.Base64
+import android.util.Log
+import com.aslen.app.model.GEMINI_TTS_FALLBACK_MODEL
+import com.aslen.app.model.GEMINI_TTS_PRIMARY_MODEL
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +23,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -30,15 +38,26 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 class TurkishTtsManager(context: Context) {
 
     private val appContext = context.applicationContext
+    private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
 
     private val _isSpeaking = MutableStateFlow(false)
     val isSpeaking: StateFlow<Boolean> = _isSpeaking
 
+    private val _isSynthesizing = MutableStateFlow(false)
+    val isSynthesizing: StateFlow<Boolean> = _isSynthesizing
+
+    private val _statusMessage = MutableStateFlow<String?>(null)
+    val statusMessage: StateFlow<String?> = _statusMessage
+
     private val ttsScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val cacheMutex = Mutex()
+    private val playbackGeneration = AtomicLong(0L)
+
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(28, TimeUnit.SECONDS)
@@ -46,13 +65,21 @@ class TurkishTtsManager(context: Context) {
         .build()
 
     @Volatile
+    private var activeCall: Call? = null
+
+    @Volatile
     private var ready = false
     private var tts: TextToSpeech? = null
     private var mediaPlayer: MediaPlayer? = null
     private var activeSpeakJob: Job? = null
+    private var audioFocusRequest: AudioFocusRequest? = null
 
     private var pendingText: String? = null
     private var pendingRate: Float = 0.96f
+    private var pendingGeneration: Long = 0L
+
+    @Volatile
+    private var activeBatchPrefix: String? = null
 
     @Volatile
     private var lastUtteranceId: String? = null
@@ -75,6 +102,20 @@ class TurkishTtsManager(context: Context) {
     private val sentenceSplitRegex = Regex("(?<=[.!?])\\s+")
     private val sampleRateRegex = Regex("rate=(\\d+)")
 
+    private sealed interface SynthesisResult {
+        data class Success(
+            val audioBytes: ByteArray,
+            val sampleRateHz: Int,
+            val mimeType: String
+        ) : SynthesisResult
+
+        data class Failure(
+            val httpCode: Int?,
+            val message: String,
+            val retryable: Boolean
+        ) : SynthesisResult
+    }
+
     init {
         val listener = TextToSpeech.OnInitListener { status ->
             onTtsInit(status)
@@ -93,6 +134,10 @@ class TurkishTtsManager(context: Context) {
         } else {
             TextToSpeech(appContext, listener)
         }
+    }
+
+    fun consumeStatusMessage() {
+        _statusMessage.value = null
     }
 
     private fun onTtsInit(status: Int) {
@@ -121,26 +166,43 @@ class TurkishTtsManager(context: Context) {
 
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {
-                _isSpeaking.value = true
+                val prefix = activeBatchPrefix
+                if (prefix != null && utteranceId?.startsWith(prefix) == true) {
+                    _isSpeaking.value = true
+                }
             }
 
             override fun onDone(utteranceId: String?) {
                 if (utteranceId != null && utteranceId == lastUtteranceId) {
+                    abandonAudioFocus()
                     _isSpeaking.value = false
                 }
             }
 
             override fun onStop(utteranceId: String?, interrupted: Boolean) {
-                _isSpeaking.value = false
+                val prefix = activeBatchPrefix
+                if (prefix != null && utteranceId?.startsWith(prefix) == true) {
+                    abandonAudioFocus()
+                    _isSpeaking.value = false
+                }
             }
 
             override fun onError(utteranceId: String?, errorCode: Int) {
-                _isSpeaking.value = false
+                val prefix = activeBatchPrefix
+                if (prefix != null && utteranceId?.startsWith(prefix) == true) {
+                    abandonAudioFocus()
+                    _isSpeaking.value = false
+                    _statusMessage.value = "Cihaz sesi oynatılamadı (kod $errorCode)"
+                }
             }
 
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
-                _isSpeaking.value = false
+                val prefix = activeBatchPrefix
+                if (prefix != null && utteranceId?.startsWith(prefix) == true) {
+                    abandonAudioFocus()
+                    _isSpeaking.value = false
+                }
             }
         })
 
@@ -148,13 +210,15 @@ class TurkishTtsManager(context: Context) {
 
         val queuedText: String?
         val queuedRate: Float
+        val queuedGen: Long
         synchronized(this) {
             queuedText = pendingText
             queuedRate = pendingRate
+            queuedGen = pendingGeneration
             pendingText = null
         }
-        if (ready && !queuedText.isNullOrBlank()) {
-            speakWithAndroidTts(queuedText, queuedRate)
+        if (ready && !queuedText.isNullOrBlank() && queuedGen == playbackGeneration.get()) {
+            speakWithAndroidTts(queuedText, queuedRate, queuedGen)
         }
     }
 
@@ -162,6 +226,41 @@ class TurkishTtsManager(context: Context) {
         .setUsage(AudioAttributes.USAGE_MEDIA)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
         .build()
+
+    private fun requestAudioFocus() {
+        val manager = audioManager ?: return
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val req = audioFocusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                    .setAudioAttributes(buildSpeechAudioAttributes())
+                    .setOnAudioFocusChangeListener { focusChange ->
+                        if (focusChange == AudioManager.AUDIOFOCUS_LOSS ||
+                            focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
+                        ) {
+                            stop()
+                        }
+                    }
+                    .build()
+                    .also { audioFocusRequest = it }
+                manager.requestAudioFocus(req)
+            } else {
+                @Suppress("DEPRECATION")
+                manager.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+            }
+        }
+    }
+
+    private fun abandonAudioFocus() {
+        val manager = audioManager ?: return
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                audioFocusRequest?.let { manager.abandonAudioFocusRequest(it) }
+            } else {
+                @Suppress("DEPRECATION")
+                manager.abandonAudioFocus(null)
+            }
+        }
+    }
 
     private fun selectBestTurkishVoice(engine: TextToSpeech): Voice? {
         val allVoices = runCatching { engine.voices }.getOrNull().orEmpty()
@@ -171,7 +270,7 @@ class TurkishTtsManager(context: Context) {
         }
         if (turkishVoices.isEmpty()) return null
 
-        val ranked = turkishVoices.sortedWith(
+        return turkishVoices.sortedWith(
             compareBy<Voice> { voice ->
                 val idx = preferredVoiceOrder.indexOf(voice.name.lowercase(Locale.ROOT))
                 if (idx >= 0) idx else Int.MAX_VALUE
@@ -182,9 +281,7 @@ class TurkishTtsManager(context: Context) {
                     preferredVoiceTokens.any { token -> lowerName.contains(token) }
                 }
                 .thenBy { it.latency }
-        )
-
-        return ranked.firstOrNull()
+        ).firstOrNull()
     }
 
     fun speak(text: String, rate: Float = 0.96f) {
@@ -201,10 +298,11 @@ class TurkishTtsManager(context: Context) {
         if (cleaned.isBlank()) return
 
         stop()
+        val generation = playbackGeneration.get()
 
         val trimmedKey = apiKey.trim()
         if (trimmedKey.isBlank()) {
-            speakWithAndroidTts(cleaned, rate)
+            speakWithAndroidTts(cleaned, rate, generation)
             return
         }
 
@@ -212,80 +310,140 @@ class TurkishTtsManager(context: Context) {
         val effectiveStyle = style.trim().ifBlank { DEFAULT_SPEECH_STYLE }
         val cacheKey = "$effectiveStyle|$geminiText"
         val wavFile = File(appContext.cacheDir, GEMINI_TTS_CACHE_FILE)
+
+        _isSynthesizing.value = true
         _isSpeaking.value = true
 
         activeSpeakJob = ttsScope.launch {
             try {
-                if (lastSynthesizedKey == cacheKey && wavFile.exists() && wavFile.length() > 44L) {
-                    val cachedPlayed = playWavFile(wavFile, rate) { !isActive }
-                    if (cachedPlayed) {
-                        return@launch
-                    }
-                    lastSynthesizedKey = null
+                val cachedPlayable = cacheMutex.withLock {
+                    lastSynthesizedKey == cacheKey && wavFile.exists() && wavFile.length() > 44L
+                }
+                if (cachedPlayable && isActive && generation == playbackGeneration.get()) {
+                    _isSynthesizing.value = false
+                    val played = playAudioFile(wavFile, rate, generation)
+                    if (played) return@launch
+                    cacheMutex.withLock { lastSynthesizedKey = null }
                 }
 
-                var synthesized: SynthesizedAudio? = null
+                var selected: SynthesisResult.Success? = null
+                var lastFailure: SynthesisResult.Failure? = null
+
                 for (modelId in GEMINI_TTS_MODELS) {
-                    if (!isActive) return@launch
-                    synthesized = try {
-                        requestGemini38TtsAudio(
+                    if (!isActive || generation != playbackGeneration.get()) return@launch
+                    when (
+                        val result = requestGemini38TtsAudio(
                             modelId = modelId,
                             verbatimText = geminiText,
                             style = effectiveStyle,
                             apiKey = trimmedKey
                         )
-                    } catch (ce: CancellationException) {
-                        throw ce
-                    } catch (_: Throwable) {
-                        null
-                    }
-                    if (synthesized != null && synthesized.audioBytes.isNotEmpty()) {
-                        break
+                    ) {
+                        is SynthesisResult.Success -> {
+                            selected = result
+                            break
+                        }
+                        is SynthesisResult.Failure -> {
+                            lastFailure = result
+                            Log.w(TAG, "TTS $modelId failed (http=${result.httpCode}): ${result.message}")
+                            if (!result.retryable) break
+                        }
                     }
                 }
 
-                if (!isActive) return@launch
-                if (synthesized != null && synthesized.audioBytes.isNotEmpty()) {
-                    lastSynthesizedKey = null
-                    if (isWavContainer(synthesized.audioBytes)) {
-                        wavFile.writeBytes(synthesized.audioBytes)
-                    } else {
-                        writePcmAsWav(synthesized.audioBytes, synthesized.sampleRateHz, wavFile)
+                if (!isActive || generation != playbackGeneration.get()) return@launch
+
+                if (selected != null) {
+                    val mime = selected.mimeType.lowercase(Locale.ROOT)
+                    val targetFile = when {
+                        isWavContainer(selected.audioBytes) || mime.contains("wav") -> wavFile
+                        mime.contains("pcm") || mime.contains("l16") || mime.isBlank() -> wavFile
+                        mime.contains("mpeg") || mime.contains("mp3") -> File(appContext.cacheDir, "aslen_tts.mp3")
+                        mime.contains("ogg") || mime.contains("opus") -> File(appContext.cacheDir, "aslen_tts.ogg")
+                        else -> {
+                            Log.w(TAG, "Unsupported TTS mime type: $mime")
+                            null
+                        }
                     }
-                    lastSynthesizedKey = cacheKey
-                    if (!isActive) return@launch
-                    val played = playWavFile(wavFile, rate) { !isActive }
-                    if (played) {
-                        return@launch
+
+                    if (targetFile != null) {
+                        val written = writeAudioAtomically(selected, targetFile, mime, cacheKey)
+                        if (written && isActive && generation == playbackGeneration.get()) {
+                            _isSynthesizing.value = false
+                            val played = playAudioFile(targetFile, rate, generation)
+                            if (played) return@launch
+                            cacheMutex.withLock { lastSynthesizedKey = null }
+                        }
                     }
-                    lastSynthesizedKey = null
                 }
-                if (isActive) {
-                    _isSpeaking.value = false
-                    speakWithAndroidTts(cleaned, rate)
+
+                if (isActive && generation == playbackGeneration.get()) {
+                    _isSynthesizing.value = false
+                    if (lastFailure != null && lastFailure.httpCode in setOf(401, 403)) {
+                        _statusMessage.value = "Gemini ses anahtarı geçersiz; cihaz sesi kullanılıyor."
+                    } else if (lastFailure != null) {
+                        _statusMessage.value = "Gemini sesi yanıt vermedi; cihaz sesi kullanılıyor."
+                    }
+                    speakWithAndroidTts(cleaned, rate, generation)
                 }
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (_: Throwable) {
-                if (isActive) {
-                    _isSpeaking.value = false
-                    speakWithAndroidTts(cleaned, rate)
+            } catch (t: Throwable) {
+                Log.e(TAG, "TTS pipeline failed", t)
+                if (isActive && generation == playbackGeneration.get()) {
+                    _isSynthesizing.value = false
+                    _statusMessage.value = "Doğal ses açılamadı; cihaz sesi kullanılıyor."
+                    speakWithAndroidTts(cleaned, rate, generation)
+                }
+            } finally {
+                if (generation == playbackGeneration.get()) {
+                    _isSynthesizing.value = false
                 }
             }
         }
     }
 
-    private data class SynthesizedAudio(
-        val audioBytes: ByteArray,
-        val sampleRateHz: Int
-    )
+    private suspend fun writeAudioAtomically(
+        audio: SynthesisResult.Success,
+        targetFile: File,
+        mimeLower: String,
+        cacheKey: String
+    ): Boolean = cacheMutex.withLock {
+        val tempFile = File(targetFile.parentFile, "${targetFile.name}.tmp")
+        return@withLock runCatching {
+            when {
+                isWavContainer(audio.audioBytes) || mimeLower.contains("mpeg") || mimeLower.contains("mp3") ||
+                    mimeLower.contains("ogg") || mimeLower.contains("opus") -> {
+                    FileOutputStream(tempFile).use { fos ->
+                        fos.write(audio.audioBytes)
+                        fos.flush()
+                    }
+                }
+                else -> {
+                    writePcmAsWav(audio.audioBytes, audio.sampleRateHz, tempFile)
+                }
+            }
+            if (targetFile.exists()) targetFile.delete()
+            if (!tempFile.renameTo(targetFile)) {
+                tempFile.copyTo(targetFile, overwrite = true)
+                tempFile.delete()
+            }
+            lastSynthesizedKey = if (targetFile.name == GEMINI_TTS_CACHE_FILE) cacheKey else null
+            true
+        }.getOrElse { err ->
+            Log.e(TAG, "Failed writing TTS audio cache", err)
+            tempFile.delete()
+            lastSynthesizedKey = null
+            false
+        }
+    }
 
     private fun requestGemini38TtsAudio(
         modelId: String,
         verbatimText: String,
         style: String,
         apiKey: String
-    ): SynthesizedAudio? {
+    ): SynthesisResult {
         val bodyJson = JSONObject()
             .put("model", modelId)
             .put(
@@ -311,17 +469,12 @@ class TurkishTtsManager(context: Context) {
                         )
                 )
             )
-            .put(
-                "response_format",
-                JSONObject().put("type", "audio")
-            )
+            .put("response_format", JSONObject().put("type", "audio"))
             .put(
                 "generation_config",
                 JSONObject().put(
                     "speech_config",
-                    JSONArray().put(
-                        JSONObject().put("voice", GEMINI_VOICE_NAME)
-                    )
+                    JSONArray().put(JSONObject().put("voice", GEMINI_VOICE_NAME))
                 )
             )
 
@@ -331,44 +484,66 @@ class TurkishTtsManager(context: Context) {
             .post(bodyJson.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
 
-        httpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return null
-            val rawBody = response.body?.string().orEmpty()
-            if (rawBody.isBlank()) return null
+        val call = httpClient.newCall(request)
+        activeCall = call
+        return try {
+            call.execute().use { response ->
+                val rawBody = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    val retryable = response.code !in setOf(400, 401, 403)
+                    return SynthesisResult.Failure(
+                        httpCode = response.code,
+                        message = rawBody.take(160),
+                        retryable = retryable
+                    )
+                }
+                if (rawBody.isBlank()) {
+                    return SynthesisResult.Failure(response.code, "Empty TTS response", retryable = true)
+                }
 
-            val root = JSONObject(rawBody)
-            val steps = root.optJSONArray("steps") ?: return null
-            var selectedAudio: JSONObject? = null
-            var fallbackAudio: JSONObject? = null
+                val root = JSONObject(rawBody)
+                val steps = root.optJSONArray("steps")
+                    ?: return SynthesisResult.Failure(response.code, "Missing steps", retryable = true)
+                var selectedAudio: JSONObject? = null
+                var fallbackAudio: JSONObject? = null
 
-            for (s in 0 until steps.length()) {
-                val step = steps.optJSONObject(s) ?: continue
-                val isModelOutput = step.optString("type") == "model_output"
-                val contentArr = step.optJSONArray("content") ?: continue
-                for (c in 0 until contentArr.length()) {
-                    val item = contentArr.optJSONObject(c) ?: continue
-                    if (item.optString("type") == "audio" && item.optString("data").isNotBlank()) {
-                        if (isModelOutput) {
-                            selectedAudio = item
-                        } else {
-                            fallbackAudio = item
+                for (s in 0 until steps.length()) {
+                    val step = steps.optJSONObject(s) ?: continue
+                    val isModelOutput = step.optString("type") == "model_output"
+                    val contentArr = step.optJSONArray("content") ?: continue
+                    for (c in 0 until contentArr.length()) {
+                        val item = contentArr.optJSONObject(c) ?: continue
+                        if (item.optString("type") == "audio" && item.optString("data").isNotBlank()) {
+                            if (isModelOutput) selectedAudio = item else fallbackAudio = item
                         }
                     }
                 }
-            }
 
-            val audioBlock = selectedAudio ?: fallbackAudio ?: return null
-            val base64Data = audioBlock.optString("data", "")
-            if (base64Data.isBlank()) return null
-            val mimeType = audioBlock.optString("mime_type", audioBlock.optString("mimeType", "audio/wav"))
-            val sampleRate = sampleRateRegex.find(mimeType)
-                ?.groupValues?.getOrNull(1)?.toIntOrNull()
-                ?: DEFAULT_PCM_SAMPLE_RATE
-            val audioBytes = Base64.decode(base64Data, Base64.DEFAULT)
-            return if (audioBytes.isNotEmpty()) {
-                SynthesizedAudio(audioBytes = audioBytes, sampleRateHz = sampleRate)
-            } else {
-                null
+                val audioBlock = selectedAudio ?: fallbackAudio
+                    ?: return SynthesisResult.Failure(response.code, "No audio block", retryable = true)
+                val base64Data = audioBlock.optString("data", "")
+                if (base64Data.isBlank()) {
+                    return SynthesisResult.Failure(response.code, "Blank base64 audio", retryable = true)
+                }
+                val mimeType = audioBlock.optString("mime_type", audioBlock.optString("mimeType", ""))
+                val sampleRate = sampleRateRegex.find(mimeType)
+                    ?.groupValues?.getOrNull(1)?.toIntOrNull()
+                    ?: DEFAULT_PCM_SAMPLE_RATE
+                val audioBytes = Base64.decode(base64Data, Base64.DEFAULT)
+                if (audioBytes.isEmpty()) {
+                    SynthesisResult.Failure(response.code, "Decoded empty audio", retryable = true)
+                } else {
+                    SynthesisResult.Success(audioBytes = audioBytes, sampleRateHz = sampleRate, mimeType = mimeType)
+                }
+            }
+        } catch (t: Throwable) {
+            if (call.isCanceled()) {
+                throw CancellationException("TTS request cancelled")
+            }
+            SynthesisResult.Failure(httpCode = null, message = t.message.orEmpty().take(160), retryable = true)
+        } finally {
+            if (activeCall === call) {
+                activeCall = null
             }
         }
     }
@@ -395,8 +570,8 @@ class TurkishTtsManager(context: Context) {
             put('m'.code.toByte())
             put('t'.code.toByte())
             put(' '.code.toByte())
-            putInt(16) // PCM subchunk size
-            putShort(1.toShort()) // AudioFormat = 1 (PCM)
+            putInt(16)
+            putShort(1.toShort())
             putShort(channels.toShort())
             putInt(sampleRateHz)
             putInt(byteRate)
@@ -416,43 +591,64 @@ class TurkishTtsManager(context: Context) {
         }
     }
 
-    private fun playWavFile(wavFile: File, rate: Float, isCancelled: () -> Boolean = { false }): Boolean {
+    private fun playAudioFile(audioFile: File, rate: Float, generation: Long): Boolean {
+        var created: MediaPlayer? = null
         return runCatching {
-            val mp = MediaPlayer().apply {
-                setAudioAttributes(buildSpeechAudioAttributes())
-                setDataSource(wavFile.absolutePath)
-                setOnCompletionListener {
-                    releaseMediaPlayer()
-                    _isSpeaking.value = false
-                }
-                setOnErrorListener { _, _, _ ->
-                    releaseMediaPlayer()
-                    _isSpeaking.value = false
-                    true
-                }
-                prepare()
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    val clampedSpeed = rate.coerceIn(0.85f, 1.15f)
-                    if (kotlin.math.abs(clampedSpeed - 1.0f) >= 0.03f) {
-                        runCatching {
-                            playbackParams = playbackParams.setSpeed(clampedSpeed)
-                        }
+            val mp = MediaPlayer()
+            created = mp
+            mp.setAudioAttributes(buildSpeechAudioAttributes())
+            mp.setDataSource(audioFile.absolutePath)
+            mp.setOnCompletionListener { finished ->
+                synchronized(this) {
+                    if (mediaPlayer === finished) {
+                        releaseMediaPlayerLocked()
+                        abandonAudioFocus()
+                        _isSpeaking.value = false
                     }
                 }
             }
-            synchronized(this) {
-                if (isCancelled()) {
+            mp.setOnErrorListener { failed, _, _ ->
+                synchronized(this) {
+                    if (mediaPlayer === failed) {
+                        releaseMediaPlayerLocked()
+                        abandonAudioFocus()
+                        _isSpeaking.value = false
+                    }
+                }
+                true
+            }
+            mp.prepare()
+
+            val started = synchronized(this) {
+                if (generation != playbackGeneration.get()) {
                     runCatching { mp.release() }
-                    return false
+                    return@synchronized false
                 }
                 releaseMediaPlayerLocked()
+                requestAudioFocus()
                 mediaPlayer = mp
+                _isSpeaking.value = true
+                mp.start()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    val clampedSpeed = rate.coerceIn(0.85f, 1.15f)
+                    if (kotlin.math.abs(clampedSpeed - 1.0f) >= 0.03f) {
+                        runCatching { mp.playbackParams = mp.playbackParams.setSpeed(clampedSpeed) }
+                    }
+                }
+                true
             }
-            _isSpeaking.value = true
-            mp.start()
-            true
-        }.getOrElse {
-            releaseMediaPlayer()
+            started
+        }.getOrElse { err ->
+            Log.e(TAG, "MediaPlayer playback failed", err)
+            synchronized(this) {
+                if (mediaPlayer === created) {
+                    releaseMediaPlayerLocked()
+                } else {
+                    runCatching { created?.release() }
+                }
+                abandonAudioFocus()
+                _isSpeaking.value = false
+            }
             false
         }
     }
@@ -475,12 +671,13 @@ class TurkishTtsManager(context: Context) {
         runCatching { mp.release() }
     }
 
-    private fun speakWithAndroidTts(cleanedText: String, rate: Float) {
+    private fun speakWithAndroidTts(cleanedText: String, rate: Float, generation: Long) {
         val engine = tts ?: return
         if (!ready) {
             synchronized(this) {
                 pendingText = cleanedText
                 pendingRate = rate
+                pendingGeneration = generation
             }
             return
         }
@@ -488,21 +685,24 @@ class TurkishTtsManager(context: Context) {
         val chunks = splitIntoNaturalChunks(cleanedText)
         if (chunks.isEmpty()) return
 
-        engine.setSpeechRate(rate.coerceIn(0.82f, 1.12f))
+        requestAudioFocus()
+        engine.setSpeechRate(rate.coerceIn(0.82f, 1.18f))
         engine.setPitch(DEFAULT_PITCH)
 
-        val batchId = System.currentTimeMillis()
-        lastUtteranceId = "aslen_${batchId}_${chunks.lastIndex}"
+        val prefix = "aslen_${generation}_"
+        activeBatchPrefix = prefix
+        lastUtteranceId = "${prefix}${chunks.lastIndex}"
+        _isSpeaking.value = true
 
         chunks.forEachIndexed { index, chunk ->
             val queueMode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-            val utteranceId = "aslen_${batchId}_$index"
+            val utteranceId = "${prefix}$index"
             engine.speak(chunk, queueMode, null, utteranceId)
             if (index < chunks.lastIndex) {
                 engine.playSilentUtterance(
                     SENTENCE_PAUSE_MS,
                     TextToSpeech.QUEUE_ADD,
-                    "aslen_pause_${batchId}_$index"
+                    "${prefix}pause_$index"
                 )
             }
         }
@@ -541,7 +741,6 @@ class TurkishTtsManager(context: Context) {
         val rawSentences = text.split(sentenceSplitRegex)
             .map { it.trim() }
             .filter { it.isNotBlank() }
-
         if (rawSentences.isEmpty()) return emptyList()
 
         val sized = mutableListOf<String>()
@@ -560,9 +759,7 @@ class TurkishTtsManager(context: Context) {
                     sized.add(remaining.substring(0, cutIndex).trim().trimEnd(',', ';'))
                     remaining = remaining.substring(cutIndex).trim().trimStart(',', ';').trim()
                 }
-                if (remaining.isNotBlank()) {
-                    sized.add(remaining)
-                }
+                if (remaining.isNotBlank()) sized.add(remaining)
             }
         }
 
@@ -581,37 +778,40 @@ class TurkishTtsManager(context: Context) {
     }
 
     fun stop() {
+        playbackGeneration.incrementAndGet()
+        activeCall?.cancel()
+        activeCall = null
         activeSpeakJob?.cancel()
         activeSpeakJob = null
         releaseMediaPlayer()
+        abandonAudioFocus()
         synchronized(this) { pendingText = null }
+        activeBatchPrefix = null
         lastUtteranceId = null
         tts?.stop()
+        _isSynthesizing.value = false
         _isSpeaking.value = false
     }
 
     fun shutdown() {
-        activeSpeakJob?.cancel()
-        activeSpeakJob = null
+        stop()
         ttsScope.cancel()
-        releaseMediaPlayer()
-        synchronized(this) { pendingText = null }
-        lastUtteranceId = null
+        httpClient.dispatcher.cancelAll()
+        httpClient.connectionPool.evictAll()
         lastSynthesizedKey = null
         ready = false
-        tts?.stop()
         tts?.shutdown()
         tts = null
-        _isSpeaking.value = false
     }
 
     companion object {
+        private const val TAG = "TurkishTtsManager"
         private const val GOOGLE_TTS_PACKAGE = "com.google.android.tts"
         private const val GEMINI_INTERACTIONS_ENDPOINT =
             "https://generativelanguage.googleapis.com/v1beta/interactions"
         private val GEMINI_TTS_MODELS = listOf(
-            "gemini-3.8-flash-tts",
-            "gemini-3.8-flash-lite-tts"
+            GEMINI_TTS_PRIMARY_MODEL,
+            GEMINI_TTS_FALLBACK_MODEL
         )
         private const val GEMINI_VOICE_NAME = "Kore"
         private const val DEFAULT_SPEECH_STYLE = "warm, clear, natural Turkish narrator"

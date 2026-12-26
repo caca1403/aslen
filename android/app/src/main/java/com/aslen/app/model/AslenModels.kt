@@ -71,10 +71,10 @@ data class VisionSummary(
 
 @Serializable
 data class QuestionItem(
-    val question: String,
-    val shortAnswer30s: String,
-    val mediumAnswer: String,
-    val deepAnswer: String,
+    val question: String = "",
+    val shortAnswer30s: String = "",
+    val mediumAnswer: String = "",
+    val deepAnswer: String = "",
     val whatIfNot: String = "",
     val sources: List<String> = emptyList()
 )
@@ -96,29 +96,29 @@ data class MythCheck(
 
 @Serializable
 data class MlProblemCard(
-    val question: String,
-    val taskType: String,
-    val target: String,
-    val features: List<String>,
-    val suggestedModel: String,
-    val evaluationMetric: String
+    val question: String = "",
+    val taskType: String = "",
+    val target: String = "",
+    val features: List<String> = emptyList(),
+    val suggestedModel: String = "",
+    val evaluationMetric: String = ""
 )
 
 @Serializable
 data class DataScienceStep(
-    val phase: String,
-    val title: String,
-    val action: String,
-    val toolOrMethod: String
+    val phase: String = "",
+    val title: String = "",
+    val action: String = "",
+    val toolOrMethod: String = ""
 )
 
 @Serializable
 data class KaggleQueryExample(
-    val title: String,
-    val datasetSlug: String,
-    val howItIsQueried: String,
-    val codeSnippet: String,
-    val kaggleSearchUrl: String
+    val title: String = "",
+    val datasetSlug: String = "",
+    val howItIsQueried: String = "",
+    val codeSnippet: String = "",
+    val kaggleSearchUrl: String = ""
 )
 
 @Serializable
@@ -134,7 +134,15 @@ data class QuestionKaggleLink(
     val pythonSnippet: String = "",
     val projectNarrative: String = "",
     val stepByStepGuide: List<String> = emptyList(),
-    val expectedOutput: String = ""
+    val expectedOutput: String = "",
+    val voteCount: Int = 0,
+    val downloadCount: Int = 0,
+    val kernelCount: Int = 0,
+    val usabilityRating: Float = 0f,
+    val totalBytes: Long = 0L,
+    val licenseName: String = "",
+    val files: List<String> = emptyList(),
+    val isLiveVerified: Boolean = false
 )
 
 @Serializable
@@ -143,22 +151,31 @@ data class KaggleInsight(
     val domain: String,
     val slug: String,
     val url: String,
-    val recordCount: Int,
-    val metricName: String,
-    val unit: String,
-    val observedValue: Double,
-    val percentile: Int,
-    val histogramBins: List<Int>,
-    val binLabels: List<String>,
-    val highlightBinIndex: Int,
-    val interpretation: String,
+    val recordCount: Int = 0,
+    val metricName: String = "",
+    val unit: String = "",
+    val observedValue: Double = 0.0,
+    val percentile: Int = 0,
+    val histogramBins: List<Int> = emptyList(),
+    val binLabels: List<String> = emptyList(),
+    val highlightBinIndex: Int = 0,
+    val interpretation: String = "",
     val mlCards: List<MlProblemCard> = emptyList(),
     val projectTitle: String = "",
     val projectRoadmap: List<DataScienceStep> = emptyList(),
     val kaggleQueries: List<KaggleQueryExample> = emptyList(),
     val datasetOverview: String = "",
     val keyColumns: List<String> = emptyList(),
-    val questionDatasets: List<QuestionKaggleLink> = emptyList()
+    val questionDatasets: List<QuestionKaggleLink> = emptyList(),
+    val voteCount: Int = 0,
+    val downloadCount: Int = 0,
+    val kernelCount: Int = 0,
+    val usabilityRating: Float = 0f,
+    val totalBytes: Long = 0L,
+    val licenseName: String = "",
+    val files: List<String> = emptyList(),
+    val tags: List<String> = emptyList(),
+    val isLiveVerified: Boolean = false
 )
 
 @Serializable
@@ -198,11 +215,14 @@ data class CompareResult(
     val criteria: List<CompareCriterion>,
     val visionA: VisionSummary,
     val visionB: VisionSummary,
-    val aiEngineLabel: String
+    val aiEngineLabel: String,
+    val errorMessage: String? = null
 )
 
 const val DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
 const val FALLBACK_GEMINI_MODEL = "gemini-3.5-flash-lite"
+const val GEMINI_TTS_PRIMARY_MODEL = "gemini-3.8-flash-tts"
+const val GEMINI_TTS_FALLBACK_MODEL = "gemini-3.8-flash-lite-tts"
 
 val GEMINI_MODEL_PRESETS: List<String> = listOf(
     "gemini-3.8-flash",
@@ -220,9 +240,16 @@ private val LEGACY_GEMINI_MODELS: Set<String> = setOf(
     "gemini-3.5-flash"
 )
 
+private val GEMINI_MODEL_NAME_REGEX = Regex("^[a-zA-Z0-9._-]{3,64}$")
+
+fun isValidGeminiModelName(model: String): Boolean {
+    return GEMINI_MODEL_NAME_REGEX.matches(model.trim())
+}
+
 fun normalizeGeminiModel(raw: String?): String {
     val trimmed = raw?.trim().orEmpty()
     if (trimmed.isEmpty()) return DEFAULT_GEMINI_MODEL
+    if (!isValidGeminiModelName(trimmed)) return DEFAULT_GEMINI_MODEL
     return if (trimmed.lowercase() in LEGACY_GEMINI_MODELS) {
         DEFAULT_GEMINI_MODEL
     } else {
@@ -239,7 +266,14 @@ data class AppSettings(
     val autoSpeakElder: Boolean = true,
     val selectedProfile: UserProfile = UserProfile.QUICK_20S,
     val hasCompletedOnboarding: Boolean = false
-)
+) {
+    fun hasRemoteEngine(buildConfigKey: String = "", buildConfigWorker: String = ""): Boolean {
+        return geminiApiKey.trim().isNotBlank() ||
+            workerUrl.trim().isNotBlank() ||
+            buildConfigKey.trim().isNotBlank() ||
+            buildConfigWorker.trim().isNotBlank()
+    }
+}
 
 data class SampleScenario(
     val id: String,

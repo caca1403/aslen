@@ -7,7 +7,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -22,7 +21,7 @@ import com.aslen.app.model.MythVerdict
 import com.aslen.app.model.UserProfile
 
 /**
- * Dark-First Editorial semantic color tokens paired for contrast-safe rendering.
+ * Cohesive Dark Studio Editorial semantic color tokens paired for WCAG AA+ contrast.
  * Zero default Material 3 purple anywhere in this theme.
  */
 @Immutable
@@ -61,44 +60,19 @@ private val DarkSemanticColors = AslenSemanticColors(
     verifyPartialContainer = AmberContainerDark,
     onVerifyPartialContainer = AmberOnContainerDark,
     verifyMyth = MythCoral,
-    onVerifyMyth = Color(0xFF2F080A),
+    onVerifyMyth = Color(0xFF260906),
     verifyMythContainer = CoralContainerDark,
     onVerifyMythContainer = CoralOnContainerDark,
     kaggle = KaggleIceBlue,
     onKaggle = Color(0xFF041F30),
     kaggleContainer = IceBlueContainerDark,
     onKaggleContainer = IceBlueOnContainerDark,
-    codeSurface = Color(0xFF141414),
+    codeSurface = Color(0xFF121318),
     onCodeSurface = Color(0xFFE4E4E7),
     hairlineBorder = HairlineBorder,
     hairlineBorderStrong = HairlineBorderStrong,
     glassSurface = SurfaceGlass,
-    scrim = Color(0xB8141414)
-)
-
-private val LightSemanticColors = AslenSemanticColors(
-    verifyTrue = EmeraldInkLight,
-    onVerifyTrue = Color.White,
-    verifyTrueContainer = EmeraldContainerLight,
-    onVerifyTrueContainer = EmeraldOnContainerLight,
-    verifyPartial = AmberInkLight,
-    onVerifyPartial = Color.White,
-    verifyPartialContainer = AmberContainerLight,
-    onVerifyPartialContainer = AmberOnContainerLight,
-    verifyMyth = CoralInkLight,
-    onVerifyMyth = Color.White,
-    verifyMythContainer = CoralContainerLight,
-    onVerifyMythContainer = CoralOnContainerLight,
-    kaggle = IceBlueInkLight,
-    onKaggle = Color.White,
-    kaggleContainer = IceBlueContainerLight,
-    onKaggleContainer = IceBlueOnContainerLight,
-    codeSurface = Color(0xFF141418),
-    onCodeSurface = Color(0xFFE4E4E7),
-    hairlineBorder = LightBorder,
-    hairlineBorderStrong = LightBorderStrong,
-    glassSurface = LightSurfaceGlass,
-    scrim = Color(0x8009090B)
+    scrim = Color(0xCC101012)
 )
 
 val LocalAslenSemanticColors = staticCompositionLocalOf { DarkSemanticColors }
@@ -147,7 +121,7 @@ private val AslenDarkColorScheme = darkColorScheme(
     tertiaryContainer = IceBlueContainerDark,
     onTertiaryContainer = IceBlueOnContainerDark,
     error = MythCoral,
-    onError = Color(0xFF2F080A),
+    onError = Color(0xFF260906),
     errorContainer = CoralContainerDark,
     onErrorContainer = CoralOnContainerDark,
     background = ObsidianBg,
@@ -162,39 +136,7 @@ private val AslenDarkColorScheme = darkColorScheme(
     surfaceContainerLow = SurfaceCard,
     surfaceContainer = SurfaceCard,
     surfaceContainerHigh = SurfaceElevated,
-    surfaceContainerHighest = Color(0xFF323237)
-)
-
-private val AslenLightColorScheme = lightColorScheme(
-    primary = LightTextPrimary,
-    onPrimary = Color.White,
-    primaryContainer = LightSurfaceElevated,
-    onPrimaryContainer = LightTextPrimary,
-    secondary = EmeraldInkLight,
-    onSecondary = Color.White,
-    secondaryContainer = EmeraldContainerLight,
-    onSecondaryContainer = EmeraldOnContainerLight,
-    tertiary = IceBlueInkLight,
-    onTertiary = Color.White,
-    tertiaryContainer = IceBlueContainerLight,
-    onTertiaryContainer = IceBlueOnContainerLight,
-    error = CoralInkLight,
-    onError = Color.White,
-    errorContainer = CoralContainerLight,
-    onErrorContainer = CoralOnContainerLight,
-    background = LightBg,
-    onBackground = LightTextPrimary,
-    surface = LightBg,
-    onSurface = LightTextPrimary,
-    surfaceVariant = LightSurfaceElevated,
-    onSurfaceVariant = LightTextSecondary,
-    outline = LightBorderStrong,
-    outlineVariant = LightBorder,
-    surfaceContainerLowest = LightSurface,
-    surfaceContainerLow = LightSurface,
-    surfaceContainer = LightSurfaceElevated,
-    surfaceContainerHigh = Color(0xFFEBEBEE),
-    surfaceContainerHighest = Color(0xFFE4E4E7)
+    surfaceContainerHighest = Color(0xFF2E2E34)
 )
 
 /**
@@ -216,27 +158,26 @@ object AslenSpacing {
     val xl = 20.dp
     val xxl = 28.dp
     val screenHorizontal = 20.dp
-    val bottomClearance = 96.dp
+    val bottomClearance = 104.dp
 }
 
-private tailrec fun Context.findActivity(): Activity? = when (this) {
+tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
 }
 
 /**
- * Signature Aslen Dark-First Editorial Theme.
- * Uses deep obsidian surfaces with crisp 1.dp hairline borders and zero M3 purple tokens.
+ * Locked Dark Studio Editorial Theme.
+ * Keeps system chrome icons crisp light across all obsidian surfaces (individual
+ * light-backed flows like Onboarding override status bar icon appearance safely).
  */
 @Composable
 fun AslenTheme(
-    darkTheme: Boolean = true,
+    @Suppress("UNUSED_PARAMETER") darkTheme: Boolean = true,
     profile: UserProfile = UserProfile.QUICK_20S,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) AslenDarkColorScheme else AslenLightColorScheme
-    val semantic = if (darkTheme) DarkSemanticColors else LightSemanticColors
     val typography = aslenTypography(profile.fontScale)
 
     val view = LocalView.current
@@ -244,16 +185,16 @@ fun AslenTheme(
         SideEffect {
             val window = view.context.findActivity()?.window ?: return@SideEffect
             val insetsController = WindowCompat.getInsetsController(window, view)
-            insetsController.isAppearanceLightStatusBars = !darkTheme
-            insetsController.isAppearanceLightNavigationBars = !darkTheme
+            insetsController.isAppearanceLightStatusBars = false
+            insetsController.isAppearanceLightNavigationBars = false
         }
     }
 
     CompositionLocalProvider(
-        LocalAslenSemanticColors provides semantic
+        LocalAslenSemanticColors provides DarkSemanticColors
     ) {
         MaterialTheme(
-            colorScheme = colorScheme,
+            colorScheme = AslenDarkColorScheme,
             typography = typography,
             shapes = AslenShapes,
             content = content
