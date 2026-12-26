@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -40,6 +39,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -47,6 +47,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.VolumeUp
@@ -74,6 +75,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -690,6 +692,65 @@ private fun MainAnalysisView(
     }
 }
 
+/**
+ * Real stepped physical folder-tab silhouette: a raised left tab sloping smoothly via a C1
+ * cubic curve down into the right shoulder with rounded corners on all exterior edges.
+ */
+@Composable
+fun TubikFolderTabShape(
+    tabWidthFraction: Float = 0.48f,
+    tabHeightDp: Dp = 26.dp,
+    cornerRadiusDp: Dp = 20.dp
+): GenericShape {
+    val density = LocalDensity.current
+    return remember(tabWidthFraction, tabHeightDp, cornerRadiusDp, density) {
+        val tabHeightPx = with(density) { tabHeightDp.toPx() }
+        val cornerPx = with(density) { cornerRadiusDp.toPx() }
+        GenericShape { size, _ ->
+            val w = size.width
+            val h = size.height
+            if (w <= 0f || h <= 0f) return@GenericShape
+
+            val th = tabHeightPx.coerceIn(0f, (h * 0.36f).coerceAtLeast(0f))
+            val r = cornerPx.coerceIn(4f, minOf(w * 0.16f, (h - th) * 0.45f).coerceAtLeast(4f))
+            val tabEnd = (w * tabWidthFraction.coerceIn(0.30f, 0.70f))
+                .coerceIn(r * 1.6f, (w - r * 2.5f).coerceAtLeast(r * 1.6f))
+            val slopeW = (th * 1.15f).coerceIn(r * 0.6f, (w - tabEnd - r).coerceAtLeast(r * 0.6f))
+            val slopeStartX = (tabEnd - r * 0.35f).coerceAtLeast(r)
+            val slopeEndX = (tabEnd + slopeW).coerceAtMost(w - r)
+
+            // Start below top-left corner of raised tab
+            moveTo(0f, r)
+            // Top-left rounded corner
+            quadraticTo(0f, 0f, r, 0f)
+            // Top edge of raised left tab
+            lineTo(slopeStartX, 0f)
+            // Smooth S-curve sloping down from raised tab into right shoulder
+            cubicTo(
+                x1 = slopeStartX + (slopeEndX - slopeStartX) * 0.48f,
+                y1 = 0f,
+                x2 = slopeStartX + (slopeEndX - slopeStartX) * 0.52f,
+                y2 = th,
+                x3 = slopeEndX,
+                y3 = th
+            )
+            // Right shoulder top edge
+            lineTo(w - r, th)
+            // Top-right rounded corner of shoulder
+            quadraticTo(w, th, w, th + r)
+            // Right vertical edge
+            lineTo(w, h - r)
+            // Bottom-right rounded corner
+            quadraticTo(w, h, w - r, h)
+            // Bottom edge
+            lineTo(r, h)
+            // Bottom-left rounded corner
+            quadraticTo(0f, h, 0f, h - r)
+            close()
+        }
+    }
+}
+
 @Composable
 private fun TubikStackedQuestionsModule(
     resultId: String,
@@ -700,15 +761,24 @@ private fun TubikStackedQuestionsModule(
 ) {
     if (questions.isEmpty()) return
 
+    val trLocale = remember { Locale.forLanguageTag("tr-TR") }
     val folderQuestions = remember(questions) { questions.take(3) }
     var expandedIndex by remember(resultId) { mutableIntStateOf(0) }
     val depthByIndex = remember(resultId) { mutableStateMapOf<Int, Int>() }
 
-    val folderSpecs = listOf(
-        Triple(TubikCoral, Color.White, false),
-        Triple(TubikInk, Color.White, false),
-        Triple(TubikYellow, TubikInk, true)
+    val folderTabShape = TubikFolderTabShape(
+        tabWidthFraction = 0.48f,
+        tabHeightDp = 26.dp,
+        cornerRadiusDp = 20.dp
     )
+
+    // 01 Coral (#F66353), 02 Jet Black (#141414), 03 Mustard Yellow (#F8CE65)
+    val folderColors = listOf(
+        TubikCoral to TubikInk,
+        TubikInk to Color.White,
+        TubikYellow to TubikInk
+    )
+    val folderAngleTags = listOf("01 · MEKANİZMA", "02 · ETKİ", "03 · DERİN AÇI")
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -721,7 +791,7 @@ private fun TubikStackedQuestionsModule(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 4.dp),
@@ -733,84 +803,129 @@ private fun TubikStackedQuestionsModule(
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.4.sp
                     ),
-                    color = Color.White.copy(alpha = 0.80f)
+                    color = Color.White.copy(alpha = 0.82f)
                 )
                 Text(
                     text = "${folderQuestions.size} FARKLI AÇIDAN İNCELE",
-                    style = MaterialTheme.typography.titleMedium.copy(
+                    style = MaterialTheme.typography.titleLarge.copy(
                         fontWeight = FontWeight.Black,
-                        letterSpacing = 0.3.sp
+                        letterSpacing = 0.4.sp
                     ),
                     color = Color.White
                 )
             }
 
-            // 3 Overlapping Stacked Folder Cards
-            Box(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    folderQuestions.forEachIndexed { idx, q ->
-                        val (bgColor, fgColor, showArrowCircle) = folderSpecs[idx % folderSpecs.size]
-                        val isSelected = expandedIndex == idx
-                        val topOverlap = if (idx == 0) 0.dp else (-12).dp
-                        val numberTag = "0${idx + 1}"
+            // 3 Overlapping Real Stepped Folder-Tab Cards (negative spacing removes bottom dead gap)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy((-22).dp)
+            ) {
+                folderQuestions.forEachIndexed { idx, q ->
+                    val (bgColor, fgColor) = folderColors[idx % folderColors.size]
+                    val isDarkFolder = bgColor == TubikInk
+                    val isSelected = expandedIndex == idx
+                    val tagLabel = folderAngleTags.getOrElse(idx) { "0${idx + 1} · AÇI" }
 
-                        Surface(
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(folderTabShape)
+                            .pressScaleHaptic {
+                                expandedIndex = if (expandedIndex == idx) -1 else idx
+                            },
+                        shape = folderTabShape,
+                        color = bgColor,
+                        border = if (isSelected) {
+                            BorderStroke(1.8.dp, Color.White.copy(alpha = 0.92f))
+                        } else {
+                            BorderStroke(1.dp, Color.Black.copy(alpha = 0.16f))
+                        },
+                        shadowElevation = 0.dp,
+                        tonalElevation = 0.dp
+                    ) {
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .offset(y = topOverlap)
-                                .clip(RoundedCornerShape(22.dp))
-                                .pressScaleHaptic {
-                                    expandedIndex = if (expandedIndex == idx) -1 else idx
-                                },
-                            shape = RoundedCornerShape(22.dp),
-                            color = bgColor,
-                            border = if (isSelected) {
-                                BorderStroke(2.dp, Color.White.copy(alpha = 0.88f))
-                            } else {
-                                BorderStroke(1.dp, Color.Black.copy(alpha = 0.14f))
-                            },
-                            shadowElevation = 0.dp,
-                            tonalElevation = 0.dp
+                                .padding(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    top = 6.dp,
+                                    bottom = if (idx < folderQuestions.lastIndex) 34.dp else 18.dp
+                                ),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
+                            // Raised left tab pill tag
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(
-                                        start = 18.dp,
-                                        end = 14.dp,
-                                        top = 16.dp,
-                                        bottom = if (idx < folderQuestions.lastIndex) 24.dp else 16.dp
-                                    ),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Start,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = TubikInk,
+                                    border = if (isDarkFolder) {
+                                        BorderStroke(1.dp, Color.White.copy(alpha = 0.24f))
+                                    } else {
+                                        null
+                                    },
+                                    shadowElevation = 0.dp,
+                                    tonalElevation = 0.dp
+                                ) {
+                                    Text(
+                                        text = tagLabel,
+                                        style = MaterialTheme.typography.labelSmall.tabular().copy(
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            letterSpacing = 0.8.sp
+                                        ),
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+
+                            // Folder body: crisp condensed uppercase title + solid black circular ↗ on active folder
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "$numberTag · ${q.question}",
-                                    style = if (isElder) {
-                                        MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                                    } else {
-                                        MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
-                                    },
+                                    text = "0${idx + 1} · ${q.question.uppercase(trLocale)}",
+                                    style = MaterialTheme.typography.titleLarge.copy(
+                                        fontSize = if (isElder) 20.sp else 18.sp,
+                                        lineHeight = if (isElder) 24.sp else 22.sp,
+                                        fontWeight = FontWeight.Black,
+                                        letterSpacing = (-0.2).sp
+                                    ),
                                     color = fgColor,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
                                 )
 
-                                if (showArrowCircle) {
-                                    Spacer(Modifier.width(10.dp))
+                                if (isSelected) {
                                     Box(
                                         modifier = Modifier
-                                            .size(36.dp)
+                                            .size(40.dp)
                                             .clip(CircleShape)
-                                            .background(TubikInk),
+                                            .background(TubikInk)
+                                            .then(
+                                                if (isDarkFolder) {
+                                                    Modifier.border(1.5.dp, Color.White, CircleShape)
+                                                } else {
+                                                    Modifier
+                                                }
+                                            ),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                            contentDescription = "Açıyı aç",
+                                            imageVector = Icons.Rounded.NorthEast,
+                                            contentDescription = "Aktif açı",
                                             tint = Color.White,
-                                            modifier = Modifier.size(18.dp)
+                                            modifier = Modifier.size(19.dp)
                                         )
                                     }
                                 }

@@ -15,7 +15,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -66,14 +66,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -83,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import com.aslen.app.R
 import com.aslen.app.model.AppSettings
 import com.aslen.app.model.SampleScenario
 import com.aslen.app.model.UserProfile
@@ -95,6 +93,7 @@ import com.aslen.app.ui.theme.AslenSpacing
 import com.aslen.app.ui.theme.ObsidianBg
 import com.aslen.app.ui.theme.SurfaceCard
 import com.aslen.app.ui.theme.TubikCoral
+import com.aslen.app.ui.theme.TubikDisplayFont
 import com.aslen.app.ui.theme.TubikIceBlue
 import com.aslen.app.ui.theme.TubikInk
 import com.aslen.app.ui.theme.TubikSage
@@ -180,11 +179,11 @@ fun ExploreScreen(
             ) {
                 Text(
                     text = "ASLEN",
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontWeight = FontWeight.Black,
-                        fontSize = 24.sp,
-                        letterSpacing = 2.sp
-                    ),
+                    fontFamily = TubikDisplayFont,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 36.sp,
+                    lineHeight = 36.sp,
+                    letterSpacing = 0.5.sp,
                     color = Color.White
                 )
 
@@ -473,7 +472,7 @@ private fun TubikSageHeroCaptureCard(
     Surface(
         modifier = modifier,
         shape = cardShape,
-        color = TubikSage,
+        color = Color(0xFFCBD5CC),
         shadowElevation = 0.dp,
         tonalElevation = 0.dp
     ) {
@@ -481,34 +480,39 @@ private fun TubikSageHeroCaptureCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(22.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Custom Minimalist Dark-Ink Optical Viewfinder Canvas Illustration
+            // Pixel-matched Optical Viewfinder illustration on seamless #CBD5CC
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(142.dp),
+                    .height(124.dp),
                 contentAlignment = Alignment.Center
             ) {
-                OpticalViewfinderCanvas(
-                    modifier = Modifier.size(width = 216.dp, height = 136.dp)
+                Image(
+                    painter = painterResource(R.drawable.tubik_home_viewfinder),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxWidth(0.56f)
+                        .height(116.dp)
                 )
             }
 
-            // Editorial Title + Subtitle
+            // Editorial Title + 1-Line Subtitle
             AnimatedContent(
                 targetState = profile,
                 transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
                 label = "tubik_hero_copy"
             ) { _ ->
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         text = heroTitle,
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontWeight = FontWeight.Black,
-                            fontSize = 27.sp,
-                            letterSpacing = (-0.4).sp
-                        ),
+                        fontFamily = TubikDisplayFont,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 36.sp,
+                        lineHeight = 36.sp,
+                        letterSpacing = (-0.3).sp,
                         color = TubikInk,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -519,7 +523,7 @@ private fun TubikSageHeroCaptureCard(
                             fontWeight = FontWeight.Medium
                         ),
                         color = TubikInk.copy(alpha = 0.72f),
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -602,120 +606,6 @@ private fun TubikSageHeroCaptureCard(
                 }
             }
         }
-    }
-}
-
-/**
- * Custom minimalist dark-ink Optical Viewfinder Canvas illustration
- * with TubikCoral crosshair and TubikYellow corner dot.
- */
-@Composable
-private fun OpticalViewfinderCanvas(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val padX = 14.dp.toPx()
-        val padY = 10.dp.toPx()
-        val bracketLen = 22.dp.toPx()
-        val strokeW = 3.dp.toPx()
-
-        val left = padX
-        val right = w - padX
-        val top = padY
-        val bottom = h - padY
-        val cx = w / 2f
-        val cy = h / 2f
-
-        // 4 Crisp Viewfinder Corner Brackets in TubikInk (#141414)
-        val corners = Path().apply {
-            // Top-Left
-            moveTo(left, top + bracketLen)
-            lineTo(left, top)
-            lineTo(left + bracketLen, top)
-            // Top-Right
-            moveTo(right - bracketLen, top)
-            lineTo(right, top)
-            lineTo(right, top + bracketLen)
-            // Bottom-Left
-            moveTo(left, bottom - bracketLen)
-            lineTo(left, bottom)
-            lineTo(left + bracketLen, bottom)
-            // Bottom-Right
-            moveTo(right - bracketLen, bottom)
-            lineTo(right, bottom)
-            lineTo(right, bottom - bracketLen)
-        }
-        drawPath(
-            path = corners,
-            color = TubikInk,
-            style = Stroke(
-                width = strokeW,
-                cap = StrokeCap.Round,
-                join = StrokeJoin.Round
-            )
-        )
-
-        // Subtle outer optical reticle circle
-        val outerR = minOf(w, h) * 0.34f
-        drawCircle(
-            color = TubikInk,
-            radius = outerR,
-            center = Offset(cx, cy),
-            style = Stroke(width = 2.6.dp.toPx())
-        )
-        drawCircle(
-            color = Color.White.copy(alpha = 0.45f),
-            radius = outerR * 0.62f,
-            center = Offset(cx, cy),
-            style = Stroke(width = 1.8.dp.toPx())
-        )
-
-        // TubikCoral (#F66353) precision crosshair
-        val crossLen = outerR * 0.46f
-        val gap = 6.dp.toPx()
-        drawLine(
-            color = TubikCoral,
-            start = Offset(cx - crossLen, cy),
-            end = Offset(cx - gap, cy),
-            strokeWidth = 2.8.dp.toPx(),
-            cap = StrokeCap.Round
-        )
-        drawLine(
-            color = TubikCoral,
-            start = Offset(cx + gap, cy),
-            end = Offset(cx + crossLen, cy),
-            strokeWidth = 2.8.dp.toPx(),
-            cap = StrokeCap.Round
-        )
-        drawLine(
-            color = TubikCoral,
-            start = Offset(cx, cy - crossLen),
-            end = Offset(cx, cy - gap),
-            strokeWidth = 2.8.dp.toPx(),
-            cap = StrokeCap.Round
-        )
-        drawLine(
-            color = TubikCoral,
-            start = Offset(cx, cy + gap),
-            end = Offset(cx, cy + crossLen),
-            strokeWidth = 2.8.dp.toPx(),
-            cap = StrokeCap.Round
-        )
-        drawCircle(
-            color = TubikCoral,
-            radius = 3.5.dp.toPx(),
-            center = Offset(cx, cy)
-        )
-
-        // TubikYellow (#F8CE65) active sensor corner dot
-        val dotCenter = Offset(right - 14.dp.toPx(), top + 14.dp.toPx())
-        drawCircle(color = TubikYellow, radius = 7.dp.toPx(), center = dotCenter)
-        drawCircle(
-            color = TubikInk,
-            radius = 7.dp.toPx(),
-            center = dotCenter,
-            style = Stroke(width = 2.dp.toPx())
-        )
     }
 }
 

@@ -66,10 +66,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -79,6 +82,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -114,6 +118,7 @@ import com.aslen.app.ui.theme.TubikSage
 import com.aslen.app.ui.theme.TubikYellow
 import com.aslen.app.ui.theme.tabular
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 private val CodeCanvasBg = Color(0xFF141414)
@@ -557,7 +562,12 @@ fun KaggleWorkbenchSection(
         }
 
         // -------------------------------------------------------------------
-        // 3. Expandable Panel: Dağılım + 4 Aşamalı Yol Haritası + Python Kodu
+        // 3. Signature Coral Red (#F66353) KAGGLE DAĞILIMI Hatched + Dotted Card
+        // -------------------------------------------------------------------
+        TubikDistributionSection(insight = insight)
+
+        // -------------------------------------------------------------------
+        // 4. Expandable Panel: 4 Aşamalı Yol Haritası + Çalıştırılabilir Python Kodu
         // -------------------------------------------------------------------
         Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -595,7 +605,7 @@ fun KaggleWorkbenchSection(
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(
-                                text = "DAĞILIM · YOL HARİTASI · PYTHON",
+                                text = "YOL HARİTASI · PYTHON STÜDYOSU",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = TubikIceBlue
@@ -632,12 +642,8 @@ fun KaggleWorkbenchSection(
                     ) {
                         HorizontalDivider(color = HairlineBorder)
 
-                        // A. Dağılım (Distribution Histogram + Metrics)
-                        TubikDistributionSection(insight = insight)
-
-                        // B. 4 Aşamalı Yol Haritası
+                        // A. 4 Aşamalı Yol Haritası
                         if (insight.projectRoadmap.isNotEmpty()) {
-                            HorizontalDivider(color = HairlineBorder)
                             TubikRoadmapSection(
                                 steps = insight.projectRoadmap,
                                 completedSteps = completedSteps,
@@ -664,9 +670,11 @@ fun KaggleWorkbenchSection(
                             )
                         }
 
-                        // C. Çalıştırılabilir Python Kodu with 1-tap TubikIceBlue "Kodu Kopyala"
+                        // B. Çalıştırılabilir Python Kodu with 1-tap TubikIceBlue "Kodu Kopyala"
                         if (activePythonCode.isNotBlank()) {
-                            HorizontalDivider(color = HairlineBorder)
+                            if (insight.projectRoadmap.isNotEmpty()) {
+                                HorizontalDivider(color = HairlineBorder)
+                            }
                             TubikPythonCodePanel(
                                 title = activeLink?.datasetTitle?.ifBlank { activeQueryFallback?.title ?: "Başlangıç Python Kodu" }
                                     ?: (activeQueryFallback?.title ?: "Başlangıç Python Kodu"),
@@ -982,6 +990,7 @@ private fun DrawScope.drawDomainMotif(datasetId: String, ink: Color) {
 
 @Composable
 private fun TubikDistributionSection(insight: KaggleInsight) {
+    val trLocale = remember { Locale.forLanguageTag("tr-TR") }
     val formattedObserved = remember(insight.observedValue) {
         if (insight.observedValue % 1.0 == 0.0) {
             insight.observedValue.toInt().toString()
@@ -992,152 +1001,314 @@ private fun TubikDistributionSection(insight: KaggleInsight) {
     val formattedRecords = remember(insight.recordCount) {
         formatCompactCount(insight.recordCount)
     }
-    val bins = insight.histogramBins
-    val maxBin = remember(bins) { (bins.maxOrNull() ?: 1).coerceAtLeast(1) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // 3 compact metric pills
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            DistributionStatPill(
-                label = insight.unit.ifBlank { "GÖZLENEN" }.uppercase(Locale.forLanguageTag("tr-TR")),
-                value = formattedObserved,
-                accent = TubikCoral,
-                modifier = Modifier.weight(1f)
-            )
-            DistributionStatPill(
-                label = "PERSENTİL",
-                value = "%${insight.percentile}",
-                accent = TubikYellow,
-                modifier = Modifier.weight(1f)
-            )
-            DistributionStatPill(
-                label = "KAYIT",
-                value = formattedRecords,
-                accent = TubikIceBlue,
-                modifier = Modifier.weight(1f)
-            )
+    // Normalize any histogram size to exactly 7 visual columns (P1..P7)
+    val (sevenFractions, highlightIdx) = remember(
+        insight.histogramBins,
+        insight.highlightBinIndex,
+        insight.percentile
+    ) {
+        val raw = insight.histogramBins
+        val colCount = 7
+        if (raw.isEmpty()) {
+            val peak = ((insight.percentile / 100f) * (colCount - 1)).roundToInt().coerceIn(0, colCount - 1)
+            val fallback = List(colCount) { idx ->
+                val dist = kotlin.math.abs(idx - peak)
+                (0.92f - dist * 0.14f).coerceIn(0.24f, 0.94f)
+            }
+            fallback to peak
+        } else {
+            val resampled = List(colCount) { idx ->
+                if (raw.size == colCount) {
+                    raw[idx].toFloat()
+                } else {
+                    val srcPos = idx.toFloat() * (raw.size - 1).coerceAtLeast(0) / (colCount - 1)
+                    val lo = srcPos.toInt().coerceIn(0, raw.lastIndex)
+                    val hi = (lo + 1).coerceIn(0, raw.lastIndex)
+                    val t = srcPos - lo
+                    raw[lo] * (1f - t) + raw[hi] * t
+                }
+            }
+            val maxVal = (resampled.maxOrNull() ?: 1f).coerceAtLeast(1f)
+            val fractions = resampled.map { (it / maxVal).coerceIn(0.20f, 0.94f) }
+            val mappedPeak = if (raw.size <= 1) {
+                ((insight.percentile / 100f) * (colCount - 1)).roundToInt().coerceIn(0, colCount - 1)
+            } else {
+                val clampedRaw = insight.highlightBinIndex.coerceIn(0, raw.lastIndex)
+                ((clampedRaw.toFloat() / raw.lastIndex.toFloat()) * (colCount - 1))
+                    .roundToInt()
+                    .coerceIn(0, colCount - 1)
+            }
+            fractions to mappedPeak
         }
+    }
 
-        if (bins.isNotEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(ObsidianBg)
-                    .border(1.dp, HairlineBorder, RoundedCornerShape(16.dp))
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+    val badgeLabel = remember(formattedObserved, insight.unit, formattedRecords) {
+        val unitText = insight.unit.trim()
+        if (unitText.isNotBlank()) {
+            "$formattedObserved $unitText · $formattedRecords KAYIT".uppercase(trLocale)
+        } else {
+            "$formattedRecords KAYIT"
+        }
+    }
+
+    // Horizontal alignment bias keeps the floating PİK pill directly over highlightIdx without edge clipping
+    val calloutBias = ((highlightIdx.toFloat() / 6f) * 2f - 1f).coerceIn(-1f, 1f)
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(26.dp),
+        color = TubikCoral,
+        border = BorderStroke(1.dp, TubikInk.copy(alpha = 0.16f)),
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Condensed uppercase KAGGLE DAĞILIMI header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Text(
+                    text = "KAGGLE DAĞILIMI",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 0.6.sp
+                    ),
+                    color = TubikInk,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (insight.metricName.isNotBlank()) {
                     Text(
-                        text = insight.metricName.ifBlank { "VERİ DAĞILIMI" }.uppercase(Locale.forLanguageTag("tr-TR")),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary,
+                        text = insight.metricName.uppercase(trLocale),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.6.sp
+                        ),
+                        color = TubikInk.copy(alpha = 0.72f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = "Ölçüm Konumu",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                        color = TubikCoral
+                        modifier = Modifier.padding(start = 10.dp)
                     )
                 }
+            }
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(84.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.Bottom
+            // Giant condensed %XX metric (44.sp, ExtraBold) + solid Jet Black #141414 pill badge
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "%${insight.percentile}",
+                    style = MaterialTheme.typography.displaySmall.tabular().copy(
+                        fontSize = 44.sp,
+                        lineHeight = 46.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-1.2).sp
+                    ),
+                    color = TubikInk,
+                    maxLines = 1,
+                    softWrap = false
+                )
+
+                Surface(
+                    shape = CircleShape,
+                    color = TubikInk,
+                    shadowElevation = 0.dp,
+                    tonalElevation = 0.dp
                 ) {
-                    bins.forEachIndexed { idx, value ->
-                        val fraction = (value.toFloat() / maxBin.toFloat()).coerceIn(0.10f, 1f)
-                        val isHighlighted = idx == insight.highlightBinIndex
-                        val barColor = if (isHighlighted) TubikCoral else TubikIceBlue.copy(alpha = 0.42f)
+                    Text(
+                        text = badgeLabel,
+                        style = MaterialTheme.typography.labelSmall.tabular().copy(
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.5.sp
+                        ),
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+            }
 
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Bottom
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .fillMaxHeight(fraction)
-                                    .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
-                                    .background(barColor)
+            // Floating Solid Jet Black #141414 Callout Pill ("PİK: %XX") above the highlighted bar
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
+                contentAlignment = BiasAlignment(horizontalBias = calloutBias, verticalBias = 0f)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = TubikInk,
+                    shadowElevation = 0.dp,
+                    tonalElevation = 0.dp
+                ) {
+                    Text(
+                        text = "PİK: %${insight.percentile}",
+                        style = MaterialTheme.typography.labelSmall.tabular().copy(
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 0.6.sp
+                        ),
+                        color = Color.White,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            // Custom Compose Canvas: 7-column rounded vertical bar chart
+            // 1. Diagonal 45° hatched tracks behind every bar (#141414 at 0.20f alpha)
+            // 2. Dotted halftone pattern inside non-highlighted bars + 1.5.dp #141414 outline
+            // 3. Highlighted active bar filled with Muted Sage (#CBD5CD) + 1.5.dp #141414 outline
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(166.dp)
+                    .semantics {
+                        contentDescription = "Kaggle dağılım grafiği, yüzde ${insight.percentile} pik konumu"
+                    }
+            ) {
+                val colCount = 7
+                val gapPx = 8.dp.toPx()
+                val colWidth = ((size.width - gapPx * (colCount - 1)) / colCount).coerceAtLeast(8f)
+                val cornerPx = 12.dp.toPx().coerceAtMost(colWidth * 0.45f)
+                val cornerRadius = CornerRadius(cornerPx, cornerPx)
+                val outlineStroke = Stroke(width = 1.5.dp.toPx())
+                val trackBorderStroke = Stroke(width = 1.dp.toPx())
+                val hatchSpacing = 7.dp.toPx()
+                val hatchStrokeWidth = 1.2.dp.toPx()
+                val dotSpacing = 6.dp.toPx()
+                val dotRadius = 1.35.dp.toPx()
+                val chartHeight = size.height
+
+                for (i in 0 until colCount) {
+                    val left = i * (colWidth + gapPx)
+                    val trackRect = Rect(left, 0f, left + colWidth, chartHeight)
+                    val trackPath = Path().apply {
+                        addRoundRect(RoundRect(trackRect, cornerRadius))
+                    }
+
+                    // Layer 1: Diagonal 45° hatched column track
+                    clipPath(trackPath) {
+                        var offsetX = -chartHeight
+                        while (offsetX < colWidth + chartHeight) {
+                            drawLine(
+                                color = TubikInk.copy(alpha = 0.20f),
+                                start = Offset(left + offsetX, chartHeight),
+                                end = Offset(left + offsetX + chartHeight, 0f),
+                                strokeWidth = hatchStrokeWidth
                             )
+                            offsetX += hatchSpacing
                         }
                     }
-                }
+                    drawRoundRect(
+                        color = TubikInk.copy(alpha = 0.16f),
+                        topLeft = Offset(left, 0f),
+                        size = Size(colWidth, chartHeight),
+                        cornerRadius = cornerRadius,
+                        style = trackBorderStroke
+                    )
 
-                if (insight.binLabels.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                    // Layer 2 & 3: Vertical bar
+                    val fraction = sevenFractions[i].coerceIn(0.20f, 0.94f)
+                    val barHeight = (chartHeight * fraction).coerceAtLeast(colWidth * 0.72f)
+                    val barTop = (chartHeight - barHeight).coerceAtLeast(0f)
+                    val barRect = Rect(left, barTop, left + colWidth, chartHeight)
+                    val barPath = Path().apply {
+                        addRoundRect(RoundRect(barRect, cornerRadius))
+                    }
+
+                    if (i == highlightIdx) {
+                        // Highlighted active bar: solid Muted Sage (#CBD5CD) + 1.5.dp #141414 outline
+                        drawRoundRect(
+                            color = TubikSage,
+                            topLeft = Offset(left, barTop),
+                            size = Size(colWidth, barHeight),
+                            cornerRadius = cornerRadius
+                        )
+                        drawRoundRect(
+                            color = TubikInk,
+                            topLeft = Offset(left, barTop),
+                            size = Size(colWidth, barHeight),
+                            cornerRadius = cornerRadius,
+                            style = outlineStroke
+                        )
+                    } else {
+                        // Non-highlighted bar: solid Coral base + staggered halftone dot pattern + 1.5.dp #141414 outline
+                        drawRoundRect(
+                            color = TubikCoral,
+                            topLeft = Offset(left, barTop),
+                            size = Size(colWidth, barHeight),
+                            cornerRadius = cornerRadius
+                        )
+                        clipPath(barPath) {
+                            var rowIdx = 0
+                            var y = barTop + dotSpacing * 0.65f
+                            while (y < chartHeight - dotRadius) {
+                                val stagger = if (rowIdx % 2 == 1) dotSpacing * 0.5f else 0f
+                                var x = left + dotSpacing * 0.5f + stagger
+                                while (x < left + colWidth - dotRadius) {
+                                    drawCircle(
+                                        color = TubikInk.copy(alpha = 0.78f),
+                                        radius = dotRadius,
+                                        center = Offset(x, y)
+                                    )
+                                    x += dotSpacing
+                                }
+                                y += dotSpacing
+                                rowIdx++
+                            }
+                        }
+                        drawRoundRect(
+                            color = TubikInk,
+                            topLeft = Offset(left, barTop),
+                            size = Size(colWidth, barHeight),
+                            cornerRadius = cornerRadius,
+                            style = outlineStroke
+                        )
+                    }
+                }
+            }
+
+            // Clean bottom P1..P7 labels with maxLines = 1
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                for (i in 0 until 7) {
+                    val isPeak = i == highlightIdx
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = insight.binLabels.first(),
-                            style = MaterialTheme.typography.labelSmall.tabular().copy(fontSize = 10.sp),
-                            color = TextTertiary
-                        )
-                        if (insight.binLabels.size >= 3) {
-                            Text(
-                                text = insight.binLabels[insight.binLabels.size / 2],
-                                style = MaterialTheme.typography.labelSmall.tabular().copy(fontSize = 10.sp),
-                                color = TextTertiary
-                            )
-                        }
-                        Text(
-                            text = insight.binLabels.last(),
-                            style = MaterialTheme.typography.labelSmall.tabular().copy(fontSize = 10.sp),
-                            color = TextTertiary
+                            text = "P${i + 1}",
+                            style = MaterialTheme.typography.labelSmall.tabular().copy(
+                                fontSize = 11.sp,
+                                fontWeight = if (isPeak) FontWeight.Black else FontWeight.Bold,
+                                letterSpacing = 0.2.sp
+                            ),
+                            color = if (isPeak) TubikInk else TubikInk.copy(alpha = 0.70f),
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun DistributionStatPill(
-    label: String,
-    value: String,
-    accent: Color,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(ObsidianBg)
-            .border(1.dp, HairlineBorder, RoundedCornerShape(14.dp))
-            .padding(horizontal = 10.dp, vertical = 9.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-            color = accent,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleSmall.tabular(),
-            fontWeight = FontWeight.Bold,
-            color = TextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 

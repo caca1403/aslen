@@ -2,9 +2,21 @@ package com.aslen.app.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.aslen.app.R
+
+/**
+ * Tall condensed display typeface (Barlow Condensed) matching the approved
+ * Tubik editorial mockups for uppercase headings.
+ */
+val TubikDisplayFont = FontFamily(
+    Font(R.font.barlow_condensed_semibold, FontWeight.SemiBold),
+    Font(R.font.barlow_condensed_bold, FontWeight.Bold),
+    Font(R.font.barlow_condensed_extrabold, FontWeight.ExtraBold)
+)
 
 /**
  * Base tabular-numerals style for metrics, confidence scores, percentages,
@@ -19,60 +31,60 @@ val TabularNumStyle: TextStyle = TextStyle(fontFeatureSettings = "tnum")
 fun TextStyle.tabular(): TextStyle = this.copy(fontFeatureSettings = "tnum")
 
 /**
- * High-contrast editorial typography scale with tight display tracking,
- * readable body line heights, and crisp uppercase-ready micro labels.
+ * High-contrast editorial typography scale with tall condensed display headings,
+ * readable sans-serif body line heights, and crisp uppercase-ready micro labels.
  */
 fun aslenTypography(scale: Float = 1f): Typography {
     val s = scale.coerceIn(0.85f, 1.45f)
     return Typography(
         displayLarge = TextStyle(
-            fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.Bold,
-            fontSize = (42f * s).sp,
+            fontFamily = TubikDisplayFont,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = (46f * s).sp,
             lineHeight = (46f * s).sp,
-            letterSpacing = (-1.26f * s).sp
+            letterSpacing = (-0.5f * s).sp
         ),
         displayMedium = TextStyle(
-            fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.Bold,
-            fontSize = (36f * s).sp,
+            fontFamily = TubikDisplayFont,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = (38f * s).sp,
             lineHeight = (40f * s).sp,
-            letterSpacing = (-1.08f * s).sp
+            letterSpacing = (-0.4f * s).sp
         ),
         displaySmall = TextStyle(
-            fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.Black,
-            fontSize = (30f * s).sp,
-            lineHeight = (34f * s).sp,
-            letterSpacing = (-0.8f * s).sp
-        ),
-        headlineLarge = TextStyle(
-            fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = (26f * s).sp,
-            lineHeight = (31f * s).sp,
-            letterSpacing = (-0.65f * s).sp
-        ),
-        headlineMedium = TextStyle(
-            fontFamily = FontFamily.SansSerif,
+            fontFamily = TubikDisplayFont,
             fontWeight = FontWeight.ExtraBold,
-            fontSize = (24f * s).sp,
-            lineHeight = (28f * s).sp,
-            letterSpacing = (-0.8f * s).sp
-        ),
-        headlineSmall = TextStyle(
-            fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = (19f * s).sp,
-            lineHeight = (24f * s).sp,
+            fontSize = (32f * s).sp,
+            lineHeight = (34f * s).sp,
             letterSpacing = (-0.3f * s).sp
         ),
+        headlineLarge = TextStyle(
+            fontFamily = TubikDisplayFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = (28f * s).sp,
+            lineHeight = (31f * s).sp,
+            letterSpacing = (-0.2f * s).sp
+        ),
+        headlineMedium = TextStyle(
+            fontFamily = TubikDisplayFont,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = (26f * s).sp,
+            lineHeight = (28f * s).sp,
+            letterSpacing = (-0.2f * s).sp
+        ),
+        headlineSmall = TextStyle(
+            fontFamily = TubikDisplayFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = (22f * s).sp,
+            lineHeight = (25f * s).sp,
+            letterSpacing = (-0.1f * s).sp
+        ),
         titleLarge = TextStyle(
-            fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = (18f * s).sp,
+            fontFamily = TubikDisplayFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = (20f * s).sp,
             lineHeight = (24f * s).sp,
-            letterSpacing = (-0.25f * s).sp
+            letterSpacing = 0.sp
         ),
         titleMedium = TextStyle(
             fontFamily = FontFamily.SansSerif,
