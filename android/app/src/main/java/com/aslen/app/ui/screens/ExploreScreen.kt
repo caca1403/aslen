@@ -56,17 +56,20 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -75,12 +78,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -97,9 +101,8 @@ import com.aslen.app.model.AnalysisResult
 import com.aslen.app.model.AppSettings
 import com.aslen.app.model.UserProfile
 import com.aslen.app.ui.components.AnalysisShimmerSkeleton
+import com.aslen.app.ui.components.Aslen3DModelStage
 import com.aslen.app.ui.components.AslenPrimaryButton
-import com.aslen.app.ui.components.AslenSecondaryButton
-import com.aslen.app.ui.components.AslenViewfinderMark
 import com.aslen.app.ui.components.QuickApiSettingsSheet
 import com.aslen.app.ui.components.TubikAtmosphericBackdrop
 import com.aslen.app.ui.components.TubikCircleIconButton
@@ -133,6 +136,7 @@ fun ExploreScreen(
     analyzeStepIndex: Int,
     analyzeStepText: String,
     history: List<AnalysisResult>,
+    autoLaunchCameraToken: Int = 0,
     onSelectProfile: (UserProfile) -> Unit,
     onSaveSettings: (AppSettings) -> Unit,
     onAnalyzeImage: (Uri, String) -> Unit,
@@ -148,11 +152,19 @@ fun ExploreScreen(
     val scope = rememberCoroutineScope()
     val isChild = activeProfile == UserProfile.CHILD
     val isElder = activeProfile == UserProfile.ELDER_60
+    val heroAccent = if (isChild) TubikYellow else TubikSage
 
     var queryText by rememberSaveable { mutableStateOf("") }
     var pendingCameraUriStr by rememberSaveable { mutableStateOf<String?>(null) }
+    var lastHandledCameraToken by rememberSaveable { mutableIntStateOf(autoLaunchCameraToken) }
     var showModeSheet by remember { mutableStateOf(false) }
     var showQuickApiSheet by remember { mutableStateOf(false) }
+
+    val heroScrollParallax by remember {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset.toFloat() else 280f
+        }
+    }
 
     val hasBuildConfigRemote = BuildConfig.GEMINI_API_KEY.isNotBlank() || BuildConfig.WORKER_URL.isNotBlank()
     val isConnected = settings.hasRemoteEngine(BuildConfig.GEMINI_API_KEY, BuildConfig.WORKER_URL)
@@ -198,6 +210,15 @@ fun ExploreScreen(
     val requestCamera: () -> Unit = {
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         if (granted) launchCamera() else cameraPermLauncher.launch(Manifest.permission.CAMERA)
+    }
+
+    LaunchedEffect(autoLaunchCameraToken) {
+        if (autoLaunchCameraToken > lastHandledCameraToken) {
+            lastHandledCameraToken = autoLaunchCameraToken
+            if (!isAnalyzing) {
+                requestCamera()
+            }
+        }
     }
 
     // Native Turkish voice-to-text input (zero extra permissions required!)
@@ -259,7 +280,7 @@ fun ExploreScreen(
     ) {
         TubikAtmosphericBackdrop(
             backdropResId = R.drawable.vibe_hero_lens_3d,
-            accentColor = TubikSage
+            accentColor = heroAccent
         )
 
         LazyColumn(
@@ -273,11 +294,11 @@ fun ExploreScreen(
                 start = AslenSpacing.screenHorizontal,
                 end = AslenSpacing.screenHorizontal,
                 top = 12.dp,
-                bottom = 112.dp
+                bottom = 128.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(22.dp)
         ) {
-            // Top Brand Bar
+            // Top Brand Bar (Open, borderless obsidian studio header)
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -294,7 +315,7 @@ fun ExploreScreen(
                         Text(
                             text = activeProfile.title,
                             style = MaterialTheme.typography.labelSmall,
-                            color = TubikSage,
+                            color = heroAccent,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -303,6 +324,8 @@ fun ExploreScreen(
                     TubikCircleIconButton(
                         icon = if (isConnected) Icons.Rounded.CloudDone else Icons.Rounded.CloudOff,
                         contentDescription = if (isConnected) "AI bağlantısı aktif" else "AI bağlantısını ayarla",
+                        containerColor = Color.Transparent,
+                        borderColor = HairlineBorder,
                         contentColor = if (isConnected) ScienceEmerald else TubikYellow,
                         showDot = !isConnected,
                         dotColor = TubikYellow,
@@ -311,97 +334,115 @@ fun ExploreScreen(
                     TubikCircleIconButton(
                         icon = Icons.Rounded.Tune,
                         contentDescription = "Anlatım modunu değiştir",
+                        containerColor = Color.Transparent,
+                        borderColor = HairlineBorder,
                         onClick = { showModeSheet = true }
                     )
                 }
             }
 
-            // Hero Optical Stage (Pure Compose crisp reticle + clear dual CTAs)
+            // Open 3D Optical Hero Stage (floating model_camera on right + strong editorial typography left)
             item {
-                Surface(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .tubikScrollReveal(0),
-                    shape = RoundedCornerShape(24.dp),
-                    color = SurfaceCard,
-                    border = BorderStroke(1.dp, HairlineBorderStrong)
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = if (isChild) "MERAK ET, ÇEK, ÖĞREN" else "FOTOĞRAF · DOĞRULA · VERİ",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TubikSage,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = when {
-                                        isChild -> "Dünyayı merakla keşfet."
-                                        isElder -> "Fotoğraf çekin, sadeçe anlatalım."
-                                        else -> "Gerçeğini sadeçe gör."
-                                    },
-                                    style = MaterialTheme.typography.displaySmall,
-                                    color = TextPrimary,
-                                    maxLines = 2
-                                )
-                                Text(
-                                    text = when {
-                                        isChild -> "Bir şeyin fotoğrafını çek veya sesle sor."
-                                        isElder -> "Etiket, bitki veya soruyu yazın ya da söyleyin."
-                                        else -> "Cihaz içi okuma, kaynaklı kontrol ve canlı Kaggle araması."
-                                    },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = TextSecondary,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        // Right-floating 3D optical camera stage
+                        Aslen3DModelStage(
+                            modelRes = if (isChild) R.drawable.model_magnifier else R.drawable.model_camera,
+                            contentDescription = if (isChild) "Keşif büyüteci" else "Optik analiz kamerası",
+                            size = 186.dp,
+                            glowColor = heroAccent,
+                            baseRotationY = -10f,
+                            parallaxOffsetY = heroScrollParallax,
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                        )
 
-                            AslenViewfinderMark(
-                                modifier = Modifier.size(84.dp),
-                                accentColor = TubikSage,
-                                secondaryColor = TubikIceBlue
+                        // Left editorial headline overlapping gracefully with soft legibility fade
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth(0.68f)
+                                .padding(vertical = 8.dp)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        0f to ObsidianBg.copy(alpha = 0.0f),
+                                        1f to Color.Transparent
+                                    )
+                                ),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = if (isChild) "MERAK ET · ÇEK · ÖĞREN" else "OPTİK · DOĞRULA · VERİ",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = heroAccent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = when {
+                                    isChild -> "Dünyayı merakla keşfet."
+                                    isElder -> "Fotoğraf çekin, sade anlatalım."
+                                    else -> "Gerçeğini sadece gör."
+                                },
+                                style = MaterialTheme.typography.displayMedium,
+                                color = TextPrimary,
+                                maxLines = 3
+                            )
+                            Text(
+                                text = when {
+                                    isChild -> "Bir fotoğraf çek ya da soruyu sesle sor."
+                                    isElder -> "Etiket, bitki veya soruyu yazın ya da söyleyin."
+                                    else -> "Cihaz içi okuma, kaynaklı doğrulama ve canlı Kaggle akışı."
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextSecondary,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
+                    }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        AslenPrimaryButton(
+                            text = "Kamera ile Tara",
+                            icon = Icons.Rounded.CameraAlt,
+                            enabled = !isAnalyzing,
+                            onClick = requestCamera,
+                            modifier = Modifier.weight(1.25f)
+                        )
+                        TextButton(
+                            onClick = {
+                                galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            },
+                            enabled = !isAnalyzing,
+                            modifier = Modifier.heightIn(min = 48.dp)
                         ) {
-                            AslenPrimaryButton(
-                                text = "Kamera",
-                                icon = Icons.Rounded.CameraAlt,
-                                enabled = !isAnalyzing,
-                                onClick = requestCamera,
-                                modifier = Modifier.weight(1f)
+                            Icon(
+                                imageVector = Icons.Rounded.PhotoLibrary,
+                                contentDescription = null,
+                                tint = heroAccent,
+                                modifier = Modifier.size(18.dp)
                             )
-                            AslenSecondaryButton(
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
                                 text = "Galeri",
-                                icon = Icons.Rounded.PhotoLibrary,
-                                enabled = !isAnalyzing,
-                                onClick = {
-                                    galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                },
-                                modifier = Modifier.weight(1f)
+                                style = MaterialTheme.typography.labelLarge,
+                                color = TextPrimary
                             )
                         }
                     }
                 }
             }
 
-            // Live Analyzing Skeleton OR Text + Voice Prompt Composer
+            // Open Hairline Prompt Composer OR Live Analyzing Skeleton (Zero card-in-card!)
             item {
                 AnimatedContent(
                     targetState = isAnalyzing,
@@ -415,93 +456,104 @@ fun ExploreScreen(
                             onCancel = onCancelAnalysis
                         )
                     } else {
-                        Surface(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .tubikScrollReveal(1),
-                            shape = RoundedCornerShape(20.dp),
-                            color = SurfaceCard,
-                            border = BorderStroke(1.dp, HairlineBorderStrong)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            HorizontalDivider(color = HairlineBorder)
+                            Text(
+                                text = if (isChild) "VEYA SORUNU YAZ / SÖYLE" else "SORU VEYA İDDİA SOR",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextTertiary,
+                                modifier = Modifier.padding(top = 6.dp)
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(
-                                    text = if (isChild) "Veya soruyu yaz / söyle" else "Soru veya iddia sor",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = TextPrimary
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp),
+                                    contentAlignment = Alignment.CenterStart
                                 ) {
-                                    OutlinedTextField(
+                                    if (queryText.isEmpty()) {
+                                        Text(
+                                            text = if (isChild) "Örn: Kuşlar nasıl uçar?" else "Örn: Limonlu su yağ yakar mı?",
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = TextTertiary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    BasicTextField(
                                         value = queryText,
                                         onValueChange = { queryText = it },
-                                        placeholder = {
-                                            Text(
-                                                if (isChild) "Örn: Kuşlar nasıl uçar?" else "Örn: Limonlu su yağ yakar mı?",
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        },
                                         singleLine = true,
+                                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = TextPrimary),
+                                        cursorBrush = SolidColor(heroAccent),
                                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                                         keyboardActions = KeyboardActions(onSend = { submitQuery() }),
-                                        colors = OutlinedTextFieldDefaults.colors(
-                                            focusedBorderColor = TubikSage,
-                                            unfocusedBorderColor = HairlineBorderStrong,
-                                            focusedTextColor = TextPrimary,
-                                            unfocusedTextColor = TextPrimary
-                                        ),
-                                        shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    TubikCircleIconButton(
-                                        icon = Icons.Rounded.Mic,
-                                        contentDescription = "Sesli soru sor",
-                                        containerColor = SurfaceElevated,
-                                        contentColor = TubikIceBlue,
-                                        onClick = startVoiceInput
-                                    )
-                                    val canSend = queryText.isNotBlank()
-                                    TubikCircleIconButton(
-                                        icon = Icons.AutoMirrored.Rounded.Send,
-                                        contentDescription = "Soruyu gönder",
-                                        enabled = canSend,
-                                        containerColor = TubikSage,
-                                        contentColor = TubikInk,
-                                        borderColor = TubikSage,
-                                        onClick = submitQuery
+                                        modifier = Modifier.fillMaxWidth()
                                     )
                                 }
+                                TubikCircleIconButton(
+                                    icon = Icons.Rounded.Mic,
+                                    contentDescription = "Sesli soru sor",
+                                    containerColor = Color.White.copy(alpha = 0.05f),
+                                    borderColor = HairlineBorder,
+                                    contentColor = TubikIceBlue,
+                                    onClick = startVoiceInput
+                                )
+                                val canSend = queryText.isNotBlank()
+                                TubikCircleIconButton(
+                                    icon = Icons.AutoMirrored.Rounded.Send,
+                                    contentDescription = "Soruyu gönder",
+                                    enabled = canSend,
+                                    containerColor = heroAccent,
+                                    contentColor = TubikInk,
+                                    borderColor = heroAccent,
+                                    onClick = submitQuery
+                                )
+                            }
+                            HorizontalDivider(color = HairlineBorderStrong)
 
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    starterPrompts.forEach { prompt ->
-                                        Surface(
-                                            modifier = Modifier
-                                                .heightIn(min = 38.dp)
-                                                .pressScaleHaptic {
-                                                    onAnalyzeText(prompt)
-                                                },
-                                            shape = CircleShape,
-                                            color = ObsidianBg,
-                                            border = BorderStroke(1.dp, HairlineBorderStrong)
-                                        ) {
-                                            Text(
-                                                text = prompt,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = TextSecondary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
-                                            )
-                                        }
+                            // Clean hairline-separated prompt lines (zero pill soup)
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                starterPrompts.forEachIndexed { idx, prompt ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .pressScaleHaptic(pressedScale = 0.99f) {
+                                                onAnalyzeText(prompt)
+                                            }
+                                            .padding(vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = prompt,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = TextSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            text = "→",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = TextTertiary,
+                                            modifier = Modifier.padding(start = 12.dp)
+                                        )
+                                    }
+                                    if (idx < starterPrompts.lastIndex) {
+                                        HorizontalDivider(color = Color.White.copy(alpha = 0.05f))
                                     }
                                 }
                             }
@@ -510,10 +562,11 @@ fun ExploreScreen(
                 }
             }
 
-            // Recent Discoveries Strip
+            // Recent Discoveries Open Rail
             if (history.isNotEmpty()) {
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        HorizontalDivider(color = HairlineBorder)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -526,14 +579,14 @@ fun ExploreScreen(
                             )
                             TextButton(
                                 onClick = onOpenAllHistory,
-                                modifier = Modifier.heightIn(min = 40.dp)
+                                modifier = Modifier.heightIn(min = 48.dp)
                             ) {
-                                Text("Tümünü gör", style = MaterialTheme.typography.labelMedium, color = TubikSage)
+                                Text("Tümünü gör", style = MaterialTheme.typography.labelMedium, color = heroAccent)
                             }
                         }
 
                         LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             items(history.take(8), key = { it.id }) { item ->
                                 RecentDiscoveryCard(
@@ -574,68 +627,71 @@ private fun RecentDiscoveryCard(
     item: AnalysisResult,
     onClick: () -> Unit
 ) {
-    Surface(
+    Column(
         modifier = Modifier
-            .width(196.dp)
-            .height(148.dp)
+            .width(172.dp)
+            .heightIn(min = 148.dp)
             .pressScaleHaptic(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        color = SurfaceCard,
-        border = BorderStroke(1.dp, HairlineBorderStrong)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Column(
+        Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+                .fillMaxWidth()
+                .height(148.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(SurfaceCard)
+                .border(1.dp, HairlineBorder, RoundedCornerShape(16.dp)),
+            contentAlignment = Alignment.Center
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(SurfaceElevated)
-                        .border(1.dp, HairlineBorder, RoundedCornerShape(10.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
-                        contentDescription = null,
-                        tint = TextTertiary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    if (!item.imagePath.isNullOrBlank()) {
-                        AsyncImage(
-                            model = File(item.imagePath),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
+            if (!item.imagePath.isNullOrBlank()) {
+                AsyncImage(
+                    model = File(item.imagePath),
+                    contentDescription = item.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = null,
+                    tint = TextTertiary,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.45f to Color.Transparent,
+                            1f to ObsidianBg.copy(alpha = 0.72f)
                         )
-                    }
-                }
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(10.dp)
+            ) {
                 VerdictPill(verdict = item.mythCheck.verdict)
             }
+        }
 
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = TextPrimary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = item.oneLineSummary,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = TextPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = item.oneLineSummary,
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

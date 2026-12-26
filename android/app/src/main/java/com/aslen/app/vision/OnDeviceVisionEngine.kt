@@ -50,6 +50,7 @@ class OnDeviceVisionEngine : Closeable {
 
     suspend fun analyze(bitmap: Bitmap): VisionSummary = withContext(Dispatchers.Default) {
         val safeBitmap = ensureSoftwareBitmap(bitmap)
+        var cancelled = false
         try {
             val inputImage = InputImage.fromBitmap(safeBitmap, 0)
             val width = safeBitmap.width.coerceAtLeast(1)
@@ -131,7 +132,7 @@ class OnDeviceVisionEngine : Closeable {
             val domColor = palette?.dominantSwatch?.rgb ?: Color.parseColor("#1F5E4B")
             val secColor = palette?.vibrantSwatch?.rgb ?: palette?.mutedSwatch?.rgb ?: Color.parseColor("#C46D22")
             val colorStats = measureMeaningfulColors(thumb)
-            if (thumb !== safeBitmap) thumb.recycle()
+            if (thumb !== safeBitmap && !thumb.isRecycled) thumb.recycle()
 
             val isPlantLike = labels.any {
                 val l = it.lowercase(Locale.ROOT)
@@ -164,8 +165,12 @@ class OnDeviceVisionEngine : Closeable {
                 yellowBrownRatioPercent = colorStats.yellowBrownRatio,
                 colorNote = colorNote
             )
+        } catch (ce: CancellationException) {
+            cancelled = true
+            throw ce
         } finally {
-            if (safeBitmap !== bitmap && !safeBitmap.isRecycled) {
+            // Do not recycle while an in-flight ML Kit task may still read safeBitmap after cancellation.
+            if (!cancelled && safeBitmap !== bitmap && !safeBitmap.isRecycled) {
                 safeBitmap.recycle()
             }
         }

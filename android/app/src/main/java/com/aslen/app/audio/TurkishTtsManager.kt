@@ -69,6 +69,12 @@ class TurkishTtsManager(context: Context) {
 
     @Volatile
     private var ready = false
+
+    @Volatile
+    private var initCompleted = false
+
+    @Volatile
+    private var initFailed = false
     private var tts: TextToSpeech? = null
     private var mediaPlayer: MediaPlayer? = null
     private var activeSpeakJob: Job? = null
@@ -141,9 +147,25 @@ class TurkishTtsManager(context: Context) {
     }
 
     private fun onTtsInit(status: Int) {
-        val engine = tts ?: return
+        val engine = tts ?: run {
+            ready = false
+            initCompleted = true
+            initFailed = true
+            return
+        }
         if (status != TextToSpeech.SUCCESS) {
             ready = false
+            initCompleted = true
+            initFailed = true
+            val hadPending = synchronized(this) {
+                val exists = !pendingText.isNullOrBlank()
+                pendingText = null
+                exists
+            }
+            if (hadPending) {
+                _isSpeaking.value = false
+                _statusMessage.value = "Cihaz ses motoru başlatılamadı."
+            }
             return
         }
 
@@ -207,6 +229,8 @@ class TurkishTtsManager(context: Context) {
         })
 
         ready = langOk || voiceApplied
+        initCompleted = true
+        initFailed = !ready
 
         val queuedText: String?
         val queuedRate: Float
@@ -217,8 +241,13 @@ class TurkishTtsManager(context: Context) {
             queuedGen = pendingGeneration
             pendingText = null
         }
-        if (ready && !queuedText.isNullOrBlank() && queuedGen == playbackGeneration.get()) {
-            speakWithAndroidTts(queuedText, queuedRate, queuedGen)
+        if (!queuedText.isNullOrBlank() && queuedGen == playbackGeneration.get()) {
+            if (ready) {
+                speakWithAndroidTts(queuedText, queuedRate, queuedGen)
+            } else {
+                _isSpeaking.value = false
+                _statusMessage.value = "Türkçe cihaz sesi hazır değil; TTS dil paketini kontrol edin."
+            }
         }
     }
 
@@ -672,18 +701,31 @@ class TurkishTtsManager(context: Context) {
     }
 
     private fun speakWithAndroidTts(cleanedText: String, rate: Float, generation: Long) {
-        val engine = tts ?: return
+        val engine = tts ?: run {
+            _isSpeaking.value = false
+            _statusMessage.value = "Cihaz ses motoru bulunamadı."
+            return
+        }
         if (!ready) {
-            synchronized(this) {
-                pendingText = cleanedText
-                pendingRate = rate
-                pendingGeneration = generation
+            _isSpeaking.value = false
+            if (initCompleted && initFailed) {
+                _statusMessage.value = "Türkçe cihaz sesi kullanılamıyor; TTS dil paketini kontrol edin."
+            } else {
+                synchronized(this) {
+                    pendingText = cleanedText
+                    pendingRate = rate
+                    pendingGeneration = generation
+                }
+                _statusMessage.value = "Cihaz sesi hazırlanıyor, birazdan başlayacak."
             }
             return
         }
 
         val chunks = splitIntoNaturalChunks(cleanedText)
-        if (chunks.isEmpty()) return
+        if (chunks.isEmpty()) {
+            _isSpeaking.value = false
+            return
+        }
 
         requestAudioFocus()
         engine.setSpeechRate(rate.coerceIn(0.82f, 1.18f))
@@ -694,17 +736,30 @@ class TurkishTtsManager(context: Context) {
         lastUtteranceId = "${prefix}${chunks.lastIndex}"
         _isSpeaking.value = true
 
+        var enqueuedAny = false
         chunks.forEachIndexed { index, chunk ->
             val queueMode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
             val utteranceId = "${prefix}$index"
-            engine.speak(chunk, queueMode, null, utteranceId)
-            if (index < chunks.lastIndex) {
-                engine.playSilentUtterance(
-                    SENTENCE_PAUSE_MS,
-                    TextToSpeech.QUEUE_ADD,
-                    "${prefix}pause_$index"
-                )
+            val result = runCatching {
+                engine.speak(chunk, queueMode, null, utteranceId)
+            }.getOrDefault(TextToSpeech.ERROR)
+            if (result == TextToSpeech.SUCCESS) {
+                enqueuedAny = true
+                if (index < chunks.lastIndex) {
+                    runCatching {
+                        engine.playSilentUtterance(
+                            SENTENCE_PAUSE_MS,
+                            TextToSpeech.QUEUE_ADD,
+                            "${prefix}pause_$index"
+                        )
+                    }
+                }
             }
+        }
+        if (!enqueuedAny) {
+            abandonAudioFocus()
+            _isSpeaking.value = false
+            _statusMessage.value = "Cihaz sesi başlatılamadı."
         }
     }
 

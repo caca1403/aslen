@@ -14,6 +14,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -174,11 +175,17 @@ tailrec fun Context.findActivity(): Activity? = when (this) {
  */
 @Composable
 fun AslenTheme(
-    @Suppress("UNUSED_PARAMETER") darkTheme: Boolean = true,
     profile: UserProfile = UserProfile.QUICK_20S,
     content: @Composable () -> Unit
 ) {
-    val typography = aslenTypography(profile.fontScale)
+    // Balance system fontScale with ELDER_60 profile boost to prevent double-scaling overflow.
+    val systemFontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val effectiveScale = if (profile == UserProfile.ELDER_60 && systemFontScale > 1.05f) {
+        (1.32f / systemFontScale).coerceIn(1.0f, profile.fontScale)
+    } else {
+        profile.fontScale
+    }
+    val typography = aslenTypography(effectiveScale)
 
     val view = LocalView.current
     if (!view.isInEditMode) {

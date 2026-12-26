@@ -28,7 +28,7 @@ fun TextStyle.tabular(): TextStyle = this.copy(fontFeatureSettings = "tnum")
  * (İ, Ğ, Ü, Ö, Ş, Ç), proper weight hierarchy, and 11.sp minimum readable micro labels.
  */
 fun aslenTypography(scale: Float = 1f): Typography {
-    val s = scale.coerceIn(0.85f, 1.45f)
+    val s = scale.coerceIn(0.85f, 1.30f)
     return Typography(
         displayLarge = TextStyle(
             fontFamily = TubikDisplayFont,

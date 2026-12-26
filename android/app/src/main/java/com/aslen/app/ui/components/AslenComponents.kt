@@ -1,13 +1,19 @@
 package com.aslen.app.ui.components
 
 import android.graphics.Bitmap
+import android.graphics.RenderEffect
+import android.graphics.Shader
+import android.os.Build
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -47,10 +53,15 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.CompareArrows
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -73,6 +84,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -88,8 +100,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -101,6 +115,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -122,6 +138,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.aslen.app.R
 import com.aslen.app.model.AppSettings
 import com.aslen.app.model.DetectedPin
 import com.aslen.app.model.GEMINI_MODEL_PRESETS
@@ -606,7 +623,7 @@ fun ProfilePillSelector(
             Surface(
                 modifier = Modifier
                     .pressScaleHaptic { onSelect(profile) }
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = 48.dp)
                     .semantics {
                         role = Role.RadioButton
                         selected = isSelected
@@ -1117,7 +1134,7 @@ fun GeminiConnectionFields(
                 Surface(
                     modifier = Modifier
                         .pressScaleHaptic { onModelChange(preset) }
-                        .heightIn(min = 38.dp)
+                        .heightIn(min = 48.dp)
                         .semantics {
                             role = Role.RadioButton
                             selected = selectedPreset
@@ -1362,6 +1379,583 @@ fun TubikAtmosphericBackdrop(
             modifier = Modifier
                 .fillMaxSize()
                 .background(glowBrush)
+        )
+    }
+}
+
+/**
+ * Guarantees every user query/topic maps cleanly to a grounded 3D studio model drawable.
+ * Never returns null or 0 — falls back safely to [R.drawable.model_magnifier].
+ */
+@DrawableRes
+fun resolveAslen3DModelRes(
+    category: String = "",
+    title: String = "",
+    question: String = ""
+): Int {
+    val tr = Locale.forLanguageTag("tr-TR")
+    val blob = "$category $title $question".lowercase(tr)
+    val scienceKeywords = listOf(
+        "botanik", "bitki", "yaprak", "mikro", "biyoloji", "kimya", "bilim",
+        "çiçek", "cicek", "mantar", "toprak", "hücre", "hucre", "genetik",
+        "molekül", "molekul", "laboratuvar", "bakteri", "klorofil", "fotosentez",
+        "plant", "leaf", "micro", "bio", "chem", "science", "botany", "flora",
+        "soil", "fungus", "cell", "gene", "lab", "organik"
+    )
+    val opticsKeywords = listOf(
+        "kamera", "optik", "ışık", "isik", "fotoğraf", "fotograf", "mimari",
+        "tasarım", "tasarim", "sanat", "lens", "objektif", "stüdyo", "studyo",
+        "kompozisyon", "perspektif", "pozlama", "diyafram", "shutter",
+        "camera", "optic", "light", "photo", "arch", "design", "art", "studio",
+        "aperture", "exposure", "renk teorisi"
+    )
+    return when {
+        scienceKeywords.any { blob.contains(it) } -> R.drawable.model_microscope
+        opticsKeywords.any { blob.contains(it) } -> R.drawable.model_camera
+        else -> R.drawable.model_magnifier
+    }
+}
+
+/**
+ * Open 3D studio model stage with subtle ambient optical glow pool, hairline ring,
+ * breathing vertical drift, and optional scroll-linked 3D tilt parallax.
+ */
+@Composable
+fun Aslen3DModelStage(
+    @DrawableRes modelRes: Int,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    size: Dp = 152.dp,
+    glowColor: Color = TubikSage,
+    baseRotationY: Float = -6f,
+    baseRotationZ: Float = 0f,
+    parallaxOffsetY: Float = 0f,
+    floatAmplitudeDp: Dp = 6.dp
+) {
+    val density = LocalDensity.current
+    val floatPx = with(density) { floatAmplitudeDp.toPx() }
+    val infinite = rememberInfiniteTransition(label = "aslen_3d_drift")
+    val drift by infinite.animateFloat(
+        initialValue = -1f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "drift_phase"
+    )
+    val clampedTiltY = baseRotationY + (drift * 2.5f)
+    val clampedTiltX = (parallaxOffsetY * 0.02f).coerceIn(-6f, 6f)
+
+    Box(
+        modifier = modifier.size(size),
+        contentAlignment = Alignment.Center
+    ) {
+        // Soft radial studio light pool (zero hard box)
+        Box(
+            modifier = Modifier
+                .fillMaxSize(0.96f)
+                .background(
+                    Brush.radialGradient(
+                        0f to glowColor.copy(alpha = 0.22f),
+                        0.55f to glowColor.copy(alpha = 0.07f),
+                        1f to Color.Transparent
+                    )
+                )
+        )
+
+        // Subtle optical hairline reticle ring
+        Box(
+            modifier = Modifier
+                .fillMaxSize(0.84f)
+                .border(1.dp, Color.White.copy(alpha = 0.09f), CircleShape)
+        )
+
+        Crossfade(
+            targetState = modelRes,
+            animationSpec = tween(320),
+            label = "model_3d_swap"
+        ) { resId ->
+            Image(
+                painter = painterResource(id = resId),
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize(0.92f)
+                    .graphicsLayer {
+                        cameraDistance = 12f * density.density
+                        rotationY = clampedTiltY
+                        rotationX = clampedTiltX
+                        rotationZ = baseRotationZ
+                        translationY = (drift * floatPx) + (parallaxOffsetY * -0.10f).coerceIn(-28f, 28f)
+                    }
+            )
+        }
+    }
+}
+
+private val MistyFoldEasing = CubicBezierEasing(0.2f, 0.85f, 0.2f, 1f)
+
+/**
+ * Directional misty 3D flap/fold page transition host.
+ * Uses GPU graphicsLayer perspective rotation + API 31+ RenderEffect blur + soft mist sheen,
+ * gracefully falling back to smooth scrim/alpha/scale below Android 12.
+ */
+@Composable
+fun <T> MistyFoldPageHost(
+    targetState: T,
+    orderOf: (T) -> Int,
+    modifier: Modifier = Modifier,
+    durationMillis: Int = 420,
+    content: @Composable (T) -> Unit
+) {
+    val density = LocalDensity.current.density
+    var currentState by remember { mutableStateOf(targetState) }
+    var previousState by remember { mutableStateOf<T?>(null) }
+    var isForward by remember { mutableStateOf(true) }
+    val progress = remember { Animatable(1f) }
+
+    LaunchedEffect(targetState) {
+        if (targetState != currentState) {
+            val prev = currentState
+            isForward = orderOf(targetState) >= orderOf(prev)
+            previousState = prev
+            currentState = targetState
+            progress.snapTo(0f)
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = durationMillis, easing = MistyFoldEasing)
+            )
+            previousState = null
+        }
+    }
+
+    val p = progress.value
+    val exiting = previousState
+
+    Box(modifier = modifier.clipToBounds()) {
+        // Outgoing folding page
+        if (exiting != null && p < 0.995f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        cameraDistance = 14f * density
+                        transformOrigin = if (isForward) TransformOrigin(0f, 0.5f) else TransformOrigin(1f, 0.5f)
+                        rotationY = (if (isForward) -22f else 22f) * p
+                        val s = 1f - (0.06f * p)
+                        scaleX = s
+                        scaleY = s
+                        translationX = (if (isForward) -18f else 18f) * p * density
+                        alpha = (1f - (p * 1.08f)).coerceIn(0f, 1f)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            val blurPx = 10f * p * density
+                            renderEffect = if (blurPx >= 1f) {
+                                RenderEffect.createBlurEffect(
+                                    blurPx,
+                                    blurPx,
+                                    Shader.TileMode.CLAMP
+                                ).asComposeRenderEffect()
+                            } else null
+                        }
+                    }
+            ) {
+                key(exiting) {
+                    content(exiting)
+                }
+                // Darkening shadow scrim along the folding edge
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.horizontalGradient(
+                                if (isForward) {
+                                    listOf(
+                                        Color(0xFF040507).copy(alpha = 0.08f * p),
+                                        Color(0xFF040507).copy(alpha = 0.56f * p)
+                                    )
+                                } else {
+                                    listOf(
+                                        Color(0xFF040507).copy(alpha = 0.56f * p),
+                                        Color(0xFF040507).copy(alpha = 0.08f * p)
+                                    )
+                                }
+                            )
+                        )
+                )
+            }
+        }
+
+        // Incoming unfolding page
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    if (exiting != null && p < 0.999f) {
+                        cameraDistance = 14f * density
+                        transformOrigin = if (isForward) TransformOrigin(1f, 0.5f) else TransformOrigin(0f, 0.5f)
+                        rotationY = (if (isForward) 22f else -22f) * (1f - p)
+                        val s = 0.95f + (0.05f * p)
+                        scaleX = s
+                        scaleY = s
+                        translationX = (if (isForward) 18f else -18f) * (1f - p) * density
+                        alpha = (p * 1.15f).coerceIn(0f, 1f)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            val blurPx = 8f * (1f - p) * density
+                            renderEffect = if (blurPx >= 1f) {
+                                RenderEffect.createBlurEffect(
+                                    blurPx,
+                                    blurPx,
+                                    Shader.TileMode.CLAMP
+                                ).asComposeRenderEffect()
+                            } else null
+                        }
+                    } else {
+                        rotationY = 0f
+                        scaleX = 1f
+                        scaleY = 1f
+                        translationX = 0f
+                        alpha = 1f
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            renderEffect = null
+                        }
+                    }
+                }
+        ) {
+            key(currentState) {
+                content(currentState)
+            }
+        }
+
+        // Subtle sweeping optical mist sheen across the fold seam
+        if (exiting != null && p < 0.995f) {
+            val mistAlpha = kotlin.math.sin(p * Math.PI).toFloat().coerceIn(0f, 1f) * 0.16f
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val travel = if (isForward) (1f - 2f * p) else (2f * p - 1f)
+                        translationX = travel * 160f * density
+                    }
+                    .background(
+                        Brush.horizontalGradient(
+                            0f to Color.Transparent,
+                            0.42f to TubikSage.copy(alpha = mistAlpha),
+                            0.50f to Color.White.copy(alpha = mistAlpha * 1.1f),
+                            0.58f to TubikIceBlue.copy(alpha = mistAlpha),
+                            1f to Color.Transparent
+                        )
+                    )
+            )
+        }
+    }
+}
+
+/**
+ * Sculpted dark matte optical notch dock with icon-only side tabs and an elevated
+ * double-ring center camera/shutter orb.
+ * Tab indices: 0 = Keşfet, 1 = Kıyasla, 2 = Hafıza, 3 = Ayarlar.
+ */
+@Composable
+fun SculptedOpticalDock(
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    onLensClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    accentColor: Color = TubikSage
+) {
+    val dockItems = remember {
+        listOf(
+            Icons.Rounded.AutoAwesome to "Keşfet",
+            Icons.Rounded.CompareArrows to "Kıyasla",
+            Icons.Rounded.History to "Hafıza",
+            Icons.Rounded.Settings to "Ayarlar"
+        )
+    }
+    val density = LocalDensity.current
+    val orbInteraction = remember { MutableInteractionSource() }
+    val orbPressed by orbInteraction.collectIsPressedAsState()
+    val haptic = LocalHapticFeedback.current
+    val orbScale by animateFloatAsState(
+        targetValue = if (orbPressed) 0.94f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "shutter_orb_scale"
+    )
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(84.dp)
+            .selectableGroup()
+    ) {
+        val totalW = maxWidth
+        val barHeight = 64.dp
+        val orbSlotWidth = 76.dp
+        val horizontalPad = 8.dp
+        val sideSpan = ((totalW - (horizontalPad * 2) - orbSlotWidth) / 2f).coerceAtLeast(96.dp)
+        val iconSlotWidth = sideSpan / 2f
+        val dotWidth = 14.dp
+
+        val targetDotCenter = when (selectedIndex.coerceIn(0, 3)) {
+            0 -> horizontalPad + iconSlotWidth * 0.5f
+            1 -> horizontalPad + iconSlotWidth * 1.5f
+            2 -> horizontalPad + sideSpan + orbSlotWidth + iconSlotWidth * 0.5f
+            else -> horizontalPad + sideSpan + orbSlotWidth + iconSlotWidth * 1.5f
+        }
+        val dotOffsetX by animateDpAsState(
+            targetValue = targetDotCenter - (dotWidth / 2f),
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            ),
+            label = "dock_optic_dot_x"
+        )
+
+        // Sculpted notched dark translucent chassis
+        Canvas(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(barHeight)
+        ) {
+            val w = size.width
+            val h = size.height
+            val r = 24.dp.toPx().coerceAtMost(h * 0.45f)
+            val cx = w / 2f
+            val notchHalfW = 46.dp.toPx()
+            val notchDepth = 20.dp.toPx()
+
+            val bodyPath = Path().apply {
+                moveTo(r, 0f)
+                lineTo(cx - notchHalfW, 0f)
+                cubicTo(
+                    cx - notchHalfW * 0.62f, 0f,
+                    cx - notchHalfW * 0.56f, notchDepth,
+                    cx, notchDepth
+                )
+                cubicTo(
+                    cx + notchHalfW * 0.56f, notchDepth,
+                    cx + notchHalfW * 0.62f, 0f,
+                    cx + notchHalfW, 0f
+                )
+                lineTo(w - r, 0f)
+                quadraticTo(w, 0f, w, r)
+                lineTo(w, h - r)
+                quadraticTo(w, h, w - r, h)
+                lineTo(r, h)
+                quadraticTo(0f, h, 0f, h - r)
+                lineTo(0f, r)
+                quadraticTo(0f, 0f, r, 0f)
+                close()
+            }
+
+            drawPath(
+                path = bodyPath,
+                brush = Brush.verticalGradient(
+                    0f to Color(0xEC181B20),
+                    1f to Color(0xF60B0D10)
+                )
+            )
+
+            // Crisp hairline light top rim & sculpted border
+            drawPath(
+                path = bodyPath,
+                brush = Brush.verticalGradient(
+                    0f to Color.White.copy(alpha = 0.24f),
+                    0.5f to Color.White.copy(alpha = 0.08f),
+                    1f to Color.White.copy(alpha = 0.05f)
+                ),
+                style = Stroke(width = 1.dp.toPx())
+            )
+        }
+
+        // Active sliding optical indicator pill
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(bottom = 8.dp)
+                .width(dotWidth)
+                .height(2.5.dp)
+                .graphicsLayer {
+                    translationX = with(density) { dotOffsetX.toPx() }
+                }
+                .clip(CircleShape)
+                .background(accentColor)
+        )
+
+        // Icon-only side controls (48dp+ touch targets)
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(barHeight)
+                .padding(horizontal = horizontalPad),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Left wing: Explore (0), Compare (1)
+            Row(modifier = Modifier.width(sideSpan)) {
+                DockWingIcon(
+                    icon = dockItems[0].first,
+                    label = dockItems[0].second,
+                    isSelected = selectedIndex == 0,
+                    accentColor = accentColor,
+                    onClick = { onSelect(0) },
+                    modifier = Modifier.weight(1f)
+                )
+                DockWingIcon(
+                    icon = dockItems[1].first,
+                    label = dockItems[1].second,
+                    isSelected = selectedIndex == 1,
+                    accentColor = accentColor,
+                    onClick = { onSelect(1) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(orbSlotWidth))
+
+            // Right wing: History (2), Settings (3)
+            Row(modifier = Modifier.width(sideSpan)) {
+                DockWingIcon(
+                    icon = dockItems[2].first,
+                    label = dockItems[2].second,
+                    isSelected = selectedIndex == 2,
+                    accentColor = accentColor,
+                    onClick = { onSelect(2) },
+                    modifier = Modifier.weight(1f)
+                )
+                DockWingIcon(
+                    icon = dockItems[3].first,
+                    label = dockItems[3].second,
+                    isSelected = selectedIndex == 3,
+                    accentColor = accentColor,
+                    onClick = { onSelect(3) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        // Elevated double-ring center optical shutter/camera orb
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 2.dp)
+                .size(62.dp)
+                .graphicsLayer {
+                    scaleX = orbScale
+                    scaleY = orbScale
+                }
+                .clip(CircleShape)
+                .background(
+                    Brush.sweepGradient(
+                        listOf(
+                            Color(0xFF3A404B),
+                            Color(0xFF171A20),
+                            Color(0xFF434955),
+                            Color(0xFF14171D),
+                            Color(0xFF3A404B)
+                        )
+                    )
+                )
+                .border(1.2.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+                .clickable(
+                    interactionSource = orbInteraction,
+                    indication = null
+                ) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onLensClick()
+                }
+                .semantics {
+                    role = Role.Button
+                    contentDescription = "Kamera ile hızlı tara"
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            // Inner anodized lens ring
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(CircleShape)
+                    .border(1.dp, accentColor.copy(alpha = 0.65f), CircleShape)
+                    .padding(3.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                // Deep glass core with subtle specular top highlight
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                        .background(
+                            Brush.radialGradient(
+                                0f to Color(0xFF353B46),
+                                0.45f to Color(0xFF15181F),
+                                1f to Color(0xFF090B0E)
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CameraAlt,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DockWingIcon(
+    icon: ImageVector,
+    label: String,
+    isSelected: Boolean,
+    accentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tint by animateColorAsState(
+        targetValue = if (isSelected) TextPrimary else TextTertiary,
+        animationSpec = tween(200),
+        label = "dock_icon_tint"
+    )
+    Box(
+        modifier = modifier
+            .heightIn(min = 52.dp)
+            .pressScaleHaptic(pressedScale = 0.92f, onClick = onClick)
+            .semantics {
+                role = Role.Tab
+                selected = isSelected
+                contentDescription = label
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        if (isSelected) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.radialGradient(
+                            0f to accentColor.copy(alpha = 0.16f),
+                            1f to Color.Transparent
+                        )
+                    )
+            )
+        }
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier
+                .size(22.dp)
+                .graphicsLayer {
+                    translationY = if (isSelected) -2.dp.toPx() else 0f
+                }
         )
     }
 }

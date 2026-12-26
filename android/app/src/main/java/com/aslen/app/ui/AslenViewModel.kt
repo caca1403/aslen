@@ -47,6 +47,7 @@ data class AslenUiState(
     val checkedStepsByResult: Map<String, Set<Int>> = emptyMap(),
     val isReplayingOnboarding: Boolean = false,
     val isExportingZip: Boolean = false,
+    val isScanningKaggle: Boolean = false,
     val ttsSpeedOverride: Float? = null,
     val snackbarMessage: String? = null
 )
@@ -66,9 +67,9 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
 
     private var analysisJob: Job? = null
     private var compareJob: Job? = null
+    private var kaggleScanJob: Job? = null
     private var analysisGeneration = 0L
     private var compareGeneration = 0L
-    private var lastDeletedItem: AnalysisResult? = null
 
     init {
         viewModelScope.launch {
@@ -95,6 +96,7 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectProfile(profile: UserProfile) {
+        val prevResult = _uiState.value.currentResult
         val updatedSettings = _uiState.value.settings.copy(selectedProfile = profile)
         viewModelScope.launch(Dispatchers.IO) {
             historyStore.saveSettings(updatedSettings)
@@ -107,11 +109,145 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
                 currentResult = it.currentResult?.copy(profileUsed = profile)
             )
         }
+        if (profile == UserProfile.DEEP_SCIENCE && prevResult != null && prevResult.kaggleInsight == null) {
+            scanKaggleForCurrentResult()
+        }
+    }
+
+    fun scanKaggleForCurrentResult() {
+        val target = _uiState.value.currentResult ?: return
+        if (_uiState.value.isScanningKaggle) return
+        val targetId = target.id
+        kaggleScanJob?.cancel()
+        kaggleScanJob = viewModelScope.launch {
+            _uiState.update { it.copy(isScanningKaggle = true) }
+            try {
+                val labelQueries = target.vision.labels
+                    .map { it.substringBefore(" (").trim() }
+                    .filter { it.length >= 3 }
+                    .take(2)
+                val titleQuery = target.title
+                    .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
+                    .trim()
+                    .split(Regex("\\s+"))
+                    .take(4)
+                    .joinToString(" ")
+                val inputQuery = target.inputQuery
+                    .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
+                    .trim()
+                    .split(Regex("\\s+"))
+                    .take(4)
+                    .joinToString(" ")
+                val searchQueries = (listOf(titleQuery, inputQuery) + labelQueries)
+                    .filter { it.length >= 3 }
+                    .distinct()
+                    .take(4)
+
+                val hits = kaggleEngine.discoverLiveDatasets(
+                    searchQueries = searchQueries,
+                    maxResults = 6
+                )
+                if (_uiState.value.currentResult?.id != targetId) return@launch
+
+                if (hits.isEmpty()) {
+                    _uiState.update {
+                        it.copy(
+                            isScanningKaggle = false,
+                            snackbarMessage = "Bu sonuç için canlı Kaggle eşleşmesi bulunamadı."
+                        )
+                    }
+                    return@launch
+                }
+
+                val primary = hits.first()
+                val qLinks = hits.take(3).mapIndexed { idx, ds ->
+                    val angle = target.questions.getOrNull(idx)?.question?.take(48).orEmpty()
+                        .ifBlank { "SORU 0${idx + 1}" }
+                    QuestionKaggleLink(
+                        angleLabel = angle,
+                        datasetTitle = ds.title,
+                        datasetSlug = ds.ref,
+                        datasetUrl = ds.url,
+                        datasetOverview = ds.subtitle,
+                        suggestedModel = "Gradient Boosting / Random Forest",
+                        evaluationMetric = "F1-Score / RMSE",
+                        pythonSnippet = buildString {
+                            appendLine("import pandas as pd")
+                            appendLine("# Kaggle veri seti: ${ds.ref}")
+                            appendLine("# İndir: kaggle datasets download -d ${ds.ref}")
+                            appendLine("df = pd.read_csv('data.csv')")
+                            appendLine("print(df.shape, df.columns.tolist())")
+                        }.trimEnd(),
+                        projectNarrative = ds.subtitle.ifBlank {
+                            "${ds.title} veri seti üzerinde keşifsel veri analizi (EDA) ve temel tahmin modeli kurulabilir."
+                        },
+                        stepByStepGuide = listOf(
+                            "Veri setini indir ve sütun tipleri ile eksik değerleri incele.",
+                            "Hedef değişkeni belirleyip eğitim/doğrulama ayrımı yap.",
+                            "Basit bir temel model kurup değerlendirme metriğini ölç."
+                        ),
+                        expectedOutput = "Örnek çıktı:\nSatır/Sütun özeti, eksik değer tablosu ve temel model doğruluk raporu.",
+                        voteCount = ds.voteCount,
+                        downloadCount = ds.downloadCount,
+                        kernelCount = ds.kernelCount,
+                        usabilityRating = ds.usabilityRating,
+                        totalBytes = ds.totalBytes,
+                        licenseName = ds.licenseName,
+                        files = ds.files,
+                        isLiveVerified = ds.isLiveVerified
+                    )
+                }
+
+                val insight = KaggleInsight(
+                    datasetId = primary.ref,
+                    domain = target.title,
+                    slug = primary.ref,
+                    url = primary.url,
+                    interpretation = primary.subtitle.ifBlank {
+                        "Canlı Kaggle API üzerinden doğrulanan eşleşmeler listelendi."
+                    },
+                    datasetOverview = primary.subtitle,
+                    questionDatasets = qLinks,
+                    voteCount = primary.voteCount,
+                    downloadCount = primary.downloadCount,
+                    kernelCount = primary.kernelCount,
+                    usabilityRating = primary.usabilityRating,
+                    totalBytes = primary.totalBytes,
+                    licenseName = primary.licenseName,
+                    files = primary.files,
+                    tags = primary.tags,
+                    isLiveVerified = primary.isLiveVerified
+                )
+
+                val updatedResult = (_uiState.value.currentResult ?: return@launch).copy(kaggleInsight = insight)
+                val savedHistory = withContext(Dispatchers.IO) {
+                    runCatching { historyStore.saveObservation(updatedResult) }.getOrNull()
+                }
+                _uiState.update { state ->
+                    state.copy(
+                        isScanningKaggle = false,
+                        currentResult = if (state.currentResult?.id == targetId) updatedResult else state.currentResult,
+                        history = savedHistory ?: state.history,
+                        snackbarMessage = "Kaggle verileri güncellendi (${hits.size} eşleşme)"
+                    )
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                if (_uiState.value.currentResult?.id == targetId) {
+                    _uiState.update {
+                        it.copy(
+                            isScanningKaggle = false,
+                            snackbarMessage = "Kaggle taraması başarısız: ${t.message?.take(60) ?: "Bağlantı hatası"}"
+                        )
+                    }
+                }
+            }
+        }
     }
 
     fun updateSettings(settings: AppSettings) {
         val sanitized = settings.copy(
-            darkTheme = true,
             geminiApiKey = settings.geminiApiKey.trim(),
             workerUrl = settings.workerUrl.trim(),
             geminiModel = normalizeGeminiModel(settings.geminiModel)
@@ -189,10 +325,13 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
         analysisGeneration += 1
         analysisJob?.cancel()
         analysisJob = null
+        kaggleScanJob?.cancel()
+        kaggleScanJob = null
         ttsManager.stop()
         _uiState.update {
             it.copy(
                 isAnalyzing = false,
+                isScanningKaggle = false,
                 currentResult = null,
                 currentBitmap = null
             )
@@ -219,13 +358,20 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteFromHistory(id: String) {
-        val target = _uiState.value.history.firstOrNull { it.id == id }
-        lastDeletedItem = target
         viewModelScope.launch {
-            val updated = withContext(Dispatchers.IO) { historyStore.deleteObservation(id) }
+            val updated = withContext(Dispatchers.IO) {
+                runCatching { historyStore.deleteObservation(id) }
+            }
+            if (updated.isFailure) {
+                _uiState.update {
+                    it.copy(snackbarMessage = "Kayıt silinemedi: geçmiş dosyası okunamadı")
+                }
+                return@launch
+            }
+            val newHistory = updated.getOrThrow()
             _uiState.update { state ->
                 state.copy(
-                    history = updated,
+                    history = newHistory,
                     currentResult = if (state.currentResult?.id == id) null else state.currentResult,
                     currentBitmap = if (state.currentResult?.id == id) null else state.currentBitmap,
                     checkedStepsByResult = state.checkedStepsByResult - id,
@@ -365,14 +511,21 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
             )
             if (gen != analysisGeneration) return
 
-            val updatedHistory = withContext(Dispatchers.IO) { historyStore.saveObservation(result) }
+            val savedHistory = withContext(Dispatchers.IO) {
+                runCatching { historyStore.saveObservation(result) }.getOrNull()
+            }
             if (gen != analysisGeneration) return
 
             _uiState.update {
                 it.copy(
                     isAnalyzing = false,
                     currentResult = result,
-                    history = updatedHistory
+                    history = savedHistory ?: it.history,
+                    snackbarMessage = if (savedHistory == null) {
+                        "Sonuç hazır ancak yerel geçmişe kaydedilemedi."
+                    } else {
+                        it.snackbarMessage
+                    }
                 )
             }
 
@@ -523,11 +676,11 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setCompareImage(isSlotA: Boolean, uri: Uri) {
-        compareGeneration += 1
+        val gen = ++compareGeneration
         compareJob?.cancel()
-        compareJob = null
-        viewModelScope.launch {
+        compareJob = viewModelScope.launch {
             val bmp = withContext(Dispatchers.IO) { decodeBitmapFromUri(uri) }
+            if (gen != compareGeneration) return@launch
             if (bmp == null) {
                 _uiState.update { it.copy(isComparing = false, snackbarMessage = "Fotoğraf yüklenemedi") }
                 return@launch
@@ -659,6 +812,7 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         analysisJob?.cancel()
         compareJob?.cancel()
+        kaggleScanJob?.cancel()
         ttsManager.shutdown()
         visionEngine.close()
         kaggleEngine.close()

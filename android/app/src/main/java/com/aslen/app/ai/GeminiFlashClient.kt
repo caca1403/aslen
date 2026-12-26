@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.util.Base64
 import android.util.Log
 import com.aslen.app.BuildConfig
+import com.aslen.app.data.KaggleEndpointStatus
 import com.aslen.app.data.KaggleLiveDataset
 import com.aslen.app.data.KaggleReferenceEngine
 import com.aslen.app.model.*
@@ -62,7 +63,14 @@ private data class GeminiKaggleSelectionItem(
     val angleIndex: Int = 0,
     val ref: String = "",
     val angleLabel: String = "",
+    val taskType: String = "",
+    val targetVariable: String = "",
     val whyThisDataset: String = "",
+    val whatUsersDo: String = "",
+    val whatElseCanBeDone: String = "",
+    val howToApproach: String = "",
+    val bestApproaches: String = "",
+    val goDeeperAdvice: String = "",
     val suggestedModel: String = "",
     val evaluationMetric: String = "",
     val keyColumns: List<String> = emptyList(),
@@ -73,15 +81,35 @@ private data class GeminiKaggleSelectionItem(
 )
 
 @Serializable
+private data class GeminiKaggleRoadmapStep(
+    val phase: String = "",
+    val title: String = "",
+    val action: String = "",
+    val toolOrMethod: String = ""
+)
+
+@Serializable
 private data class GeminiKaggleSelectionPayload(
     val primaryRef: String = "",
     val projectTitle: String = "",
     val metricName: String = "",
     val interpretation: String = "",
+    val whatUsersDoSummary: String = "",
+    val whatElseSummary: String = "",
+    val approachSummary: String = "",
+    val bestModelsSummary: String = "",
+    val roadmap: List<GeminiKaggleRoadmapStep> = emptyList(),
     val selections: List<GeminiKaggleSelectionItem> = emptyList()
 )
 
 private class HttpStatusException(val code: Int, message: String) : IllegalStateException(message)
+
+private data class ApiErrorInfo(
+    val httpCode: Int?,
+    val userLabel: String,
+    val userDetail: String,
+    val isAuthError: Boolean = false
+)
 
 /**
  * Tek ana AI motoru: Google Gemini Flash API (veya isteğe bağlı HTTPS Cloudflare Worker URL'i).
@@ -171,15 +199,16 @@ class GeminiFlashClient {
         val parsed = primaryTriple?.first?.let { extractPrimary(it) }
 
         if (parsed == null) {
+            val apiError = classifyApiError(primaryResult.exceptionOrNull())
             val fallbackQueries = buildFallbackSearchQueries(query, vision)
             val liveHits = kaggleEngine.discoverLiveDatasets(fallbackQueries, maxResults = 6)
             val fallbackInsight = buildLiveOnlyInsight(
                 domain = query.ifBlank { vision.labels.firstOrNull()?.substringBefore(" (") ?: "Genel Gözlem" },
                 queries = fallbackQueries,
                 candidates = liveHits,
-                questions = emptyList()
+                questions = emptyList(),
+                selectionErrorNote = "${apiError.userLabel}: ${apiError.userDetail}"
             )
-            val errMsg = primaryResult.exceptionOrNull()?.message?.take(80) ?: "Yanıt çözümlenemedi"
             return@withContext buildOfflineFallback(
                 obsId = obsId,
                 query = query,
@@ -187,8 +216,9 @@ class GeminiFlashClient {
                 vision = vision,
                 kaggle = fallbackInsight,
                 imagePath = imagePath,
-                reason = "Yerel Yedek ($errMsg)",
-                durationMs = System.currentTimeMillis() - start
+                reason = apiError.userLabel,
+                durationMs = System.currentTimeMillis() - start,
+                apiError = apiError
             )
         }
 
@@ -198,10 +228,11 @@ class GeminiFlashClient {
         val questionList = parsed.questions.take(3)
 
         // 2. Aşama: Çocuk & Büyük Yazı profillerinde Kaggle stüdyosu gösterilmediği için hızlı dön
+        // (Çocuk modunda "Küçük Bilim İnsanı Notu" childSummary içinde üretilir.)
         val kaggleInsight: KaggleInsight? = if (profile == UserProfile.CHILD || profile == UserProfile.ELDER_60) {
             null
         } else {
-            onProgress(2, "3/4 · Kaggle'da canlı veri setleri aranıyor…")
+            onProgress(2, "3/4 · Kaggle'da canlı veri setleri ve projeler taranıyor…")
             val searchQueries = (parsed.kaggleSearchQueries + buildFallbackSearchQueries(query, vision))
                 .map { it.trim() }
                 .filter { it.length >= 2 }
@@ -214,18 +245,16 @@ class GeminiFlashClient {
                 maxResults = 16
             )
 
-            // İlk 3 adayın gerçek dosya adlarını çek (henüz çekilmemişse paralel)
-            val enrichedCandidates = liveCandidates.mapIndexed { idx, ds ->
-                if (ds.files.isEmpty() && idx < 6) {
-                    val files = kaggleEngine.fetchDatasetFiles(ds.ref, limit = 6)
-                    ds.copy(files = files)
-                } else {
-                    ds
-                }
-            }
+            // İlk adayları gerçek /view açıklaması, metadata, dosyalar ve kernels/list denemesiyle zenginleştir.
+            // kernels/list anonim erişimde 401/403 dönerse diğer adayları tekrar yormadan dürüstçe işaretler.
+            val enrichedCandidates = kaggleEngine.enrichCandidates(
+                candidates = liveCandidates,
+                maxToEnrich = 6,
+                includeKernels = true
+            )
 
             if (enrichedCandidates.isNotEmpty()) {
-                onProgress(3, "4/4 · AI en uygun veri setlerini seçiyor…")
+                onProgress(3, "4/4 · AI veri bilimi rehberini ve en uygun veri setlerini hazırlıyor…")
                 selectAndBuildKaggleInsight(
                     workerUrl = effectiveWorker,
                     apiKey = effectiveKey,
@@ -233,6 +262,7 @@ class GeminiFlashClient {
                     domain = resolvedDomain,
                     title = parsed.title,
                     query = query,
+                    profile = profile,
                     vision = vision,
                     questions = questionList,
                     searchQueries = searchQueries,
@@ -288,6 +318,7 @@ class GeminiFlashClient {
         domain: String,
         title: String,
         query: String,
+        profile: UserProfile,
         vision: VisionSummary,
         questions: List<QuestionItem>,
         searchQueries: List<String>,
@@ -297,50 +328,94 @@ class GeminiFlashClient {
         val catalogText = candidates.mapIndexed { idx, ds ->
             val usability = String.format(Locale.US, "%.1f/10", ds.usabilityRating * 10f)
             val sizeLabel = KaggleReferenceEngine.formatBytes(ds.totalBytes).ifBlank { "?" }
-            val filesStr = ds.files.take(5).joinToString(", ").ifBlank { "belirtilmedi" }
-            val tagsStr = ds.tags.take(5).joinToString(", ").ifBlank { "-" }
-            "${idx + 1}. ref=\"${ds.ref}\" | title=\"${ds.title}\" | subtitle=\"${ds.subtitle.take(140)}\" | " +
-                "downloads=${ds.downloadCount}, votes=${ds.voteCount}, notebooks=${ds.kernelCount}, " +
-                "usability=$usability, size=$sizeLabel, license=\"${ds.licenseName}\", files=[$filesStr], tags=[$tagsStr]"
+            val filesStr = ds.files.take(6).joinToString(", ").ifBlank { "belirtilmedi" }
+            val tagsStr = ds.tags.take(8).joinToString(", ").ifBlank { "-" }
+            val descSnippet = ds.description.replace("\n", " ").take(240).ifBlank { ds.subtitle.take(160) }
+            val liveKernelsStr = if (ds.liveKernels.isNotEmpty()) {
+                ds.liveKernels.take(3).joinToString(" | ") { "${it.title} (${it.ref}, oy=${it.totalVotes})" }
+            } else {
+                when (ds.kernelScanStatus) {
+                    KaggleEndpointStatus.AUTH_REQUIRED -> "kernels/list anonim erişimde HTTP 401/403 (proje adı uydurma)"
+                    else -> "canlı notebook listesi boş"
+                }
+            }
+            val refKernelUrls = ds.referencedKernelUrls.take(2).joinToString(", ").ifBlank { "yok" }
+            "${idx + 1}. ref=\"${ds.ref}\" | title=\"${ds.title}\" | owner=\"${ds.ownerName}\" | " +
+                "desc=\"$descSnippet\" | downloads=${ds.downloadCount}, votes=${ds.voteCount}, views=${ds.viewCount}, " +
+                "notebooks=${ds.kernelCount}, topics=${ds.topicCount}, version=${ds.currentVersionNumber}, " +
+                "usability=$usability, size=$sizeLabel, license=\"${ds.licenseName}\", files=[$filesStr], " +
+                "tags=[$tagsStr], liveKernels=[$liveKernelsStr], descKernelLinks=[$refKernelUrls]"
         }.joinToString("\n")
 
         val questionsBlock = questions.mapIndexed { idx, q ->
             "Soru ${idx + 1}: ${q.question}"
         }.joinToString("\n")
 
+        val depthDirective = if (profile == UserProfile.DEEP_SCIENCE) {
+            "DERİN BİLİM MODU: Veri bilimi rehberini teknik ama anlaşılır biçimde zengin tut (özellik mühendisliği, validasyon stratejisi, sınıf dengesizliği/veri sızıntısı uyarısı dahil)."
+        } else {
+            "HIZLI ÖZET MODU: Her rehber bölümünü 1-2 net, doğrudan uygulanabilir cümleyle öz ve pratik tut."
+        }
+
         val prompt = """
-            Sen Aslen'in veri bilimi uzmanısın. Aşağıda Kaggle canlı API'sinden AZ ÖNCE çekilmiş, GERÇEK ve varlığı doğrulanmış aday veri setleri var.
+            Sen Aslen'in veri bilimi uzmanısın. Aşağıda Kaggle canlı API'sinden AZ ÖNCE çekilmiş, GERÇEK ve varlığı doğrulanmış aday veri setleri ve açıklamaları var.
             KONU: $title ($domain)
             KULLANICI SORUSU: "${query.ifBlank { "Fotoğraf analizi" }}"
             CİHAZ İÇİ ETİKETLER: ${vision.labels.joinToString().ifBlank { "Yok" }}
             OCR: ${vision.ocrText.take(240).ifBlank { "Yok" }}
             3 SORU:
             $questionsBlock
+            $depthDirective
 
-            CANLI KAGGLE ADAYLARI (YALNIZCA bu listedeki gerçek "ref" değerlerini seç; listede olmayan slug UYDURMA!):
+            CANLI KAGGLE ADAYLARI (YALNIZCA bu listedeki gerçek "ref" değerlerini seç; listede olmayan slug veya notebook adı/skoru UYDURMA!):
             $catalogText
 
             GÖREV:
-            - Konu ve her bir soru için listeden EN ALAKALI ve mümkünse BİRBİRİNDEN FARKLI 3 gerçek veri seti seç (3 farklı alakalı aday varsa aynı ref'i tekrarlama).
-            - Her seçim için Türkçe açıklama, gerçek dosya adlarıyla uyumlu 15-22 satırlık çalıştırılabilir Python başlangıç kodu (kagglehub.dataset_download("<ref>")), 4-5 somut proje adımı ve dürüst çıktı notu yaz.
-            - Kesinlikle sahte/uydurma CV skoru veya "şu notebook 0.99 aldı" gibi doğrulanmamış kesin skor UYDURMA! "expectedOutput" alanında gerçek dosya yapısı + çalıştırıldığında beklenecek sütun/çıktı şablonunu açıkça "Şablon:" diyerek yaz.
+            - Konu ve 3 FARKLI SORUNUN HER BİRİ için listeden EN ALAKALI ve mümkünse BİRBİRİNDEN FARKLI 3 gerçek veri seti seç (3 farklı alakalı aday varsa aynı ref'i tekrarlama).
+            - TEK BİR ORTAK SÜREÇ YERINE, 3 soru için **3 AYRI veri bilimi ilerleme süreci** üret (`selections` dizisinde tam 3 öğe, `angleIndex` = 0, 1, 2):
+              * Her seçimin kendi `taskType` (örn. Sınıflandırma / Regresyon / Kümeleme / Anomali Tespiti), `targetVariable`, `suggestedModel` ve `evaluationMetric` değeri o soruya özel olsun (üçünü de aynı model/metrik yapma).
+              * Her seçimin `stepByStepGuide` listesi (4-5 adım) **yalnızca o soruya özel** ilerleme adımları içersin.
+              * Her seçimin `goDeeperAdvice` alanı mutlaka **"Bu sorunun üstüne gitmek istersen ..."** diye başlayıp o soruyu derinleştirmek için somut sonraki deney, ek özellik veya doğrulama adımını yazsın.
+            - Gerçek veri seti açıklaması, etiketler, dosya adları ve varsa canlı projelere dayanarak şu 5 başlığı yapılandırılmış biçimde üret:
+              (a) Kullanıcıların bu veriyle neler yaptığı ("whatUsersDoSummary" / "whatUsersDo")
+              (b) Bu veriyle başka neler yapılabileceği ("whatElseSummary" / "whatElseCanBeDone")
+              (c) Bu veri bilimi projesine nasıl yaklaşılması gerektiği ("approachSummary" / "howToApproach")
+              (d) Adım adım yol haritası ("roadmap" ve her seçimde o soruya özel "stepByStepGuide")
+              (e) Bu tarz verilerde hangi yaklaşımların/modellerin iyi çalışacağı ("bestModelsSummary" / "bestApproaches" + "suggestedModel" + "evaluationMetric")
+            - Eğer `liveKernels` boşsa veya `HTTP 401/403` yazıyorsa, hiçbir sahte notebook adı/yazarı/skoru UYDURMA; veri seti açıklaması + etiketler + `notebooks` sayısı üzerinden dürüstçe tipik kullanım alanlarını anlat.
+            - Her seçim için gerçek dosya adlarıyla uyumlu 15-22 satırlık çalıştırılabilir Python başlangıç kodu (`kagglehub.dataset_download("<ref>")`) yaz.
+            - Kesinlikle sahte/uydurma CV skoru yazma; `expectedOutput` alanında "Şablon:" diyerek beklenen sütun/çıktı yapısını açıkla.
             - Sadece geçerli JSON döndür:
             {
               "primaryRef": "listeden en iyi tek ref",
               "projectTitle": "Konuya özel veri bilimi proje başlığı (Türkçe)",
               "metricName": "Bu konuda incelenecek ana ölçüm/hedef (Türkçe)",
               "interpretation": "Seçilen veri setinin bu fotoğraf/soruyla neden en doğru eşleşme olduğunu anlatan 2 net Türkçe cümle",
+              "whatUsersDoSummary": "(a) Kaggle kullanıcılarının bu tür veri setiyle genelde yaptığı çalışmalar (uydurma proje adı/skor yok)",
+              "whatElseSummary": "(b) Bu veriyle geliştirilebilecek ek/yaratıcı fikirler",
+              "approachSummary": "(c) Bu veri bilimi projesine nasıl yaklaşılmalı (veri kalitesi, split, leakage dikkati)",
+              "bestModelsSummary": "(e) Bu tarz verilerde hangi yaklaşım/modeller iyi çalışır ve neden",
+              "roadmap": [
+                {"phase": "01 · KEŞİF", "title": "Veriyi Tanıma", "action": "...", "toolOrMethod": "pandas / EDA"}
+              ],
               "selections": [
                 {
                   "angleIndex": 0,
                   "ref": "listeden gerçek ref",
                   "angleLabel": "01 · MEKANİZMA",
-                  "whyThisDataset": "Bu veri setinin 1. soruyla nasıl örtüştüğünü anlatan 2 net Türkçe cümle",
+                  "taskType": "Bu soruya özel ML görev tipi (örn. Sınıflandırma / Regresyon / Kümeleme)",
+                  "targetVariable": "Tahmin edilecek veya ölçülecek hedef değişken",
+                  "whyThisDataset": "Bu veri setinin bu soruyla nasıl örtüştüğünü anlatan 2 net Türkçe cümle",
+                  "whatUsersDo": "Kullanıcıların bu veriyle neler yaptığı (1-2 cümle)",
+                  "whatElseCanBeDone": "Bu veriyle başka neler yapılabileceği (1-2 cümle)",
+                  "howToApproach": "Projeye nasıl yaklaşılması gerektiği (1-2 cümle)",
+                  "bestApproaches": "İyi çalışan model/yaklaşım ailesi ve kısa gerekçesi (1-2 cümle)",
+                  "goDeeperAdvice": "Bu sorunun üstüne gitmek istersen ... (somut derinleşme önerisi)",
                   "suggestedModel": "LightGBM / Random Forest / EfficientNet vb.",
                   "evaluationMetric": "Macro F1 / RMSE / ROC-AUC vb.",
                   "keyColumns": ["olası_veya_gerçek_sutun_1", "sutun_2", "sutun_3"],
-                  "projectNarrative": "Veri setinin yapısı ve Kaggle'da tipik yaklaşım özeti (2-3 Türkçe cümle, uydurma skor yok)",
-                  "stepByStepGuide": ["1. Veri yükleme...", "2. EDA...", "3. Özellik...", "4. Modelleme...", "5. Değerlendirme..."],
+                  "projectNarrative": "Kısa özet (2 cümle, uydurma skor yok)",
+                  "stepByStepGuide": ["1. Bu soruya özel veri yükleme...", "2. Hedefe özel EDA...", "3. Özellik mühendisliği...", "4. Modelleme...", "5. Değerlendirme..."],
                   "pythonSnippet": "15-22 satırlık kagglehub.dataset_download('<ref>') Python kodu (\\n ile kaçışlı)",
                   "expectedOutput": "Şablon: Çalıştırıldığında görülmesi beklenen veri şekli, metrik ve bulgu çıktısı (uydurma kesin skor yazma)"
                 }
@@ -348,7 +423,7 @@ class GeminiFlashClient {
             }
         """.trimIndent()
 
-        val selectedPayload = try {
+        val selectionResult = try {
             val (text, _, _) = callGeminiWithFallback(
                 workerUrl = workerUrl,
                 apiKey = apiKey,
@@ -356,19 +431,25 @@ class GeminiFlashClient {
                 prompt = prompt,
                 bitmaps = emptyList()
             )
-            extractSelection(text)
+            Result.success(extractSelection(text))
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
             Log.w(TAG, "Gemini live Kaggle selection failed, using top live candidates directly", t)
-            null
+            Result.failure(t)
         }
 
+        val selectedPayload = selectionResult.getOrNull()
         if (selectedPayload == null) {
-            return buildLiveOnlyInsight(domain, searchQueries, candidates, questions)
+            val errNote = selectionResult.exceptionOrNull()?.let {
+                val info = classifyApiError(it)
+                "Veri bilimi rehberi üretilirken ${info.userLabel} oluştu (${info.userDetail})."
+            }
+            return buildLiveOnlyInsight(domain, searchQueries, candidates, questions, selectionErrorNote = errNote)
         }
 
         val defaultAngles = listOf("01 · MEKANİZMA", "02 · ETKİ & PRATİK", "03 · VERİ & MODEL")
+        val resolvedSelectionMeta = mutableListOf<Triple<String, String, QuestionKaggleLink>>()
         val resolvedLinks = selectedPayload.selections
             .take(3)
             .mapIndexedNotNull { idx, item ->
@@ -376,18 +457,49 @@ class GeminiFlashClient {
                     ?: candidates.getOrNull(idx)
                     ?: return@mapIndexedNotNull null
                 val angleIdx = item.angleIndex.coerceIn(0, 2)
-                QuestionKaggleLink(
+                val goDeeperLine = ensureGoDeeperPrefix(
+                    raw = item.goDeeperAdvice,
+                    questionText = questions.getOrNull(idx)?.question.orEmpty(),
+                    datasetRef = live.ref,
+                    angleIdx = idx
+                )
+                val structuredNarrative = buildStructuredNarrative(
+                    baseNarrative = item.projectNarrative,
+                    whatUsersDo = item.whatUsersDo.ifBlank { selectedPayload.whatUsersDoSummary },
+                    whatElse = item.whatElseCanBeDone.ifBlank { selectedPayload.whatElseSummary },
+                    howToApproach = item.howToApproach.ifBlank { selectedPayload.approachSummary },
+                    bestApproaches = item.bestApproaches.ifBlank { selectedPayload.bestModelsSummary },
+                    goDeeperAdvice = goDeeperLine,
+                    live = live
+                )
+                val rawSteps = item.stepByStepGuide.map { it.trim() }.filter { it.isNotBlank() }.take(4)
+                val questionSpecificSteps = buildList {
+                    if (rawSteps.isNotEmpty()) {
+                        addAll(rawSteps)
+                    } else {
+                        addAll(buildAngleSpecificSteps(idx, live, questions.getOrNull(idx)?.question.orEmpty()))
+                    }
+                    if (none { it.contains("üstüne gitmek istersen", ignoreCase = true) }) {
+                        add(goDeeperLine)
+                    }
+                }.take(5)
+
+                val defaultModelForAngle = defaultModelForAngle(idx)
+                val defaultMetricForAngle = defaultMetricForAngle(idx)
+                val resolvedTask = item.taskType.trim().ifBlank { defaultTaskTypeForAngle(idx) }
+                val resolvedTarget = item.targetVariable.trim().ifBlank { selectedPayload.metricName.ifBlank { "target" } }
+                val link = QuestionKaggleLink(
                     angleLabel = item.angleLabel.trim().ifBlank { defaultAngles.getOrElse(angleIdx) { defaultAngles[idx] } },
                     datasetTitle = live.title,
                     datasetSlug = live.ref,
                     datasetUrl = live.url,
-                    datasetOverview = item.whyThisDataset.trim().ifBlank { live.subtitle },
+                    datasetOverview = item.whyThisDataset.trim().ifBlank { live.subtitle.ifBlank { live.description.take(220) } },
                     keyColumns = item.keyColumns.map { it.trim() }.filter { it.isNotBlank() }.take(6),
-                    suggestedModel = item.suggestedModel.trim().ifBlank { "LightGBM / Random Forest" },
-                    evaluationMetric = item.evaluationMetric.trim().ifBlank { "Macro F1 / RMSE" },
+                    suggestedModel = item.suggestedModel.trim().ifBlank { defaultModelForAngle },
+                    evaluationMetric = item.evaluationMetric.trim().ifBlank { defaultMetricForAngle },
                     pythonSnippet = item.pythonSnippet.trim().ifBlank { buildHonestStarterPython(live) },
-                    projectNarrative = item.projectNarrative.trim().ifBlank { live.subtitle },
-                    stepByStepGuide = item.stepByStepGuide.map { it.trim() }.filter { it.isNotBlank() }.take(5),
+                    projectNarrative = structuredNarrative,
+                    stepByStepGuide = questionSpecificSteps,
                     expectedOutput = item.expectedOutput.trim().ifBlank { buildHonestOutputTemplate(live) },
                     voteCount = live.voteCount,
                     downloadCount = live.downloadCount,
@@ -398,6 +510,8 @@ class GeminiFlashClient {
                     files = live.files,
                     isLiveVerified = true
                 )
+                resolvedSelectionMeta.add(Triple(resolvedTask, resolvedTarget, link))
+                link
             }
 
         val finalLinks = if (resolvedLinks.isNotEmpty()) {
@@ -410,17 +524,42 @@ class GeminiFlashClient {
             ?: candidateMap[finalLinks.firstOrNull()?.datasetSlug?.lowercase(Locale.ROOT)]
             ?: candidates.first()
 
-        val mlCards = questions.mapIndexed { idx, q ->
-            val link = finalLinks.getOrNull(idx) ?: finalLinks.firstOrNull()
+        val roadmapSteps = selectedPayload.roadmap
+            .map {
+                DataScienceStep(
+                    phase = it.phase.trim(),
+                    title = it.title.trim(),
+                    action = it.action.trim(),
+                    toolOrMethod = it.toolOrMethod.trim()
+                )
+            }
+            .filter { it.title.isNotBlank() || it.action.isNotBlank() }
+            .take(6)
+            .ifEmpty { buildDefaultRoadmap(primaryLive, finalLinks.firstOrNull()?.suggestedModel ?: defaultModelForAngle(0)) }
+
+        val mlCards = (0 until maxOf(questions.size, finalLinks.size).coerceAtMost(3)).map { idx ->
+            val q = questions.getOrNull(idx)
+            val meta = resolvedSelectionMeta.getOrNull(idx)
+            val link = meta?.third ?: finalLinks.getOrNull(idx) ?: finalLinks.first()
             MlProblemCard(
-                question = q.question,
-                taskType = "Veri Bilimi Modellemesi",
-                target = selectedPayload.metricName.ifBlank { "target" },
-                features = link?.keyColumns.orEmpty(),
-                suggestedModel = link?.suggestedModel ?: "LightGBM / Random Forest",
-                evaluationMetric = link?.evaluationMetric ?: "Macro F1 / RMSE"
+                question = q?.question?.ifBlank { "${link.angleLabel} · ${link.datasetTitle}" }
+                    ?: "${link.angleLabel} · ${link.datasetTitle}",
+                taskType = meta?.first ?: defaultTaskTypeForAngle(idx),
+                target = meta?.second ?: selectedPayload.metricName.ifBlank { "target" },
+                features = link.keyColumns,
+                suggestedModel = link.suggestedModel,
+                evaluationMetric = link.evaluationMetric
             )
         }
+
+        val overviewText = buildEnrichedOverview(
+            primary = primaryLive,
+            aiSummary = selectedPayload.interpretation
+        )
+        val interpretationWithKernelStatus = buildInterpretationWithKernelNote(
+            base = selectedPayload.interpretation.trim().ifBlank { primaryLive.subtitle },
+            primary = primaryLive
+        )
 
         return KaggleInsight(
             datasetId = primaryLive.ref,
@@ -428,10 +567,12 @@ class GeminiFlashClient {
             slug = primaryLive.ref,
             url = primaryLive.url,
             metricName = selectedPayload.metricName.trim().ifBlank { primaryLive.title },
-            interpretation = selectedPayload.interpretation.trim().ifBlank { primaryLive.subtitle },
+            interpretation = interpretationWithKernelStatus,
             mlCards = mlCards,
             projectTitle = selectedPayload.projectTitle.trim().ifBlank { "$domain — Kaggle Projesi" },
-            datasetOverview = primaryLive.subtitle.ifBlank { selectedPayload.interpretation },
+            projectRoadmap = roadmapSteps,
+            kaggleQueries = buildRealKaggleQueryExamples(primaryLive, finalLinks),
+            datasetOverview = overviewText,
             keyColumns = finalLinks.firstOrNull()?.keyColumns.orEmpty(),
             questionDatasets = finalLinks,
             voteCount = primaryLive.voteCount,
@@ -450,45 +591,59 @@ class GeminiFlashClient {
         domain: String,
         queries: List<String>,
         candidates: List<KaggleLiveDataset>,
-        questions: List<QuestionItem>
+        questions: List<QuestionItem>,
+        selectionErrorNote: String? = null
     ): KaggleInsight {
         if (candidates.isEmpty()) {
             val q = queries.firstOrNull() ?: domain
+            val errSuffix = selectionErrorNote?.let { " ($it)" }.orEmpty()
             return KaggleInsight(
                 datasetId = "kaggle-search",
                 domain = domain,
                 slug = "kaggle/search",
                 url = KaggleReferenceEngine.buildSearchUrl(q),
                 metricName = "Canlı Kaggle Araması",
-                interpretation = "İnternet bağlantısı veya Kaggle API şu an yanıt vermedi. Bağlantı ile doğrudan Kaggle'da arama açılabilir.",
+                interpretation = "İnternet bağlantısı veya Kaggle API şu an yanıt vermedi$errSuffix. Bağlantı ile doğrudan Kaggle'da arama açılabilir.",
                 projectTitle = "$domain — Kaggle Araştırması",
                 datasetOverview = "Sabit veri seti listesi yerine Kaggle'daki güncel tüm veri setlerinde doğrudan arama yapılır.",
                 isLiveVerified = false
             )
         }
 
-        val defaultAngles = listOf("01 · BİRİNCİL VERİ", "02 · ALTERNATİF SET", "03 · EK KAYNAK")
+        val defaultAngles = listOf("01 · KEŞİF & MEKANİZMA", "02 · ETKİ & KARŞILAŞTIRMA", "03 · MODEL & TAHMİN")
         val top3 = candidates.take(3)
         val links = top3.mapIndexed { idx, ds ->
+            val qText = questions.getOrNull(idx)?.question.orEmpty()
+            val goDeeperLine = ensureGoDeeperPrefix(
+                raw = "",
+                questionText = qText,
+                datasetRef = ds.ref,
+                angleIdx = idx
+            )
+            val narrative = buildStructuredNarrative(
+                baseNarrative = ds.subtitle.ifBlank {
+                    "Bu veri seti Kaggle API'si üzerinden canlı bulundu (${ds.downloadCount} indirme, ${ds.voteCount} oy, ${ds.kernelCount} notebook)."
+                },
+                whatUsersDo = "",
+                whatElse = "",
+                howToApproach = "",
+                bestApproaches = "",
+                goDeeperAdvice = goDeeperLine,
+                live = ds
+            )
+            val angleSteps = buildAngleSpecificSteps(idx, ds, qText) + goDeeperLine
             QuestionKaggleLink(
                 angleLabel = defaultAngles.getOrElse(idx) { "0${idx + 1} · VERİ" },
                 datasetTitle = ds.title,
                 datasetSlug = ds.ref,
                 datasetUrl = ds.url,
-                datasetOverview = ds.subtitle.ifBlank { "Kaggle canlı API'sinden doğrulandı." },
+                datasetOverview = buildEnrichedOverview(ds, ds.subtitle),
                 keyColumns = emptyList(),
-                suggestedModel = "LightGBM / Random Forest",
-                evaluationMetric = "5-Fold CV",
+                suggestedModel = defaultModelForAngle(idx),
+                evaluationMetric = defaultMetricForAngle(idx),
                 pythonSnippet = buildHonestStarterPython(ds),
-                projectNarrative = ds.subtitle.ifBlank {
-                    "Bu veri seti Kaggle API'si üzerinden canlı bulundu (${ds.downloadCount} indirme, ${ds.voteCount} oy)."
-                },
-                stepByStepGuide = listOf(
-                    "1. kagglehub ile '${ds.ref}' veri setini indir ve dosyaları incele.",
-                    "2. Eksik değerleri, hedef değişkeni ve temel dağılımı kontrol et.",
-                    "3. Basit bir baseline modelle 5-katlı çapraz doğrulama kur.",
-                    "4. Özellik mühendisliği sonrası sonuçları karşılaştır."
-                ),
+                projectNarrative = narrative,
+                stepByStepGuide = angleSteps.take(5),
                 expectedOutput = buildHonestOutputTemplate(ds),
                 voteCount = ds.voteCount,
                 downloadCount = ds.downloadCount,
@@ -502,27 +657,42 @@ class GeminiFlashClient {
         }
 
         val primary = top3.first()
+        val baseInterp = buildInterpretationWithKernelNote(
+            base = primary.subtitle.ifBlank {
+                "Kaggle API üzerinden canlı doğrulandı (${primary.downloadCount} indirme · ${primary.kernelCount} notebook)."
+            },
+            primary = primary
+        )
+        val finalInterp = if (!selectionErrorNote.isNullOrBlank()) {
+            "$baseInterp Not: $selectionErrorNote"
+        } else {
+            baseInterp
+        }
+        val liveMlCards = (0 until maxOf(questions.size, links.size).coerceAtMost(3)).map { idx ->
+            val q = questions.getOrNull(idx)
+            val link = links.getOrNull(idx) ?: links.first()
+            MlProblemCard(
+                question = q?.question?.ifBlank { "${link.angleLabel} · ${link.datasetTitle}" }
+                    ?: "${link.angleLabel} · ${link.datasetTitle}",
+                taskType = defaultTaskTypeForAngle(idx),
+                target = "",
+                features = emptyList(),
+                suggestedModel = link.suggestedModel,
+                evaluationMetric = link.evaluationMetric
+            )
+        }
         return KaggleInsight(
             datasetId = primary.ref,
             domain = domain,
             slug = primary.ref,
             url = primary.url,
             metricName = primary.title,
-            interpretation = primary.subtitle.ifBlank {
-                "Kaggle API üzerinden canlı doğrulandı (${primary.downloadCount} indirme · ${primary.kernelCount} notebook)."
-            },
-            mlCards = questions.mapIndexed { idx, q ->
-                MlProblemCard(
-                    question = q.question,
-                    taskType = "Keşifsel Analiz",
-                    target = "",
-                    features = emptyList(),
-                    suggestedModel = "LightGBM / Random Forest",
-                    evaluationMetric = "5-Fold CV"
-                )
-            },
+            interpretation = finalInterp,
+            mlCards = liveMlCards,
             projectTitle = "$domain — Canlı Kaggle Eşleşmesi",
-            datasetOverview = primary.subtitle,
+            projectRoadmap = buildDefaultRoadmap(primary, links.first().suggestedModel),
+            kaggleQueries = buildRealKaggleQueryExamples(primary, links),
+            datasetOverview = buildEnrichedOverview(primary, primary.subtitle),
             questionDatasets = links,
             voteCount = primary.voteCount,
             downloadCount = primary.downloadCount,
@@ -534,6 +704,178 @@ class GeminiFlashClient {
             tags = primary.tags,
             isLiveVerified = true
         )
+    }
+
+    private fun defaultTaskTypeForAngle(idx: Int): String = when (idx % 3) {
+        0 -> "Keşifsel Analiz & Sınıflandırma"
+        1 -> "Karşılaştırmalı İstatistik & Etki Analizi"
+        else -> "Tahminleme & Model Karşılaştırması"
+    }
+
+    private fun defaultModelForAngle(idx: Int): String = when (idx % 3) {
+        0 -> "Random Forest / Logistic Regression (Baseline)"
+        1 -> "XGBoost / SHAP Etki Analizi"
+        else -> "LightGBM / CatBoost (5-Fold CV)"
+    }
+
+    private fun defaultMetricForAngle(idx: Int): String = when (idx % 3) {
+        0 -> "Macro F1 / Confusion Matrix"
+        1 -> "ROC-AUC / Kalibrasyon & SHAP Sırası"
+        else -> "5-Fold CV (RMSE veya LogLoss)"
+    }
+
+    private fun buildAngleSpecificSteps(idx: Int, ds: KaggleLiveDataset, questionText: String): List<String> {
+        val qHint = questionText.trim().take(48).let { if (it.isNotBlank()) "'$it'" else "bu soru" }
+        return when (idx % 3) {
+            0 -> listOf(
+                "1. kagglehub ile '${ds.ref}' verisini indir; $qHint için ilgili sütun/sınıf yapısını kontrol et.",
+                "2. Sınıf dengesizliği, eksik değer ve temel dağılımları görselleştir.",
+                "3. Basit bir baseline sınıflandırıcı kurup hangi sınıflarda hata yaptığını incele.",
+                "4. En yüksek bilgi taşıyan özellikleri ayırıp hata kaynaklarını özetle."
+            )
+            1 -> listOf(
+                "1. '${ds.ref}' içinde karşılaştırma gruplarını (alt küme, zaman veya kategori) belirle.",
+                "2. Grup bazlı ortalama, medyan ve aykırı değer farklarını ölç.",
+                "3. Değişkenlerin etki yönünü SHAP veya permütasyon önemi ile doğrula.",
+                "4. Korelasyon ile nedensellik sınırını not ederek pratik bulguyu çıkar."
+            )
+            else -> listOf(
+                "1. '${ds.ref}' için veri sızıntısını önleyecek Stratified/Group CV ayrımını sabitle.",
+                "2. Ham özniteliklerden alan-özgü türetilmiş metrikler oluştur.",
+                "3. LightGBM/CatBoost ve basit bir doğrusal modeli aynı katlarda kıyasla.",
+                "4. En çok yanılan örnekleri inceleyip eşik veya hiperparametre iyileştir."
+            )
+        }
+    }
+
+    private fun ensureGoDeeperPrefix(
+        raw: String,
+        questionText: String,
+        datasetRef: String,
+        angleIdx: Int
+    ): String {
+        val cleaned = raw.trim()
+        if (cleaned.isNotBlank()) {
+            return if (cleaned.contains("üstüne gitmek istersen", ignoreCase = true)) {
+                cleaned
+            } else {
+                "Bu sorunun üstüne gitmek istersen: $cleaned"
+            }
+        }
+        val focus = questionText.trim().take(48).ifBlank { datasetRef }
+        return when (angleIdx % 3) {
+            0 -> "Bu sorunun üstüne gitmek istersen: '$focus' için en sık karışan sınıfları ayırıp ek örnek veya daha temiz etiketlemeyle ikinci bir doğrulama turu çalıştır."
+            1 -> "Bu sorunun üstüne gitmek istersen: alt gruplar (ör. mevsim, bölge veya yoğunluk) için ayrı SHAP karşılaştırması yapıp etkinin nerede güçlendiğini ölç."
+            else -> "Bu sorunun üstüne gitmek istersen: bu seti ilgili ikinci bir canlı Kaggle veri setiyle birleştirerek dış doğrulama (out-of-domain test) kur."
+        }
+    }
+
+    private fun buildStructuredNarrative(
+        baseNarrative: String,
+        whatUsersDo: String,
+        whatElse: String,
+        howToApproach: String,
+        bestApproaches: String,
+        goDeeperAdvice: String = "",
+        live: KaggleLiveDataset
+    ): String {
+        val sections = buildList {
+            baseNarrative.trim().takeIf { it.isNotBlank() }?.let { add(it) }
+            whatUsersDo.trim().takeIf { it.isNotBlank() }?.let { add("Kullanıcıların yaptıkları: $it") }
+            whatElse.trim().takeIf { it.isNotBlank() }?.let { add("Başka neler yapılabilir: $it") }
+            howToApproach.trim().takeIf { it.isNotBlank() }?.let { add("Yaklaşım: $it") }
+            bestApproaches.trim().takeIf { it.isNotBlank() }?.let { add("İyi çalışan yaklaşımlar: $it") }
+            goDeeperAdvice.trim().takeIf { it.isNotBlank() }?.let { add(it) }
+            if (live.liveKernels.isNotEmpty()) {
+                val kernelList = live.liveKernels.take(2).joinToString(", ") { "${it.title} (${it.totalVotes} oy)" }
+                add("Canlı doğrulanan projeler: $kernelList")
+            } else if (live.referencedKernelUrls.isNotEmpty()) {
+                add("Veri seti açıklamasında paylaşılan proje bağlantısı: ${live.referencedKernelUrls.first()}")
+            } else if (live.kernelScanStatus == KaggleEndpointStatus.AUTH_REQUIRED) {
+                add("Proje/notebook listesi notu: Kaggle kernels/list anonim erişimde kimlik doğrulama istedi (HTTP 401/403); sahte proje eklenmedi.")
+            }
+        }
+        return sections.joinToString("\n\n")
+    }
+
+    private fun buildEnrichedOverview(primary: KaggleLiveDataset, aiSummary: String): String {
+        val stats = buildList {
+            if (primary.downloadCount > 0) add("${primary.downloadCount} indirme")
+            if (primary.voteCount > 0) add("${primary.voteCount} oy")
+            if (primary.viewCount > 0) add("${primary.viewCount} görüntüleme")
+            if (primary.kernelCount > 0) add("${primary.kernelCount} notebook")
+            if (primary.tags.isNotEmpty()) add("etiketler: ${primary.tags.take(4).joinToString(", ")}")
+        }.joinToString(" · ")
+        val core = aiSummary.trim().ifBlank { primary.subtitle.ifBlank { primary.description.take(220) } }
+        return if (stats.isNotBlank()) "$core\nCanlı metadata: $stats" else core
+    }
+
+    private fun buildInterpretationWithKernelNote(base: String, primary: KaggleLiveDataset): String {
+        return when {
+            primary.liveKernels.isNotEmpty() -> {
+                "$base Canlı kernels/list ile ${primary.liveKernels.size} gerçek proje doğrulandı."
+            }
+            primary.referencedKernelUrls.isNotEmpty() -> {
+                "$base Veri seti açıklamasında ${primary.referencedKernelUrls.size} gerçek Kaggle proje bağlantısı bulundu."
+            }
+            primary.kernelScanStatus == KaggleEndpointStatus.AUTH_REQUIRED && primary.kernelScanNote.isNotBlank() -> {
+                "$base (${primary.kernelScanNote})"
+            }
+            else -> base
+        }
+    }
+
+    private fun buildDefaultRoadmap(primary: KaggleLiveDataset, suggestedModel: String): List<DataScienceStep> = listOf(
+        DataScienceStep("01 · KEŞİF", "Veri & Dosya Kontrolü", "'${primary.ref}' içindeki dosyaları, şemayı ve eksik değer oranlarını incele.", "kagglehub / pandas"),
+        DataScienceStep("02 · HAZIRLIK", "Temizlik ve Bölümleme", "Aykırı değerleri temizle; veri sızıntısını önlemek için eğitim/doğrulama ayrımını sabitle.", "train_test_split / StratifiedKFold"),
+        DataScienceStep("03 · BASELINE", "İlk Basit Model", "Karmaşık mimarilerden önce hızlı bir referans skor üret.", "Logistic/Ridge / Baseline"),
+        DataScienceStep("04 · MODELLEME", "Güçlü Yaklaşım Denemesi", "Veri tipine uygun model ailesiyle özellikleri ve hiperparametreleri karşılaştır.", suggestedModel),
+        DataScienceStep("05 · DOĞRULAMA", "Hata Analizi & Yorum", "En çok yanılan örnekleri incele; sınıf dengesini ve pratik etkileri raporla.", "Confusion Matrix / Error Analysis")
+    )
+
+    private fun buildRealKaggleQueryExamples(
+        primary: KaggleLiveDataset,
+        links: List<QuestionKaggleLink>
+    ): List<KaggleQueryExample> {
+        val list = mutableListOf<KaggleQueryExample>()
+        primary.liveKernels.take(2).forEach { k ->
+            list.add(
+                KaggleQueryExample(
+                    title = k.title,
+                    datasetSlug = k.ref,
+                    howItIsQueried = "Kaggle kernels/list üzerinden canlı doğrulandı (${k.totalVotes} oy · ${k.language.ifBlank { "Python" }})",
+                    codeSnippet = "# Proje: ${k.url}",
+                    kaggleSearchUrl = k.url
+                )
+            )
+        }
+        if (list.isEmpty()) {
+            primary.referencedKernelUrls.take(2).forEachIndexed { idx, url ->
+                list.add(
+                    KaggleQueryExample(
+                        title = "Veri seti açıklamasındaki proje ${idx + 1}",
+                        datasetSlug = primary.ref,
+                        howItIsQueried = "Doğrudan /api/v1/datasets/view/${primary.ref} açıklamasından alındı",
+                        codeSnippet = "# Bağlantı: $url",
+                        kaggleSearchUrl = url
+                    )
+                )
+            }
+        }
+        list.add(
+            KaggleQueryExample(
+                title = "${primary.title} — Canlı Notebook Araması",
+                datasetSlug = primary.ref,
+                howItIsQueried = if (primary.kernelScanStatus == KaggleEndpointStatus.AUTH_REQUIRED) {
+                    "kernels/list anonim erişimde HTTP 401/403 döndürdü; projeleri tarayıcıda görüntüleyebilirsin."
+                } else {
+                    "Kaggle Code üzerinde gerçek projeleri ara."
+                },
+                codeSnippet = "import kagglehub\npath = kagglehub.dataset_download(\"${primary.ref}\")",
+                kaggleSearchUrl = KaggleReferenceEngine.buildKernelsSearchUrl(links.firstOrNull()?.datasetTitle ?: primary.title)
+            )
+        )
+        return list.take(4)
     }
 
     private fun buildHonestStarterPython(ds: KaggleLiveDataset): String {
@@ -560,11 +902,18 @@ class GeminiFlashClient {
     private fun buildHonestOutputTemplate(ds: KaggleLiveDataset): String {
         val sizeStr = KaggleReferenceEngine.formatBytes(ds.totalBytes).ifBlank { "bilinmiyor" }
         val filesStr = ds.files.take(4).joinToString(", ").ifBlank { "notebook içinde listelenecek" }
+        val kernelStatusLine = when {
+            ds.liveKernels.isNotEmpty() -> "${ds.liveKernels.size} canlı proje doğrulandı"
+            ds.referencedKernelUrls.isNotEmpty() -> "açıklamada ${ds.referencedKernelUrls.size} proje linki bulundu"
+            ds.kernelScanStatus == KaggleEndpointStatus.AUTH_REQUIRED -> "kernels/list HTTP 401/403 (kimlik doğrulama gerekir)"
+            else -> "notebook listesi doğrulanamadı"
+        }
         return """
             [CANLI KAGGLE VERİSİ] ${ds.ref}
             [İNDİRME / OY]       ${ds.downloadCount} indirme · ${ds.voteCount} oy · ${ds.kernelCount} notebook
             [BOYUT / KULLANIM]   $sizeStr · kullanılabilirlik ${String.format(Locale.US, "%.1f", ds.usabilityRating * 10f)}/10
             [DOSYALAR]           $filesStr
+            [PROJE TARAMA]       $kernelStatusLine
             [NOT]                Gerçek CV/model skoru için kodu Kaggle Notebook veya Colab'da çalıştır.
         """.trimIndent()
     }
@@ -696,18 +1045,21 @@ class GeminiFlashClient {
             if (parsedCompare != null) return@withContext parsedCompare
         }
 
-        val failureReason = responseResult.exceptionOrNull()?.message?.take(120)
-            ?: "Yapay zekâ yanıtı okunamadı"
+        val apiError = classifyApiError(responseResult.exceptionOrNull())
         CompareResult(
             labelA = visionA.labels.firstOrNull()?.substringBefore(" (") ?: "Seçenek A",
             labelB = visionB.labels.firstOrNull()?.substringBefore(" (") ?: "Seçenek B",
-            winnerSummary = "Cihaz içi görsel ölçüm tamamlandı; bulut yapay zekâ yanıt veremedi.",
-            recommendation = "İnternet bağlantısını veya API ayarını kontrol edip tekrar deneyebilirsin.",
+            winnerSummary = "Bulut kıyaslaması başarısız (${apiError.userLabel}): ${apiError.userDetail} Yalnızca cihaz içi ön ölçümler gösteriliyor.",
+            recommendation = when {
+                apiError.isAuthError -> "API anahtarını veya Worker x-aslen-token ayarını kontrol edip tekrar dene."
+                apiError.httpCode != null && apiError.httpCode >= 500 -> "Sunucu veya Worker geçici hata döndürdü; kısa süre sonra tekrar dene."
+                else -> "İnternet bağlantısını kontrol edip tekrar deneyebilirsin."
+            },
             criteria = localCriteria,
             visionA = visionA,
             visionB = visionB,
-            aiEngineLabel = "Yerel ML Kit Yedek",
-            errorMessage = failureReason
+            aiEngineLabel = apiError.userLabel,
+            errorMessage = "${apiError.userLabel}: ${apiError.userDetail}"
         )
     }
 
@@ -716,26 +1068,74 @@ class GeminiFlashClient {
         apiKey: String,
         preferredModel: String,
         prompt: String,
-        bitmaps: List<Bitmap>
+        bitmaps: List<Bitmap>,
+        workerToken: String = ""
     ): Triple<String, String, Boolean> {
+        // Retry sırasında aynı bitmap'i tekrar JPEG/Base64 encode etmemek için bir kez hazırla.
+        val encodedImages = bitmaps.map { bitmapToBase64Jpeg(it) }
+        val resolvedToken = resolveWorkerToken(workerToken)
         var lastError: Throwable? = null
 
         if (workerUrl.isNotBlank()) {
-            try {
-                val text = callGeminiEndpoint(workerUrl, apiKey, preferredModel, prompt, bitmaps, useWorker = true)
+            val workerPrimaryError = try {
+                val text = callGeminiEndpoint(
+                    workerUrl = workerUrl,
+                    apiKey = apiKey,
+                    workerToken = resolvedToken,
+                    model = preferredModel,
+                    prompt = prompt,
+                    encodedImages = encodedImages,
+                    useWorker = true
+                )
                 return Triple(text, preferredModel, true)
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
                 lastError = t
-                Log.w(TAG, "Worker endpoint failed, checking direct fallback", t)
-                if (apiKey.isBlank()) throw t
+                Log.w(TAG, "Worker primary model '$preferredModel' failed", t)
+                t
+            }
+
+            // 401/403 kimlik doğrulama hatalarını gizleme veya sessizce atlama.
+            if (isAuthFailure(workerPrimaryError)) {
+                throw workerPrimaryError
+            }
+
+            if (shouldRetryFallbackModel(workerPrimaryError) && preferredModel != FALLBACK_GEMINI_MODEL) {
+                try {
+                    val fallbackText = callGeminiEndpoint(
+                        workerUrl = workerUrl,
+                        apiKey = apiKey,
+                        workerToken = resolvedToken,
+                        model = FALLBACK_GEMINI_MODEL,
+                        prompt = prompt,
+                        encodedImages = encodedImages,
+                        useWorker = true
+                    )
+                    return Triple(fallbackText, FALLBACK_GEMINI_MODEL, true)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    lastError = t
+                    Log.w(TAG, "Worker fallback model '$FALLBACK_GEMINI_MODEL' failed", t)
+                    if (isAuthFailure(t) || apiKey.isBlank()) throw t
+                }
+            } else if (apiKey.isBlank()) {
+                throw workerPrimaryError
             }
         }
 
         if (apiKey.isNotBlank()) {
             val primaryAttempt = try {
-                val text = callGeminiEndpoint("", apiKey, preferredModel, prompt, bitmaps, useWorker = false)
+                val text = callGeminiEndpoint(
+                    workerUrl = "",
+                    apiKey = apiKey,
+                    workerToken = "",
+                    model = preferredModel,
+                    prompt = prompt,
+                    encodedImages = encodedImages,
+                    useWorker = false
+                )
                 return Triple(text, preferredModel, false)
             } catch (ce: CancellationException) {
                 throw ce
@@ -744,13 +1144,16 @@ class GeminiFlashClient {
                 t
             }
 
-            val shouldRetryFallback = when (primaryAttempt) {
-                is HttpStatusException -> primaryAttempt.code == 404 || primaryAttempt.code == 429 || primaryAttempt.code >= 500
-                is IOException -> true
-                else -> false
-            }
-            if (shouldRetryFallback && preferredModel != FALLBACK_GEMINI_MODEL) {
-                val fallbackText = callGeminiEndpoint("", apiKey, FALLBACK_GEMINI_MODEL, prompt, bitmaps, useWorker = false)
+            if (shouldRetryFallbackModel(primaryAttempt) && preferredModel != FALLBACK_GEMINI_MODEL) {
+                val fallbackText = callGeminiEndpoint(
+                    workerUrl = "",
+                    apiKey = apiKey,
+                    workerToken = "",
+                    model = FALLBACK_GEMINI_MODEL,
+                    prompt = prompt,
+                    encodedImages = encodedImages,
+                    useWorker = false
+                )
                 return Triple(fallbackText, FALLBACK_GEMINI_MODEL, false)
             }
             throw primaryAttempt
@@ -759,24 +1162,44 @@ class GeminiFlashClient {
         throw lastError ?: IllegalStateException("Gemini isteği başarısız")
     }
 
+    private fun shouldRetryFallbackModel(t: Throwable): Boolean = when (t) {
+        is HttpStatusException -> t.code == 404 || t.code == 429 || t.code >= 500
+        is IOException -> true
+        else -> false
+    }
+
+    private fun isAuthFailure(t: Throwable): Boolean =
+        t is HttpStatusException && (t.code == 401 || t.code == 403)
+
+    private fun resolveWorkerToken(explicitToken: String = ""): String {
+        explicitToken.trim().takeIf { it.isNotEmpty() }?.let { return it }
+        // build.gradle.kts / local.properties içine ASLEN_APP_TOKEN veya WORKER_TOKEN eklendiğinde otomatik okunur.
+        return listOf("ASLEN_APP_TOKEN", "WORKER_TOKEN").firstNotNullOfOrNull { fieldName ->
+            runCatching {
+                BuildConfig::class.java.getField(fieldName).get(null) as? String
+            }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+        }.orEmpty()
+    }
+
     private suspend fun callGeminiEndpoint(
         workerUrl: String,
         apiKey: String,
+        workerToken: String,
         model: String,
         prompt: String,
-        bitmaps: List<Bitmap>,
+        encodedImages: List<String>,
         useWorker: Boolean
     ): String {
         val safeModel = if (isValidGeminiModelName(model)) model else DEFAULT_GEMINI_MODEL
         val parts = JSONArray()
         parts.put(JSONObject().put("text", prompt))
-        bitmaps.forEach { bmp ->
+        encodedImages.forEach { base64Jpeg ->
             parts.put(
                 JSONObject().put(
                     "inline_data",
                     JSONObject()
                         .put("mime_type", "image/jpeg")
-                        .put("data", bitmapToBase64Jpeg(bmp))
+                        .put("data", base64Jpeg)
                 )
             )
         }
@@ -806,6 +1229,9 @@ class GeminiFlashClient {
             .post(bodyJson.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
         if (useWorker) {
             reqBuilder.header("x-aslen-model", safeModel)
+            if (workerToken.isNotBlank()) {
+                reqBuilder.header("x-aslen-token", workerToken)
+            }
         } else if (apiKey.isNotBlank()) {
             reqBuilder.header("x-goog-api-key", apiKey)
         }
@@ -867,9 +1293,10 @@ class GeminiFlashClient {
     ): String {
         val profileDirective = when (profile) {
             UserProfile.CHILD -> """
-                PROFİL DİLİ — ÇOCUKLAR İÇİN (7–12 YAŞ):
-                - Tüm alanları meraklı bir çocuğun anlayacağı sıcak, sade, eğlenceli günlük benzetmelerle yaz.
-                - Teknik jargon, İngilizce veri bilimi terimleri ve korkutucu ifadeler yasak.
+                PROFİL DİLİ — ÇOCUKLAR İÇİN (8–12 YAŞ):
+                - Fen ve günlük bilim anlatımını 8–12 yaş düzeyine uygun, somut gündelik benzetmelerle, merak uyandıran, kısa ve net cümlelerle yaz.
+                - Her paragraf en fazla 2-3 kısa cümle olsun; korkutucu ifadeler, ağır teknik jargon ve İngilizce veri bilimi terimleri yasak.
+                - "childSummary" alanını mutlaka sıcak bir açıklama + sonunda "Küçük Bilim İnsanı Notu:" başlığıyla evde güvenle yapılabilecek tek cümlelik bir gözlem/merak notu ile bitir.
             """.trimIndent()
             UserProfile.ELDER_60 -> """
                 PROFİL DİLİ — BÜYÜK YAZI / 60+ YAŞ:
@@ -882,7 +1309,7 @@ class GeminiFlashClient {
             """.trimIndent()
             UserProfile.DEEP_SCIENCE -> """
                 PROFİL DİLİ — DERİN BİLİM:
-                - Fizik, kimya, biyoloji veya mühendislik mekanizmasını somut ve kaynaklı biçimde açıkla.
+                - Fizik, kimya, biyoloji veya mühendislik mekanizmasını somut, ölçülebilir ve kaynaklı biçimde açıkla.
             """.trimIndent()
         }
 
@@ -907,7 +1334,7 @@ class GeminiFlashClient {
           "oneLineSummary": "Tek cümlelik net öz",
           "elder60Summary": "60+ için sıfır jargonlu kısa 3 cümle",
           "quick20sSummary": "20 saniyede okunan direkt sonuç + aksiyon",
-          "childSummary": "7-12 yaş için sıcak, eğlenceli 3 cümle",
+          "childSummary": "8-12 yaş için somut benzetmeli, merak uyandıran kısa açıklama + sonunda 'Küçük Bilim İnsanı Notu:'",
           "deepScienceSummary": "Mekanizma ve kanıt düzeyi özeti",
           "questions": [
             {
@@ -988,6 +1415,64 @@ class GeminiFlashClient {
         return Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
     }
 
+    private fun classifyApiError(t: Throwable?): ApiErrorInfo {
+        return when (t) {
+            is HttpStatusException -> {
+                val safeMsg = sanitizeErrorBody(t.message.orEmpty())
+                when (t.code) {
+                    401 -> ApiErrorInfo(
+                        httpCode = 401,
+                        userLabel = "API Hatası (HTTP 401)",
+                        userDetail = "API anahtarı veya Worker uygulama token'ı (x-aslen-token) geçersiz ya da eksik.",
+                        isAuthError = true
+                    )
+                    403 -> ApiErrorInfo(
+                        httpCode = 403,
+                        userLabel = "API Hatası (HTTP 403)",
+                        userDetail = "API erişimi reddedildi (yetki, kota veya bölge kısıtlaması olabilir).",
+                        isAuthError = true
+                    )
+                    429 -> ApiErrorInfo(
+                        httpCode = 429,
+                        userLabel = "API Kota Hatası (HTTP 429)",
+                        userDetail = "İstek limiti aşıldı. Kısa süre sonra tekrar deneyin."
+                    )
+                    in 500..599 -> ApiErrorInfo(
+                        httpCode = t.code,
+                        userLabel = "Sunucu Hatası (HTTP ${t.code})",
+                        userDetail = "Bulut yapay zekâ sunucusu veya Worker geçici hata döndürdü."
+                    )
+                    else -> ApiErrorInfo(
+                        httpCode = t.code,
+                        userLabel = "API Hatası (HTTP ${t.code})",
+                        userDetail = safeMsg.ifBlank { "Beklenmeyen HTTP yanıtı." }
+                    )
+                }
+            }
+            is IOException -> ApiErrorInfo(
+                httpCode = null,
+                userLabel = "Ağ Hatası",
+                userDetail = "Bulut sunucusuna ulaşılamadı (${sanitizeErrorBody(t.message.orEmpty()).ifBlank { "bağlantı hatası" }})."
+            )
+            null -> ApiErrorInfo(
+                httpCode = null,
+                userLabel = "Yanıt Hatası",
+                userDetail = "Yapay zekâ yanıtı JSON olarak çözümlenemedi."
+            )
+            else -> ApiErrorInfo(
+                httpCode = null,
+                userLabel = "Analiz Hatası",
+                userDetail = sanitizeErrorBody(t.message.orEmpty()).ifBlank { "Beklenmeyen hata." }
+            )
+        }
+    }
+
+    private fun sanitizeErrorBody(raw: String): String = raw
+        .replace(Regex("""AIza[0-9A-Za-z_-]{20,}"""), "[gizli-anahtar]")
+        .replace(Regex("""\s+"""), " ")
+        .trim()
+        .take(120)
+
     private fun buildOfflineFallback(
         obsId: String,
         query: String,
@@ -996,7 +1481,8 @@ class GeminiFlashClient {
         kaggle: KaggleInsight?,
         imagePath: String?,
         reason: String,
-        durationMs: Long
+        durationMs: Long,
+        apiError: ApiErrorInfo? = null
     ): AnalysisResult {
         val subject = query.ifBlank {
             vision.labels.firstOrNull()?.substringBefore(" (") ?: kaggle?.domain ?: "Gözlem"
@@ -1004,17 +1490,28 @@ class GeminiFlashClient {
         val ocrSnippet = if (vision.ocrText.isNotBlank()) " Okunan etiket: \"${vision.ocrText.take(120)}\"." else ""
         val liveNote = if (kaggle?.isLiveVerified == true) {
             "Canlı Kaggle araması '${kaggle.slug}' veri setini buldu."
+        } else if (apiError != null) {
+            "${apiError.userLabel}: ${apiError.userDetail}"
         } else {
             "Tam bilimsel analiz ve AI veri seti seçimi için Ayarlar'dan Gemini anahtarı eklenebilir."
+        }
+        val oneLine = if (apiError != null) {
+            "Bulut analizi tamamlanamadı (${apiError.userLabel}): ${apiError.userDetail} Yalnızca cihaz içi ön ölçüm gösteriliyor."
+        } else {
+            "$subject için cihaz içi inceleme tamamlandı. $liveNote"
         }
 
         val fallbackQuestions = when (profile) {
             UserProfile.CHILD -> listOf(
                 QuestionItem(
                     question = "$subject neden böyle görünüyor?",
-                    shortAnswer30s = "Doğadaki her şeyin kendine özel renkleri ve şekilleri vardır. Kameramız bu ilk ipuçlarını fark etti!",
+                    shortAnswer30s = if (apiError != null) {
+                        "Şu an yardımcı bulut beynimize ulaşamadık (${apiError.userLabel}). Ama kameramız yine de renkleri ve şekilleri fark etti!"
+                    } else {
+                        "Doğadaki her şeyin kendine özel renkleri ve şekilleri vardır. Kameramız bu ilk ipuçlarını fark etti!"
+                    },
                     mediumAnswer = "Tıpkı bir dedektifin büyüteç kullanması gibi ışığa ve renklere baktık.",
-                    deepAnswer = "İnternet ve yapay zekâ bağlantısı açıldığında bunun hikâyesini birlikte keşfedebiliriz.",
+                    deepAnswer = "Küçük Bilim İnsanı Notu: Yakından bakıp renklerini bir kâğıda not et; bağlantı gelince birlikte inceleyelim.",
                     whatIfNot = "Bu özellikler olmasaydı çevremizdeki her şey çok farklı görünürdü.",
                     sources = listOf("Aslen Merak Rehberi")
                 )
@@ -1022,7 +1519,11 @@ class GeminiFlashClient {
             UserProfile.ELDER_60 -> listOf(
                 QuestionItem(
                     question = "$subject hakkında ilk bakışta ne görülüyor?",
-                    shortAnswer30s = "Fotoğrafınız telefonunuzda incelendi.$ocrSnippet Ayrıntılı açıklama için internet bağlantısı açılabilir.",
+                    shortAnswer30s = if (apiError != null) {
+                        "Bulut bağlantısı şu an hata verdi (${apiError.userLabel}).$ocrSnippet Sadece telefonun kendi ön ölçümü gösteriliyor."
+                    } else {
+                        "Fotoğrafınız telefonunuzda incelendi.$ocrSnippet Ayrıntılı açıklama için internet bağlantısı açılabilir."
+                    },
                     mediumAnswer = "İyi aydınlatılmış bir ortamda tekrar çekip karşılaştırabilirsiniz.",
                     deepAnswer = "Sağlık veya güvenlik içeren bir konuda mutlaka bir uzmana danışın.",
                     whatIfNot = "Sakin kontrol yapmak acele karardan her zaman daha güvenlidir.",
@@ -1032,12 +1533,39 @@ class GeminiFlashClient {
             else -> listOf(
                 QuestionItem(
                     question = "$subject için gözlenen temel ipuçları neler?",
-                    shortAnswer30s = "Cihaz içi ML Kit parlaklık ${vision.brightnessScore}/100 ölçtü.$ocrSnippet $liveNote",
+                    shortAnswer30s = if (apiError != null) {
+                        "Bulut analizi başarısız (${apiError.userLabel}): ${apiError.userDetail} Cihaz içi ML Kit parlaklık ${vision.brightnessScore}/100 ölçtü.$ocrSnippet"
+                    } else {
+                        "Cihaz içi ML Kit parlaklık ${vision.brightnessScore}/100 ölçtü.$ocrSnippet $liveNote"
+                    },
                     mediumAnswer = "Canlı Kaggle API araması ile konuyla ilgili gerçek veri setleri doğrudan taranabilir.",
-                    deepAnswer = "Gemini bağlantısı kurulduğunda 3 farklı açıdan derin açıklama ve canlı Kaggle veri seçimi üretilir.",
+                    deepAnswer = if (apiError != null) {
+                        "Hata giderildiğinde Gemini bağlantısı 3 farklı açıdan derin açıklama ve canlı Kaggle veri rehberi üretir."
+                    } else {
+                        "Gemini bağlantısı kurulduğunda 3 farklı açıdan derin açıklama ve canlı Kaggle veri seçimi üretilir."
+                    },
                     whatIfNot = "Tek bir cihaz içi görüntü ölçümü tek başına kesin teşhis veya karar için yeterli değildir.",
                     sources = listOfNotNull("Cihaz İçi Google ML Kit", kaggle?.url)
                 )
+            )
+        }
+
+        val solutionSteps = if (apiError != null) {
+            listOf(
+                when {
+                    apiError.isAuthError -> "Ayarlar'daki Gemini API anahtarını veya Worker x-aslen-token ayarını kontrol et."
+                    apiError.httpCode == 429 -> "İstek kotası doldu; birkaç dakika bekleyip tekrar dene."
+                    apiError.httpCode != null && apiError.httpCode >= 500 -> "Bulut sunucusu veya Worker geçici hata döndürdü; kısa süre sonra tekrar dene."
+                    else -> "İnternet bağlantısını kontrol edip analizi yeniden çalıştır."
+                },
+                "Bu sırada cihaz içi etiket ve OCR okumasının doğruluğunu gözden geçir.",
+                "Kaggle bağlantısı açıksa bulunan canlı veri setlerini inceleyebilirsin."
+            )
+        } else {
+            listOf(
+                "Fotoğraftaki nesne ve metin okumasının doğruluğunu kontrol et.",
+                "Tam bilimsel analiz ve AI veri seti seçimi için Ayarlar'dan Gemini anahtarını bağla.",
+                "İstersen benzer iki fotoğrafı Kıyasla sekmesinde yan yana incele."
             )
         }
 
@@ -1045,12 +1573,24 @@ class GeminiFlashClient {
             id = obsId,
             timestampMillis = System.currentTimeMillis(),
             title = subject.take(42),
-            oneLineSummary = "$subject için cihaz içi inceleme tamamlandı. $liveNote",
+            oneLineSummary = oneLine,
             profileUsed = profile,
             profileAdaptiveSummary = mapOf(
-                UserProfile.ELDER_60.name to "Fotoğrafınız telefonunuzda incelendi.$ocrSnippet Daha detaylı Türkçe açıklama için internet bağlantısı açılabilir.",
-                UserProfile.QUICK_20S.name to "Özet: Cihaz içi ölçüm hazır.$ocrSnippet $liveNote",
-                UserProfile.CHILD.name to "Kameramız bu karedeki ilk ipuçlarını yakaladı! Gel, '$subject' hakkında merakla bakalım.",
+                UserProfile.ELDER_60.name to if (apiError != null) {
+                    "Bağlantı hatası (${apiError.userLabel}).$ocrSnippet Telefonun kendi ön ölçümü gösteriliyor."
+                } else {
+                    "Fotoğrafınız telefonunuzda incelendi.$ocrSnippet Daha detaylı Türkçe açıklama için internet bağlantısı açılabilir."
+                },
+                UserProfile.QUICK_20S.name to if (apiError != null) {
+                    "Hata (${apiError.userLabel}): ${apiError.userDetail} $liveNote"
+                } else {
+                    "Özet: Cihaz içi ölçüm hazır.$ocrSnippet $liveNote"
+                },
+                UserProfile.CHILD.name to if (apiError != null) {
+                    "Yardımcı bulutumuza şu an ulaşamadık ama kameramız '$subject' karesindeki ilk ipuçlarını yakaladı! Küçük Bilim İnsanı Notu: Rengine ve dokusuna yakından bakıp 2 özellik say."
+                } else {
+                    "Kameramız '$subject' karesindeki ilk ipuçlarını yakaladı! Küçük Bilim İnsanı Notu: En dikkatini çeken rengi ve şekli bir dedektif gibi not al."
+                },
                 UserProfile.DEEP_SCIENCE.name to "Etiketler: ${vision.labels.joinToString().ifBlank { "Metin girişi" }}. $liveNote"
             ),
             inputQuery = query,
@@ -1058,23 +1598,27 @@ class GeminiFlashClient {
             vision = vision,
             questions = fallbackQuestions,
             solution = SolutionBlock(
-                urgency = "Normal",
-                steps = listOf(
-                    "Fotoğraftaki nesne ve metin okumasının doğruluğunu kontrol et.",
-                    "Tam bilimsel analiz ve AI veri seti seçimi için Ayarlar'dan Gemini anahtarını bağla.",
-                    "İstersen benzer iki fotoğrafı Kıyasla sekmesinde yan yana incele."
-                ),
-                avoidMistake = "Çevrimdışı tekil ön ölçümü kesin bilimsel yargı yerine koyma."
+                urgency = if (apiError?.isAuthError == true || (apiError?.httpCode ?: 0) >= 500) "Dikkat" else "Normal",
+                steps = solutionSteps,
+                avoidMistake = if (apiError != null) {
+                    "API hatasını çevrimdışı tam analiz sonucu sanma; bağlantı/anahtar düzelince tekrar çalıştır."
+                } else {
+                    "Çevrimdışı tekil ön ölçümü kesin bilimsel yargı yerine koyma."
+                }
             ),
             mythCheck = MythCheck(
                 claim = if (query.isNotBlank()) query else "$subject hakkında doğrulama",
                 verdict = MythVerdict.INFO,
-                explanation = "Çevrimdışı modda yalnızca cihaz içi ölçüm ve varsa canlı Kaggle arama sonucu gösterilir.",
+                explanation = if (apiError != null) {
+                    "Bulut doğrulaması yapılamadı (${apiError.userLabel}); iddia henüz doğrulanmadı."
+                } else {
+                    "Çevrimdışı modda yalnızca cihaz içi ölçüm ve varsa canlı Kaggle arama sonucu gösterilir."
+                },
                 sources = listOfNotNull(kaggle?.url)
             ),
             kaggleInsight = if (profile == UserProfile.CHILD || profile == UserProfile.ELDER_60) null else kaggle,
             aiEngineLabel = reason,
-            estimatedMinutesSaved = 6,
+            estimatedMinutesSaved = if (apiError != null) 0 else 6,
             durationMs = durationMs
         )
     }

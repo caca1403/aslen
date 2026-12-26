@@ -24,18 +24,12 @@ class LocalHistoryStore(private val context: Context) {
     private val imagesDir = File(context.filesDir, "obs_images").apply { mkdirs() }
 
     fun loadHistory(): List<AnalysisResult> = synchronized(ioLock) {
-        if (!historyFile.exists()) return emptyList()
-        return runCatching {
-            json.decodeFromString<List<AnalysisResult>>(AtomicFile(historyFile).readFully().toString(Charsets.UTF_8))
-        }.getOrElse {
-            runCatching {
-                json.decodeFromString<List<AnalysisResult>>(historyFile.readText(Charsets.UTF_8))
-            }.getOrDefault(emptyList())
-        }
+        return loadHistoryOrNullLocked() ?: emptyList()
     }
 
     fun saveObservation(item: AnalysisResult): List<AnalysisResult> = synchronized(ioLock) {
-        val existing = loadHistoryLocked()
+        val existing = loadHistoryOrNullLocked()
+            ?: error("Mevcut geçmiş okunamadığı için üzerine yazılmadı.")
         val combined = listOf(item) + existing.filterNot { it.id == item.id }
         val updated = combined.take(MAX_HISTORY_ITEMS)
         val evicted = combined.drop(MAX_HISTORY_ITEMS)
@@ -45,7 +39,8 @@ class LocalHistoryStore(private val context: Context) {
     }
 
     fun deleteObservation(id: String): List<AnalysisResult> = synchronized(ioLock) {
-        val existing = loadHistoryLocked()
+        val existing = loadHistoryOrNullLocked()
+            ?: error("Mevcut geçmiş okunamadığı için silme yapılmadı.")
         val removed = existing.filter { it.id == id }
         val updated = existing.filterNot { it.id == id }
         writeAtomicText(historyFile, json.encodeToString(updated))
@@ -53,20 +48,25 @@ class LocalHistoryStore(private val context: Context) {
         updated
     }
 
-    fun saveThumbnail(bitmap: Bitmap, id: String): String {
+    fun saveThumbnail(bitmap: Bitmap, id: String): String? = runCatching {
         if (!imagesDir.exists()) imagesDir.mkdirs()
         val out = File(imagesDir, "obs_$id.jpg")
         val tmp = File(imagesDir, "obs_$id.jpg.tmp")
-        FileOutputStream(tmp).use { fos ->
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 82, fos)
-            fos.flush()
-        }
-        if (!tmp.renameTo(out)) {
-            tmp.copyTo(out, overwrite = true)
+        try {
+            FileOutputStream(tmp).use { fos ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 82, fos)
+                fos.flush()
+            }
+            if (!tmp.renameTo(out)) {
+                tmp.copyTo(out, overwrite = true)
+                tmp.delete()
+            }
+            out.absolutePath
+        } catch (t: Throwable) {
             tmp.delete()
+            throw t
         }
-        return out.absolutePath
-    }
+    }.getOrNull()
 
     fun loadSettings(): AppSettings = synchronized(ioLock) {
         if (!settingsFile.exists()) return AppSettings()
@@ -98,9 +98,14 @@ class LocalHistoryStore(private val context: Context) {
             val cache = context.cacheDir ?: return
             val cutoff = System.currentTimeMillis() - TEMP_CACHE_MAX_AGE_MS
             cache.listFiles()?.forEach { file ->
-                val isTemp = file.name.startsWith("aslen_cam_") ||
-                    file.name.startsWith("aslen-poster-") ||
-                    file.name.startsWith("aslen-kaggle-dataset-")
+                val name = file.name
+                val isTemp = name.startsWith("aslen_cam_") ||
+                    name.startsWith("aslen_cmp_") ||
+                    name.startsWith("aslen_pick_") ||
+                    name.startsWith("aslen-poster-") ||
+                    name.startsWith("aslen-kaggle-dataset-") ||
+                    name.startsWith("aslen_tts.mp3") ||
+                    name.startsWith("aslen_tts.ogg")
                 if (isTemp && file.lastModified() < cutoff) {
                     file.delete()
                 }
@@ -108,11 +113,15 @@ class LocalHistoryStore(private val context: Context) {
         }
     }
 
-    private fun loadHistoryLocked(): List<AnalysisResult> {
+    private fun loadHistoryOrNullLocked(): List<AnalysisResult>? {
         if (!historyFile.exists()) return emptyList()
         return runCatching {
             json.decodeFromString<List<AnalysisResult>>(AtomicFile(historyFile).readFully().toString(Charsets.UTF_8))
-        }.getOrDefault(emptyList())
+        }.getOrElse {
+            runCatching {
+                json.decodeFromString<List<AnalysisResult>>(historyFile.readText(Charsets.UTF_8))
+            }.getOrNull()
+        }
     }
 
     private fun writeAtomicText(target: File, text: String) {

@@ -30,6 +30,34 @@ import java.util.zip.ZipOutputStream
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+enum class KaggleEndpointStatus {
+    NOT_CHECKED,
+    OK,
+    AUTH_REQUIRED,
+    NOT_FOUND,
+    RATE_LIMITED,
+    ERROR
+}
+
+data class KaggleLiveKernel(
+    val ref: String,
+    val title: String,
+    val author: String,
+    val url: String,
+    val totalVotes: Int = 0,
+    val language: String = "",
+    val kernelType: String = "",
+    val lastRunTime: String = "",
+    val source: String = "kaggle_kernels_api"
+)
+
+data class KaggleKernelsResult(
+    val kernels: List<KaggleLiveKernel> = emptyList(),
+    val status: KaggleEndpointStatus = KaggleEndpointStatus.NOT_CHECKED,
+    val httpCode: Int? = null,
+    val message: String = ""
+)
+
 data class KaggleLiveDataset(
     val ref: String,
     val title: String,
@@ -44,8 +72,24 @@ data class KaggleLiveDataset(
     val tags: List<String> = emptyList(),
     val files: List<String> = emptyList(),
     val lastUpdated: String = "",
-    val isLiveVerified: Boolean = true
+    val isLiveVerified: Boolean = true,
+    val description: String = "",
+    val viewCount: Int = 0,
+    val topicCount: Int = 0,
+    val currentVersionNumber: Int = 0,
+    val ownerName: String = "",
+    val referencedKernelUrls: List<String> = emptyList(),
+    val liveKernels: List<KaggleLiveKernel> = emptyList(),
+    val kernelScanStatus: KaggleEndpointStatus = KaggleEndpointStatus.NOT_CHECKED,
+    val kernelScanNote: String = ""
 )
+
+private data class HttpApiResponse(
+    val statusCode: Int,
+    val body: String?
+) {
+    val isSuccessful: Boolean get() = statusCode in 200..299
+}
 
 /**
  * Canlı Kaggle Veri Keşif & ZIP Dışa Aktarım Motoru.
@@ -118,37 +162,216 @@ class KaggleReferenceEngine(private val context: Context) {
         if (trimmed.isBlank()) return@withContext emptyList()
         val encoded = runCatching { URLEncoder.encode(trimmed, "UTF-8") }.getOrElse { return@withContext emptyList() }
         val url = "https://www.kaggle.com/api/v1/datasets/list?search=$encoded&page=1"
-        val body = try {
-            executeGet(url)
+        val resp = try {
+            executeGetDetailed(url)
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
             Log.w(TAG, "Kaggle live search failed for '$trimmed'", t)
             return@withContext emptyList()
-        } ?: return@withContext emptyList()
+        }
+        if (!resp.isSuccessful || resp.body.isNullOrBlank()) {
+            Log.w(TAG, "Kaggle live search returned HTTP ${resp.statusCode} for '$trimmed'")
+            return@withContext emptyList()
+        }
 
-        parseDatasetList(body).take(limit)
+        parseDatasetList(resp.body).take(limit)
+    }
+
+    /**
+     * İlk N canlı aday için `/datasets/view`, dosya listesi ve gerçek proje/notebook taramasını
+     * (`/api/v1/kernels/list?dataset=...`) çalıştırır.
+     * `kernels/list` anonim erişimde HTTP 401/403 döndürürse sonraki adaylara gereksiz istek atmadan
+     * tüm adaylara dürüst AUTH_REQUIRED durumu işler; sahte proje uydurmaz.
+     */
+    suspend fun enrichCandidates(
+        candidates: List<KaggleLiveDataset>,
+        maxToEnrich: Int = 6,
+        includeKernels: Boolean = true
+    ): List<KaggleLiveDataset> = withContext(Dispatchers.IO) {
+        if (candidates.isEmpty()) return@withContext emptyList()
+        val head = candidates.take(maxToEnrich)
+        val tail = candidates.drop(maxToEnrich)
+
+        val metaEnriched = coroutineScope {
+            head.map { ds ->
+                async {
+                    val detailed = fetchDatasetMeta(ds.ref)
+                    val merged = if (detailed != null) {
+                        detailed.copy(
+                            files = detailed.files.ifEmpty { ds.files },
+                            tags = detailed.tags.ifEmpty { ds.tags }
+                        )
+                    } else if (ds.files.isEmpty()) {
+                        ds.copy(files = fetchDatasetFiles(ds.ref, limit = 6))
+                    } else {
+                        ds
+                    }
+                    merged
+                }
+            }.awaitAll()
+        }
+
+        if (!includeKernels || metaEnriched.isEmpty()) {
+            return@withContext metaEnriched + tail
+        }
+
+        // Önce ilk adayda gerçek kernels/list uç noktasını dene (401/403 gelirse diğerlerini yorma).
+        val firstDs = metaEnriched.first()
+        val firstKernelResult = fetchDatasetKernels(firstDs.ref, limit = 5)
+        val authBlocked = firstKernelResult.status == KaggleEndpointStatus.AUTH_REQUIRED
+
+        val restWithKernels = if (authBlocked) {
+            metaEnriched.drop(1).map { ds ->
+                ds.copy(
+                    liveKernels = emptyList(),
+                    kernelScanStatus = KaggleEndpointStatus.AUTH_REQUIRED,
+                    kernelScanNote = firstKernelResult.message
+                )
+            }
+        } else {
+            coroutineScope {
+                metaEnriched.drop(1).map { ds ->
+                    async {
+                        val res = fetchDatasetKernels(ds.ref, limit = 5)
+                        ds.copy(
+                            liveKernels = res.kernels,
+                            kernelScanStatus = res.status,
+                            kernelScanNote = res.message
+                        )
+                    }
+                }.awaitAll()
+            }
+        }
+
+        val firstWithKernels = firstDs.copy(
+            liveKernels = firstKernelResult.kernels,
+            kernelScanStatus = firstKernelResult.status,
+            kernelScanNote = firstKernelResult.message
+        )
+
+        listOf(firstWithKernels) + restWithKernels + tail
+    }
+
+    /**
+     * Bir veri setine bağlı gerçek Kaggle projelerini/notebook'larını `/api/v1/kernels/list` ile sorgular.
+     * Anonim erişimde 401/403 dönerse uydurma proje üretmez; AUTH_REQUIRED durumunu dürüstçe döndürür.
+     */
+    suspend fun fetchDatasetKernels(rawSlug: String, limit: Int = 5): KaggleKernelsResult = withContext(Dispatchers.IO) {
+        val slug = normalizeSlug(rawSlug)
+        if (!isSlugShape(slug)) {
+            return@withContext KaggleKernelsResult(
+                status = KaggleEndpointStatus.ERROR,
+                message = "Geçersiz veri seti slug biçimi."
+            )
+        }
+        val encoded = runCatching { URLEncoder.encode(slug, "UTF-8") }.getOrElse {
+            return@withContext KaggleKernelsResult(status = KaggleEndpointStatus.ERROR, message = "Slug kodlanamadı.")
+        }
+        val url = "https://www.kaggle.com/api/v1/kernels/list?dataset=$encoded&sortBy=voteCount&page=1&pageSize=${limit.coerceIn(1, 20)}"
+        queryKernelsEndpoint(url, limit, contextLabel = slug)
+    }
+
+    /**
+     * Kaggle notebook/proje araması (`/api/v1/kernels/list?search=...`).
+     * Anonim erişimde 401/403 dönerse AUTH_REQUIRED durumunu dürüstçe raporlar.
+     */
+    suspend fun searchKernels(query: String, limit: Int = 5): KaggleKernelsResult = withContext(Dispatchers.IO) {
+        val trimmed = query.trim().take(64)
+        if (trimmed.isBlank()) {
+            return@withContext KaggleKernelsResult(status = KaggleEndpointStatus.ERROR, message = "Boş arama sorgusu.")
+        }
+        val encoded = runCatching { URLEncoder.encode(trimmed, "UTF-8") }.getOrElse {
+            return@withContext KaggleKernelsResult(status = KaggleEndpointStatus.ERROR, message = "Sorgu kodlanamadı.")
+        }
+        val url = "https://www.kaggle.com/api/v1/kernels/list?search=$encoded&sortBy=voteCount&page=1&pageSize=${limit.coerceIn(1, 20)}"
+        queryKernelsEndpoint(url, limit, contextLabel = trimmed)
+    }
+
+    private suspend fun queryKernelsEndpoint(url: String, limit: Int, contextLabel: String): KaggleKernelsResult {
+        val resp = try {
+            executeGetDetailed(url)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            Log.w(TAG, "Kaggle kernels/list failed for '$contextLabel'", t)
+            return KaggleKernelsResult(
+                status = KaggleEndpointStatus.ERROR,
+                message = "Kaggle notebook API isteği başarısız: ${t.message?.take(80) ?: "ağ hatası"}"
+            )
+        }
+
+        return when (resp.statusCode) {
+            in 200..299 -> {
+                val parsed = parseKernelList(resp.body.orEmpty()).take(limit)
+                KaggleKernelsResult(
+                    kernels = parsed,
+                    status = KaggleEndpointStatus.OK,
+                    httpCode = resp.statusCode,
+                    message = if (parsed.isNotEmpty()) {
+                        "${parsed.size} canlı Kaggle projesi/notebook'u doğrulandı."
+                    } else {
+                        "Kaggle kernels/list boş sonuç döndürdü."
+                    }
+                )
+            }
+            401, 403 -> {
+                Log.i(TAG, "Kaggle kernels/list requires auth (HTTP ${resp.statusCode}) for '$contextLabel'")
+                KaggleKernelsResult(
+                    status = KaggleEndpointStatus.AUTH_REQUIRED,
+                    httpCode = resp.statusCode,
+                    message = "Kaggle proje/notebook listesi (kernels/list) anonim erişimde HTTP ${resp.statusCode} döndürdü; kimlik doğrulama gerekiyor."
+                )
+            }
+            404 -> KaggleKernelsResult(
+                status = KaggleEndpointStatus.NOT_FOUND,
+                httpCode = 404,
+                message = "Kaggle kernels/list bu kayıt için sonuç bulamadı (HTTP 404)."
+            )
+            429 -> KaggleKernelsResult(
+                status = KaggleEndpointStatus.RATE_LIMITED,
+                httpCode = 429,
+                message = "Kaggle kernels/list hız limitine takıldı (HTTP 429)."
+            )
+            else -> KaggleKernelsResult(
+                status = KaggleEndpointStatus.ERROR,
+                httpCode = resp.statusCode,
+                message = "Kaggle kernels/list HTTP ${resp.statusCode} hatası döndürdü."
+            )
+        }
     }
 
     suspend fun fetchDatasetMeta(rawSlug: String): KaggleLiveDataset? = withContext(Dispatchers.IO) {
         val slug = normalizeSlug(rawSlug)
         if (!isSlugShape(slug)) return@withContext null
         val url = "https://www.kaggle.com/api/v1/datasets/view/$slug"
-        val body = try {
-            executeGet(url)
+        val resp = try {
+            executeGetDetailed(url)
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
             Log.w(TAG, "Kaggle meta check failed for '$slug'", t)
             return@withContext null
-        } ?: return@withContext null
+        }
+        if (!resp.isSuccessful || resp.body.isNullOrBlank()) {
+            Log.w(TAG, "Kaggle meta returned HTTP ${resp.statusCode} for '$slug'")
+            return@withContext null
+        }
 
-        val obj = runCatching { JSONObject(body) }.getOrNull() ?: return@withContext null
+        val obj = runCatching { JSONObject(resp.body) }.getOrNull() ?: return@withContext null
         val ref = obj.optString("ref", slug).ifBlank { slug }
         if (!isSlugShape(ref)) return@withContext null
         val title = obj.optString("title", "").ifBlank { obj.optString("titleNullable", ref) }
         val subtitle = obj.optString("subtitle", "").ifBlank { obj.optString("subtitleNullable", "") }
-        val pageUrl = obj.optString("url", "").ifBlank { "https://www.kaggle.com/datasets/$ref" }
+        val rawDescription = obj.optString("description", "").ifBlank { obj.optString("descriptionNullable", "") }
+        val referencedKernelUrls = extractKernelUrlsFromDescription(rawDescription)
+        val cleanDescription = cleanDescriptionText(rawDescription)
+        val rawUrl = obj.optString("url", "").ifBlank { obj.optString("urlNullable", "") }
+        val pageUrl = if (rawUrl.startsWith("https://www.kaggle.com/datasets/")) {
+            rawUrl
+        } else {
+            "https://www.kaggle.com/datasets/$ref"
+        }
         val files = fetchDatasetFiles(ref)
 
         KaggleLiveDataset(
@@ -165,7 +388,15 @@ class KaggleReferenceEngine(private val context: Context) {
             tags = parseTags(obj.optJSONArray("tags")),
             files = files,
             lastUpdated = obj.optString("lastUpdated", ""),
-            isLiveVerified = true
+            isLiveVerified = true,
+            description = cleanDescription,
+            viewCount = obj.optInt("viewCount", 0).coerceAtLeast(0),
+            topicCount = obj.optInt("topicCount", 0).coerceAtLeast(0),
+            currentVersionNumber = obj.optInt("currentVersionNumber", obj.optInt("currentVersionNumberNullable", 0)).coerceAtLeast(0),
+            ownerName = obj.optString("ownerName", "").ifBlank {
+                obj.optString("ownerNameNullable", "").ifBlank { obj.optString("creatorName", "") }
+            },
+            referencedKernelUrls = referencedKernelUrls
         )
     }
 
@@ -173,22 +404,26 @@ class KaggleReferenceEngine(private val context: Context) {
         val slug = normalizeSlug(rawSlug)
         if (!isSlugShape(slug)) return@withContext emptyList()
         val url = "https://www.kaggle.com/api/v1/datasets/list/$slug"
-        val body = try {
-            executeGet(url)
+        val resp = try {
+            executeGetDetailed(url)
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
             Log.w(TAG, "Kaggle file list failed for '$slug'", t)
             return@withContext emptyList()
-        } ?: return@withContext emptyList()
+        }
+        if (!resp.isSuccessful || resp.body.isNullOrBlank()) {
+            Log.w(TAG, "Kaggle file list returned HTTP ${resp.statusCode} for '$slug'")
+            return@withContext emptyList()
+        }
 
         runCatching {
-            val root = JSONObject(body)
+            val root = JSONObject(resp.body)
             val arr = root.optJSONArray("datasetFiles") ?: return@runCatching emptyList()
             buildList {
                 for (i in 0 until arr.length()) {
                     val f = arr.optJSONObject(i) ?: continue
-                    val name = f.optString("name", "").trim()
+                    val name = f.optString("name", "").ifBlank { f.optString("nameNullable", "") }.trim()
                     if (name.isNotBlank()) add(name)
                     if (size >= limit) break
                 }
@@ -206,6 +441,7 @@ class KaggleReferenceEngine(private val context: Context) {
                 if (obj.optBoolean("isPrivate", false)) continue
                 val title = obj.optString("title", "").ifBlank { obj.optString("titleNullable", ref) }
                 val subtitle = obj.optString("subtitle", "").ifBlank { obj.optString("subtitleNullable", "") }
+                val rawDescription = obj.optString("description", "").ifBlank { obj.optString("descriptionNullable", "") }
                 val rawUrl = obj.optString("url", "").ifBlank { obj.optString("urlNullable", "") }
                 val safeUrl = if (rawUrl.startsWith("https://www.kaggle.com/datasets/")) {
                     rawUrl
@@ -226,7 +462,43 @@ class KaggleReferenceEngine(private val context: Context) {
                         licenseName = obj.optString("licenseName", obj.optString("licenseNameNullable", "")),
                         tags = parseTags(obj.optJSONArray("tags")),
                         lastUpdated = obj.optString("lastUpdated", ""),
-                        isLiveVerified = true
+                        isLiveVerified = true,
+                        description = cleanDescriptionText(rawDescription),
+                        viewCount = obj.optInt("viewCount", 0).coerceAtLeast(0),
+                        topicCount = obj.optInt("topicCount", 0).coerceAtLeast(0),
+                        currentVersionNumber = obj.optInt("currentVersionNumber", obj.optInt("currentVersionNumberNullable", 0)).coerceAtLeast(0),
+                        ownerName = obj.optString("ownerName", "").ifBlank {
+                            obj.optString("ownerNameNullable", "").ifBlank { obj.optString("creatorName", "") }
+                        },
+                        referencedKernelUrls = extractKernelUrlsFromDescription(rawDescription)
+                    )
+                )
+            }
+        }
+    }.getOrDefault(emptyList())
+
+    private fun parseKernelList(body: String): List<KaggleLiveKernel> = runCatching {
+        val arr = JSONArray(body)
+        buildList {
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                if (obj.optBoolean("isPrivate", false)) continue
+                val ref = obj.optString("ref", "").trim()
+                if (!isSlugShape(ref)) continue
+                val title = obj.optString("title", "").ifBlank { obj.optString("titleNullable", ref) }.trim()
+                val author = obj.optString("author", "").ifBlank { obj.optString("authorNullable", ref.substringBefore('/')) }.trim()
+                val safeUrl = "https://www.kaggle.com/code/$ref"
+                add(
+                    KaggleLiveKernel(
+                        ref = ref,
+                        title = title,
+                        author = author,
+                        url = safeUrl,
+                        totalVotes = obj.optInt("totalVotes", 0).coerceAtLeast(0),
+                        language = obj.optString("language", "").ifBlank { obj.optString("languageNullable", "") }.trim(),
+                        kernelType = obj.optString("kernelType", "").ifBlank { obj.optString("kernelTypeNullable", "") }.trim(),
+                        lastRunTime = obj.optString("lastRunTime", "").trim(),
+                        source = "kaggle_kernels_api"
                     )
                 )
             }
@@ -240,12 +512,56 @@ class KaggleReferenceEngine(private val context: Context) {
                 val t = arr.optJSONObject(i) ?: continue
                 val name = t.optString("name", t.optString("ref", "")).trim()
                 if (name.isNotBlank()) add(name)
-                if (size >= 6) break
+                if (size >= 8) break
             }
         }
     }
 
-    private suspend fun executeGet(url: String): String? {
+    private fun extractKernelUrlsFromDescription(description: String): List<String> {
+        if (description.isBlank()) return emptyList()
+        val found = LinkedHashSet<String>()
+        kaggleUrlRegex.findAll(description).forEach { match ->
+            val raw = match.value.trimEnd('.', ',', ';', ')', ']', '"', '\'')
+            val lower = raw.lowercase(Locale.ROOT)
+            val path = lower.removePrefix("https://www.kaggle.com/").removePrefix("https://kaggle.com/")
+            val firstSegment = path.substringBefore('/')
+            val normalized = when {
+                firstSegment == "code" -> {
+                    val rest = path.removePrefix("code/").trim('/')
+                    val parts = rest.split('/').filter { it.isNotBlank() }
+                    if (parts.size >= 2) "https://www.kaggle.com/code/${parts[0]}/${parts[1]}" else null
+                }
+                firstSegment in NON_KERNEL_SEGMENTS -> null
+                else -> {
+                    val parts = raw.substringAfter("kaggle.com/").trim('/').split('/').filter { it.isNotBlank() }
+                    if (parts.size == 2 && !parts[0].equals("kaggle", ignoreCase = true)) {
+                        "https://www.kaggle.com/${parts[0]}/${parts[1]}"
+                    } else {
+                        null
+                    }
+                }
+            }
+            if (!normalized.isNullOrBlank()) {
+                found.add(normalized)
+            }
+        }
+        return found.take(4)
+    }
+
+    private fun cleanDescriptionText(raw: String, maxChars: Int = 900): String {
+        if (raw.isBlank()) return ""
+        return raw
+            .replace(Regex("""\[(\d+)\]:\s*https?://\S+"""), "")
+            .replace(Regex("""\[([^\]]+)\]\[\d+\]"""), "$1")
+            .replace(Regex("""\[([^\]]+)\]\((https?://[^)]+)\)"""), "$1")
+            .replace(Regex("""#{1,6}\s*"""), "")
+            .replace(Regex("""[ \t]+"""), " ")
+            .replace(Regex("""\n{3,}"""), "\n\n")
+            .trim()
+            .take(maxChars)
+    }
+
+    private suspend fun executeGetDetailed(url: String): HttpApiResponse {
         val request = Request.Builder()
             .url(url)
             .header("Accept", "application/json")
@@ -262,12 +578,15 @@ class KaggleReferenceEngine(private val context: Context) {
 
                 override fun onResponse(call: Call, response: Response) {
                     response.use { resp ->
-                        if (!resp.isSuccessful) {
-                            if (cont.isActive) cont.resume(null)
-                            return
-                        }
                         val body = resp.body?.string().orEmpty()
-                        if (cont.isActive) cont.resume(body.takeIf { it.isNotBlank() })
+                        if (cont.isActive) {
+                            cont.resume(
+                                HttpApiResponse(
+                                    statusCode = resp.code,
+                                    body = body.takeIf { it.isNotBlank() }
+                                )
+                            )
+                        }
                     }
                 }
             })
@@ -515,6 +834,11 @@ class KaggleReferenceEngine(private val context: Context) {
         private val whitespaceRegex = Regex("\\s+")
         private val slugRegex = Regex("^[a-zA-Z0-9_-]{2,64}/[a-zA-Z0-9._-]{2,128}$")
         private val searchCleanRegex = Regex("[^\\p{L}\\p{N}\\s-]+")
+        private val kaggleUrlRegex = Regex("https://(?:www\\.)?kaggle\\.com/[A-Za-z0-9_./-]+")
+        private val NON_KERNEL_SEGMENTS = setOf(
+            "datasets", "competitions", "discussion", "discussions", "tags",
+            "learn", "account", "docs", "organizations", "settings", "models", "c", "search"
+        )
 
         fun normalizeSlug(raw: String): String = raw
             .trim()
@@ -532,17 +856,25 @@ class KaggleReferenceEngine(private val context: Context) {
         }
 
         fun buildSearchUrl(query: String): String {
-            val cleaned = query
-                .replace("—", " ")
-                .replace("·", " ")
-                .replace(searchCleanRegex, " ")
-                .replace(whitespaceRegex, " ")
-                .trim()
-                .take(64)
-                .ifBlank { "data science" }
+            val cleaned = cleanSearchTerm(query)
             val encoded = runCatching { URLEncoder.encode(cleaned, "UTF-8") }.getOrDefault("data+science")
             return "https://www.kaggle.com/datasets?search=$encoded"
         }
+
+        fun buildKernelsSearchUrl(query: String): String {
+            val cleaned = cleanSearchTerm(query)
+            val encoded = runCatching { URLEncoder.encode(cleaned, "UTF-8") }.getOrDefault("data+science")
+            return "https://www.kaggle.com/code?search=$encoded"
+        }
+
+        private fun cleanSearchTerm(query: String): String = query
+            .replace("—", " ")
+            .replace("·", " ")
+            .replace(searchCleanRegex, " ")
+            .replace(whitespaceRegex, " ")
+            .trim()
+            .take(64)
+            .ifBlank { "data science" }
 
         fun formatBytes(bytes: Long): String = when {
             bytes <= 0L -> ""

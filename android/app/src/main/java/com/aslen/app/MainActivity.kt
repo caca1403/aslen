@@ -5,47 +5,21 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CompareArrows
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -57,21 +31,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.aslen.app.ui.AslenViewModel
+import com.aslen.app.ui.components.MistyFoldPageHost
+import com.aslen.app.ui.components.SculptedOpticalDock
 import com.aslen.app.ui.screens.CompareScreen
 import com.aslen.app.ui.screens.ExploreScreen
 import com.aslen.app.ui.screens.HistoryScreen
@@ -79,22 +45,21 @@ import com.aslen.app.ui.screens.OnboardingScreen
 import com.aslen.app.ui.screens.ResultScreen
 import com.aslen.app.ui.screens.SettingsScreen
 import com.aslen.app.ui.theme.AslenTheme
-import com.aslen.app.ui.theme.HairlineBorderStrong
 import com.aslen.app.ui.theme.ObsidianBg
 import com.aslen.app.ui.theme.SurfaceCard
-import com.aslen.app.ui.theme.SurfaceGlass
 import com.aslen.app.ui.theme.TextPrimary
-import com.aslen.app.ui.theme.TextSecondary
-import com.aslen.app.ui.theme.TubikInk
+import com.aslen.app.ui.theme.TubikIceBlue
+import com.aslen.app.ui.theme.TubikPeriwinkle
 import com.aslen.app.ui.theme.TubikSage
+import com.aslen.app.ui.theme.TubikYellow
 import kotlinx.coroutines.launch
 import java.io.File
 
-private enum class TopNavTab(val label: String, val icon: ImageVector) {
-    EXPLORE("Keşfet", Icons.Rounded.AutoAwesome),
-    COMPARE("Kıyasla", Icons.Rounded.CompareArrows),
-    HISTORY("Hafıza", Icons.Rounded.History),
-    SETTINGS("Ayarlar", Icons.Rounded.Settings)
+private enum class TopNavTab {
+    EXPLORE,
+    COMPARE,
+    HISTORY,
+    SETTINGS
 }
 
 class MainActivity : ComponentActivity() {
@@ -131,6 +96,7 @@ private fun AslenAppRoot(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var navIndex by rememberSaveable { mutableIntStateOf(0) }
+    var cameraTriggerToken by rememberSaveable { mutableIntStateOf(0) }
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
     LaunchedEffect(state.snackbarMessage) {
@@ -161,7 +127,6 @@ private fun AslenAppRoot(
     }
 
     AslenTheme(
-        darkTheme = true,
         profile = state.activeProfile
     ) {
         Box(
@@ -189,6 +154,7 @@ private fun AslenAppRoot(
                         isSpeaking = isSpeaking,
                         isSynthesizing = isSynthesizing,
                         isAnalyzing = state.isAnalyzing,
+                        isScanningKaggle = state.isScanningKaggle,
                         activeTtsRate = state.ttsSpeedOverride ?: state.activeProfile.ttsRate,
                         checkedSteps = state.checkedStepsByResult[activeResult.id].orEmpty(),
                         onToggleStep = { idx -> vm.toggleActionStep(activeResult.id, idx) },
@@ -206,6 +172,7 @@ private fun AslenAppRoot(
                         onGeneratePoster = { vm.createPosterFile() },
                         onShareFile = safeShareFile,
                         onExportKaggleZip = exportZipAction,
+                        onScanKaggle = { vm.scanKaggleForCurrentResult() },
                         onBack = { vm.closeResult() },
                         onMessage = { vm.showMessage(it) }
                     )
@@ -213,10 +180,17 @@ private fun AslenAppRoot(
 
                 else -> {
                     val activeTab = TopNavTab.entries[navIndex.coerceIn(0, TopNavTab.entries.lastIndex)]
-                    AnimatedContent(
+                    val dockAccent = when (activeTab) {
+                        TopNavTab.EXPLORE -> TubikSage
+                        TopNavTab.COMPARE -> TubikPeriwinkle
+                        TopNavTab.HISTORY -> TubikYellow
+                        TopNavTab.SETTINGS -> TubikIceBlue
+                    }
+
+                    MistyFoldPageHost(
                         targetState = activeTab,
-                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(110)) },
-                        label = "root_tab_switch"
+                        orderOf = { it.ordinal },
+                        modifier = Modifier.fillMaxSize()
                     ) { tab ->
                         when (tab) {
                             TopNavTab.EXPLORE -> ExploreScreen(
@@ -226,6 +200,7 @@ private fun AslenAppRoot(
                                 analyzeStepIndex = state.analyzeStepIndex,
                                 analyzeStepText = state.analyzeStepText,
                                 history = state.history,
+                                autoLaunchCameraToken = cameraTriggerToken,
                                 onSelectProfile = { vm.selectProfile(it) },
                                 onSaveSettings = { vm.updateSettings(it) },
                                 onAnalyzeImage = { uri, q -> vm.analyzeImageUri(uri, q) },
@@ -273,7 +248,7 @@ private fun AslenAppRoot(
                         }
                     }
 
-                    // Bottom Floating Dock — hides gracefully while keyboard is open
+                    // Sculpted Optical Notch Dock — icon-only wings + elevated shutter orb
                     AnimatedVisibility(
                         visible = !imeVisible,
                         enter = fadeIn(tween(180)),
@@ -281,17 +256,22 @@ private fun AslenAppRoot(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
-                        AslenTubikBottomBar(
+                        SculptedOpticalDock(
                             selectedIndex = activeTab.ordinal,
-                            onSelect = { navIndex = it }
+                            accentColor = dockAccent,
+                            onSelect = { navIndex = it },
+                            onLensClick = {
+                                navIndex = TopNavTab.EXPLORE.ordinal
+                                cameraTriggerToken++
+                            }
                         )
                     }
                 }
             }
 
-            // Snackbar positioned cleanly above floating dock or audio bar
+            // Snackbar positioned cleanly above sculpted dock or audio bar
             SnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier
@@ -300,7 +280,7 @@ private fun AslenAppRoot(
                     .padding(
                         start = 16.dp,
                         end = 16.dp,
-                        bottom = if (showOnboarding || imeVisible) 16.dp else 88.dp
+                        bottom = if (showOnboarding || imeVisible) 16.dp else 104.dp
                     )
             ) { data ->
                 Snackbar(
@@ -309,91 +289,6 @@ private fun AslenAppRoot(
                     contentColor = TextPrimary,
                     shape = RoundedCornerShape(14.dp)
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AslenTubikBottomBar(
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit
-) {
-    val tabs = TopNavTab.entries
-    val density = LocalDensity.current
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        color = SurfaceGlass,
-        border = BorderStroke(1.dp, HairlineBorderStrong),
-        shadowElevation = 8.dp
-    ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(6.dp)
-                .selectableGroup()
-        ) {
-            val slotWidth = maxWidth / tabs.size
-            val pillWidth = (slotWidth - 4.dp).coerceAtLeast(48.dp)
-            val targetOffsetX = slotWidth * selectedIndex + (slotWidth - pillWidth) / 2f
-            val indicatorOffset by animateDpAsState(
-                targetValue = targetOffsetX,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMediumLow
-                ),
-                label = "dock_pill_offset"
-            )
-
-            // Smooth sliding GPU-translated active indicator pill
-            Box(
-                modifier = Modifier
-                    .width(pillWidth)
-                    .height(48.dp)
-                    .graphicsLayer {
-                        translationX = with(density) { indicatorOffset.toPx() }
-                    }
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(TubikSage)
-            )
-
-            Row(modifier = Modifier.fillMaxWidth()) {
-                tabs.forEachIndexed { idx, tab ->
-                    val isSelected = idx == selectedIndex
-                    val ink = if (isSelected) TubikInk else TextSecondary
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .clickable { onSelect(idx) }
-                            .semantics {
-                                role = Role.Tab
-                                selected = isSelected
-                            },
-                        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = null,
-                            tint = ink,
-                            modifier = Modifier.size(19.dp)
-                        )
-                        if (isSelected) {
-                            Text(
-                                text = tab.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = ink,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
             }
         }
     }

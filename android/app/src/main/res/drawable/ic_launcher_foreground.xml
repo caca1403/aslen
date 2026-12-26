@@ -5,71 +5,18 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Four TubikSage (#CBD5CD) rounded viewfinder corner brackets strictly inside safe zone [24..84] -->
+    <!-- Minimal Prism-A left optical facet inside [24..84] safe zone -->
     <path
-        android:strokeColor="#CBD5CD"
-        android:strokeWidth="3.2"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:fillColor="#00000000"
-        android:pathData="M26,37 L26,30 Q26,26 30,26 L37,26" />
+        android:fillColor="#F4F4F6"
+        android:pathData="M50.1,28.8 H54.0 V50.6 L40.8,79.2 H28.5 Z" />
 
+    <!-- Minimal Prism-A right optical facet -->
     <path
-        android:strokeColor="#CBD5CD"
-        android:strokeWidth="3.2"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:fillColor="#00000000"
-        android:pathData="M71,26 L78,26 Q82,26 82,30 L82,37" />
+        android:fillColor="#C8D6CB"
+        android:pathData="M54.0,28.8 H57.9 L79.5,79.2 H67.2 L54.0,50.6 Z" />
 
+    <!-- Optical focal core -->
     <path
-        android:strokeColor="#CBD5CD"
-        android:strokeWidth="3.2"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:fillColor="#00000000"
-        android:pathData="M26,71 L26,78 Q26,82 30,82 L37,82" />
-
-    <path
-        android:strokeColor="#CBD5CD"
-        android:strokeWidth="3.2"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:fillColor="#00000000"
-        android:pathData="M82,71 L82,78 Q82,82 78,82 L71,82" />
-
-    <!-- Top-right TubikCoral (#F66353) indicator pill -->
-    <path
-        android:fillColor="#F66353"
-        android:pathData="M70,31.5 L74.5,31.5 Q76.5,31.5 76.5,33.5 L76.5,34.5 Q76.5,36.5 74.5,36.5 L70,36.5 Q68,36.5 68,34.5 L68,33.5 Q68,31.5 70,31.5 Z" />
-
-    <!-- Bottom-left TubikYellow (#F8CE65) focal dot, cleanly separated from A leg -->
-    <path
-        android:fillColor="#F8CE65"
-        android:pathData="M31.8,70.2 A2.8,2.8 0 1,0 31.8,75.8 A2.8,2.8 0 1,0 31.8,70.2 Z" />
-
-    <!-- Bold pure white geometric Prism-'A' -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M54,28.5 L71.5,73.5 L62.0,73.5 L54,51.0 L46.0,73.5 L36.5,73.5 Z" />
-
-    <!-- Optical Aperture Lens bezel (#141414) at (54, 62.5), r=9.8 -->
-    <path
-        android:fillColor="#141414"
-        android:pathData="M54,52.7 A9.8,9.8 0 1,0 54,72.3 A9.8,9.8 0 1,0 54,52.7 Z" />
-
-    <!-- Glowing TubikIceBlue (#C5E5EE) lens glass, r=7.5 -->
-    <path
-        android:fillColor="#C5E5EE"
-        android:pathData="M54,55.0 A7.5,7.5 0 1,0 54,70.0 A7.5,7.5 0 1,0 54,55.0 Z" />
-
-    <!-- TubikCoral (#F66353) focal iris dot, r=3.3 -->
-    <path
-        android:fillColor="#F66353"
-        android:pathData="M54,59.2 A3.3,3.3 0 1,0 54,65.8 A3.3,3.3 0 1,0 54,59.2 Z" />
-
-    <!-- Specular white highlight dot (cx=51.3, cy=59.7, r=1.35) -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M51.3,58.35 A1.35,1.35 0 1,0 51.3,61.05 A1.35,1.35 0 1,0 51.3,58.35 Z" />
+        android:fillColor="#7CC4E8"
+        android:pathData="M54.0,66.3 A6.2,6.2 0 1,0 54.0,78.7 A6.2,6.2 0 1,0 54.0,66.3 Z" />
 </vector>

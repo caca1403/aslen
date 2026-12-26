@@ -1,6 +1,16 @@
 package com.aslen.app.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -38,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,7 +91,7 @@ private data class OnboardingPage(
 private val onboardingPages = listOf(
     OnboardingPage(
         eyebrow = "01 · ANINDA GÖRSEL ANALİZ",
-        title = "Fotoğraf çek, gerçeğini sadeçe öğren.",
+        title = "Fotoğraf çek, gerçeğini sadece öğren.",
         body = "Etiket, bitki, ürün veya iddia — cihaz içi okuma ve Gemini ile 3 farklı açıdan net açıklama ve sesli anlatım al.",
         tags = listOf(
             "Fotoğraf" to TubikCoral,
@@ -214,7 +225,6 @@ fun OnboardingScreen(
         }
 
         // Lower Obsidian Editorial Sheet (Scrollable on compact 640dp phones — zero overflow!)
-        val page = onboardingPages[pagerState.currentPage]
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -224,45 +234,63 @@ fun OnboardingScreen(
                 .padding(horizontal = 24.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(
+            AnimatedContent(
+                targetState = pagerState.currentPage,
+                transitionSpec = {
+                    val forward = targetState >= initialState
+                    val slideSpec = spring<androidx.compose.ui.unit.IntOffset>(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                    (slideInHorizontally(slideSpec) { w -> if (forward) w / 4 else -w / 4 } + fadeIn(tween(220))) togetherWith
+                        (slideOutHorizontally(slideSpec) { w -> if (forward) -w / 4 else w / 4 } + fadeOut(tween(150)))
+                },
+                label = "onboarding_copy_switch",
                 modifier = Modifier
                     .weight(1f)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = page.eyebrow,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TubikSage
-                )
-                Text(
-                    text = page.title,
-                    style = MaterialTheme.typography.displaySmall,
-                    color = TextPrimary
-                )
-                Text(
-                    text = page.body,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = TextSecondary
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(top = 4.dp)
+                    .fillMaxWidth()
+            ) { pageIndex ->
+                val page = onboardingPages[pageIndex]
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    page.tags.forEach { (label, bg) ->
-                        val ink = if (bg == TubikPeriwinkle) Color.White else TubikInk
-                        Surface(
-                            shape = CircleShape,
-                            color = bg
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = ink,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
+                    Text(
+                        text = page.eyebrow,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TubikSage
+                    )
+                    Text(
+                        text = page.title,
+                        style = MaterialTheme.typography.displaySmall,
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = page.body,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = TextSecondary
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(top = 4.dp)
+                    ) {
+                        page.tags.forEach { (label, bg) ->
+                            val ink = if (bg == TubikPeriwinkle) Color.White else TubikInk
+                            Surface(
+                                shape = CircleShape,
+                                color = bg
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = ink,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -270,30 +298,44 @@ fun OnboardingScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Page Dots + CTA
+            // Page Dots (48dp touch height) + single strong primary CTA
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     repeat(onboardingPages.size) { idx ->
                         val selected = idx == pagerState.currentPage
+                        val dotWidth by animateDpAsState(
+                            targetValue = if (selected) 28.dp else 10.dp,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            ),
+                            label = "onboarding_dot_w"
+                        )
                         Box(
                             modifier = Modifier
-                                .height(8.dp)
-                                .heightIn(min = 8.dp)
-                                .clip(CircleShape)
-                                .background(if (selected) TubikSage else SurfaceCard)
+                                .heightIn(min = 48.dp)
                                 .clickable {
                                     scope.launch { pagerState.animateScrollToPage(idx) }
                                 }
+                                .padding(horizontal = 6.dp)
                                 .semantics {
                                     role = Role.Button
                                     contentDescription = "Sayfa ${idx + 1}"
-                                }
-                                .let { if (selected) it.padding(horizontal = 14.dp) else it.padding(horizontal = 6.dp) }
-                        )
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(dotWidth)
+                                    .height(8.dp)
+                                    .clip(CircleShape)
+                                    .background(if (selected) TubikSage else SurfaceCard)
+                            )
+                        }
                     }
                 }
 
