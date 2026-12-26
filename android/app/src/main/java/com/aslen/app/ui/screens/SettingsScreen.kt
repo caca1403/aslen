@@ -59,12 +59,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -80,8 +79,12 @@ import com.aslen.app.ui.components.ProfilePillSelector
 import com.aslen.app.ui.components.pressScaleHaptic
 import com.aslen.app.ui.theme.AslenSpacing
 import com.aslen.app.ui.theme.AslenThemeTokens
-import com.aslen.app.ui.theme.ScienceEmerald
-import com.aslen.app.ui.theme.WarningAmber
+import com.aslen.app.ui.theme.ObsidianBg
+import com.aslen.app.ui.theme.SurfaceCard
+import com.aslen.app.ui.theme.SurfaceElevated
+import com.aslen.app.ui.theme.VibeCoral
+import com.aslen.app.ui.theme.VibeSage
+import com.aslen.app.ui.theme.VibeSunYellow
 
 private val GeminiModelPresets = listOf("gemini-2.5-flash", "gemini-3.5-flash")
 
@@ -106,57 +109,60 @@ fun SettingsScreen(
     val isLiveConnected = hasWorker || hasApiKey || hasEmbeddedKey
 
     val statusText = when {
-        hasWorker && hasApiKey -> "Worker & API anahtarı hazır"
+        hasWorker && hasApiKey -> "Worker & API hazır"
         hasWorker -> "Worker bağlı"
-        hasApiKey -> "Gemini API anahtarı hazır"
+        hasApiKey -> "API anahtarı hazır"
         hasEmbeddedKey -> "Derleme anahtarı aktif"
         else -> "Yerel yedek mod"
     }
-    val statusColor = if (isLiveConnected) ScienceEmerald else WarningAmber
+    val statusColor = if (isLiveConnected) VibeSage else VibeSunYellow
 
     val textFieldColors = OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        focusedBorderColor = ScienceEmerald.copy(alpha = 0.72f),
+        focusedContainerColor = ObsidianBg,
+        unfocusedContainerColor = ObsidianBg,
+        focusedBorderColor = VibeCoral.copy(alpha = 0.80f),
         unfocusedBorderColor = AslenThemeTokens.semantic.hairlineBorder,
         focusedTextColor = MaterialTheme.colorScheme.onSurface,
         unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-        focusedLabelColor = ScienceEmerald,
+        focusedLabelColor = VibeCoral,
         unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        cursorColor = ScienceEmerald
+        cursorColor = VibeCoral
     )
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(ObsidianBg)
             .statusBarsPadding(),
         contentPadding = PaddingValues(
             start = AslenSpacing.screenHorizontal,
             end = AslenSpacing.screenHorizontal,
             top = AslenSpacing.lg,
-            bottom = AslenSpacing.bottomClearance + 20.dp
+            bottom = 124.dp
         ),
         verticalArrangement = Arrangement.spacedBy(AslenSpacing.lg)
     ) {
-        // Editorial header (references active profile solely for subtle eyebrow context)
+        // Editorial Serif header (profile shown only as subtle context; zero profile gating!)
         item(key = "settings_header") {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = "YAPILANDIRMA · ${profile.title.uppercase()}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = ScienceEmerald
+                    color = VibeCoral
                 )
                 Text(
-                    text = "Ayarlar & AI Bağlantısı",
-                    style = MaterialTheme.typography.headlineLarge,
+                    text = "Ayarlar",
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontFamily = FontFamily.Serif,
+                        fontWeight = FontWeight.Medium
+                    ),
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Tüm profillerde yerel olarak düzenlenebilir.",
+                    text = "AI bağlantısı ve tercihler tüm profillerde yerel olarak düzenlenebilir.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -164,10 +170,9 @@ fun SettingsScreen(
 
         // Section 1 — ALWAYS VISIBLE ON EVERY PROFILE (zero profile gating!)
         item(key = "settings_ai_connection") {
-            SettingsSpatialCard(
+            SettingsCard(
                 modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 22.dp,
-                accentTopBorder = if (isLiveConnected) ScienceEmerald.copy(alpha = 0.42f) else WarningAmber.copy(alpha = 0.36f),
+                cornerRadius = 20.dp,
                 contentPadding = PaddingValues(18.dp)
             ) {
                 Row(
@@ -176,7 +181,7 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "GEMINI API & WORKER BAĞLANTISI",
+                        text = "GEMINI API & WORKER",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
@@ -185,19 +190,11 @@ fun SettingsScreen(
                     )
                     Surface(
                         shape = CircleShape,
-                        color = statusColor.copy(alpha = 0.14f),
-                        border = BorderStroke(
-                            1.dp,
-                            Brush.verticalGradient(
-                                listOf(
-                                    statusColor.copy(alpha = 0.56f),
-                                    statusColor.copy(alpha = 0.22f)
-                                )
-                            )
-                        )
+                        color = statusColor.copy(alpha = if (isLiveConnected) 0.32f else 0.18f),
+                        border = BorderStroke(1.dp, statusColor.copy(alpha = 0.72f))
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
@@ -205,12 +202,12 @@ fun SettingsScreen(
                                 modifier = Modifier
                                     .size(7.dp)
                                     .clip(CircleShape)
-                                    .background(statusColor)
+                                    .background(if (isLiveConnected) Color(0xFF8BE0B0) else VibeSunYellow)
                             )
                             AnimatedContent(
                                 targetState = statusText,
                                 transitionSpec = {
-                                    fadeIn(spring(dampingRatio = Spring.DampingRatioLowBouncy)) togetherWith
+                                    fadeIn(spring(dampingRatio = Spring.DampingRatioNoBouncy)) togetherWith
                                         fadeOut(spring(stiffness = Spring.StiffnessMediumLow))
                                 },
                                 label = "connection_status"
@@ -218,7 +215,7 @@ fun SettingsScreen(
                                 Text(
                                     text = label,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = statusColor,
+                                    color = if (isLiveConnected) Color(0xFFD6F0DF) else VibeSunYellow,
                                     maxLines = 1
                                 )
                             }
@@ -301,35 +298,18 @@ fun SettingsScreen(
                                 .clip(CircleShape)
                                 .pressScaleHaptic { model = preset },
                             shape = CircleShape,
-                            color = if (isSelected) {
-                                ScienceEmerald.copy(alpha = 0.14f)
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                            },
+                            color = if (isSelected) VibeCoral else SurfaceElevated,
                             border = BorderStroke(
                                 1.dp,
-                                if (isSelected) {
-                                    Brush.verticalGradient(
-                                        listOf(
-                                            ScienceEmerald.copy(alpha = 0.65f),
-                                            ScienceEmerald.copy(alpha = 0.25f)
-                                        )
-                                    )
-                                } else {
-                                    Brush.verticalGradient(
-                                        listOf(
-                                            Color.White.copy(alpha = 0.18f),
-                                            AslenThemeTokens.semantic.hairlineBorder
-                                        )
-                                    )
-                                }
+                                if (isSelected) VibeCoral else AslenThemeTokens.semantic.hairlineBorder
                             )
                         ) {
                             Text(
                                 text = preset,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (isSelected) ScienceEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (isSelected) Color(0xFFFAFAFA) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                             )
                         }
                     }
@@ -398,9 +378,9 @@ fun SettingsScreen(
 
         // Section 2 — Experience & Voice
         item(key = "settings_experience") {
-            SettingsSpatialCard(
+            SettingsCard(
                 modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 22.dp,
+                cornerRadius = 20.dp,
                 contentPadding = PaddingValues(vertical = 18.dp)
             ) {
                 Column(modifier = Modifier.padding(horizontal = 18.dp)) {
@@ -467,7 +447,7 @@ fun SettingsScreen(
         // Compact version footer
         item(key = "settings_footer") {
             Text(
-                text = "Aslen v1.2.0 · Yerel-Öncelikli",
+                text = "Aslen v1.5.0 · Yerel-Öncelikli",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                 textAlign = TextAlign.Center,
@@ -480,51 +460,20 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsSpatialCard(
+private fun SettingsCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 22.dp,
-    accentTopBorder: Color? = null,
+    cornerRadius: Dp = 20.dp,
     contentPadding: PaddingValues = PaddingValues(18.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val density = LocalDensity.current
-    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
-    val topColor = accentTopBorder ?: Color.White.copy(alpha = 0.22f)
-    val rimBrush = remember(topColor) {
-        Brush.verticalGradient(
-            listOf(
-                topColor,
-                Color.White.copy(alpha = 0.05f)
-            )
-        )
-    }
-
-    Box(
-        modifier = modifier
-            .graphicsLayer {
-                cameraDistance = 14f * density.density
-            }
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .border(width = 1.dp, brush = rimBrush, shape = shape)
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(cornerRadius),
+        color = SurfaceCard,
+        border = BorderStroke(1.dp, AslenThemeTokens.semantic.hairlineBorder),
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp
     ) {
-        // Specular top-edge highlight line for tactile 3D glass rim depth
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .padding(horizontal = 24.dp)
-                .align(Alignment.TopCenter)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            Color.Transparent,
-                            (accentTopBorder ?: Color.White).copy(alpha = 0.30f),
-                            Color.Transparent
-                        )
-                    )
-                )
-        )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -552,17 +501,12 @@ private fun SettingsToggleRow(
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
+                .size(38.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .background(if (checked) VibeSage.copy(alpha = 0.34f) else SurfaceElevated)
                 .border(
                     width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        listOf(
-                            if (checked) ScienceEmerald.copy(alpha = 0.40f) else Color.White.copy(alpha = 0.16f),
-                            AslenThemeTokens.semantic.hairlineBorder
-                        )
-                    ),
+                    color = if (checked) VibeSage else AslenThemeTokens.semantic.hairlineBorder,
                     shape = RoundedCornerShape(12.dp)
                 ),
             contentAlignment = Alignment.Center
@@ -570,7 +514,7 @@ private fun SettingsToggleRow(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (checked) ScienceEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (checked) Color(0xFFD6F0DF) else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -599,11 +543,11 @@ private fun SettingsToggleRow(
             checked = checked,
             onCheckedChange = null,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color(0xFF042419),
-                checkedTrackColor = ScienceEmerald,
-                checkedBorderColor = ScienceEmerald,
+                checkedThumbColor = Color(0xFFFAFAFA),
+                checkedTrackColor = VibeSage,
+                checkedBorderColor = VibeSage,
                 uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                uncheckedTrackColor = SurfaceElevated,
                 uncheckedBorderColor = AslenThemeTokens.semantic.hairlineBorderStrong
             )
         )

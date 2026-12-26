@@ -6,13 +6,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,12 +20,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,31 +45,30 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.aslen.app.model.AnalysisResult
 import com.aslen.app.model.MythVerdict
 import com.aslen.app.ui.AslenUiState
 import com.aslen.app.ui.components.AslenEmptyState
-import com.aslen.app.ui.components.HandFanned3DDeck
 import com.aslen.app.ui.components.VerdictPill
+import com.aslen.app.ui.components.VibeProgressRingCard
 import com.aslen.app.ui.components.pressScaleHaptic
 import com.aslen.app.ui.theme.AslenSpacing
 import com.aslen.app.ui.theme.AslenThemeTokens
-import com.aslen.app.ui.theme.KaggleIceBlue
-import com.aslen.app.ui.theme.MythCoral
-import com.aslen.app.ui.theme.ScienceEmerald
-import com.aslen.app.ui.theme.parseHexColorSafe
+import com.aslen.app.ui.theme.ObsidianBg
+import com.aslen.app.ui.theme.SurfaceCard
+import com.aslen.app.ui.theme.SurfaceElevated
+import com.aslen.app.ui.theme.VibeCobalt
+import com.aslen.app.ui.theme.VibeCoral
+import com.aslen.app.ui.theme.VibeSage
 import com.aslen.app.ui.theme.tabular
 import java.io.File
 import java.text.SimpleDateFormat
@@ -103,20 +102,31 @@ fun HistoryScreen(
         state.history.sumOf { it.estimatedMinutesSaved }
     }
 
+    val discoveryProgress = remember(state.history.size) {
+        if (state.history.isEmpty()) 0f else (state.history.size / 12f).coerceIn(0.10f, 1f)
+    }
+    val mythProgress = remember(mythCount, state.history.size) {
+        if (state.history.isEmpty() || mythCount == 0) 0f
+        else (mythCount.toFloat() / state.history.size.coerceAtLeast(1)).coerceIn(0.12f, 1f)
+    }
+    val minutesProgress = remember(totalMinutesSaved) {
+        if (totalMinutesSaved <= 0) 0f else (totalMinutesSaved / 60f).coerceIn(0.10f, 1f)
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(ObsidianBg)
             .statusBarsPadding(),
         contentPadding = PaddingValues(
             start = AslenSpacing.screenHorizontal,
             end = AslenSpacing.screenHorizontal,
             top = AslenSpacing.lg,
-            bottom = AslenSpacing.bottomClearance + 20.dp
+            bottom = 124.dp
         ),
         verticalArrangement = Arrangement.spacedBy(AslenSpacing.lg)
     ) {
-        // Editorial header + one-tap Kaggle ZIP pill
+        // Editorial Serif header + compact VibeCobalt Kaggle ZIP pill
         item(key = "history_header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -130,11 +140,14 @@ fun HistoryScreen(
                     Text(
                         text = "YEREL ARŞİV",
                         style = MaterialTheme.typography.labelSmall,
-                        color = KaggleIceBlue
+                        color = VibeCoral
                     )
                     Text(
                         text = "Keşif Hafızası",
-                        style = MaterialTheme.typography.headlineLarge,
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            fontFamily = FontFamily.Serif,
+                            fontWeight = FontWeight.Medium
+                        ),
                         color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -149,16 +162,8 @@ fun HistoryScreen(
                             .pressScaleHaptic(onClick = onExportKaggleZip)
                             .semantics { contentDescription = "Kaggle ZIP ve Notebook dışa aktar" },
                         shape = CircleShape,
-                        color = KaggleIceBlue.copy(alpha = 0.14f),
-                        border = BorderStroke(
-                            1.dp,
-                            Brush.verticalGradient(
-                                listOf(
-                                    KaggleIceBlue.copy(alpha = 0.65f),
-                                    KaggleIceBlue.copy(alpha = 0.25f)
-                                )
-                            )
-                        )
+                        color = VibeCobalt,
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
@@ -168,13 +173,13 @@ fun HistoryScreen(
                             Icon(
                                 imageVector = Icons.Rounded.FolderZip,
                                 contentDescription = null,
-                                tint = KaggleIceBlue,
+                                tint = Color(0xFFFAFAFA),
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
                                 text = "Kaggle ZIP",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = KaggleIceBlue,
+                                color = Color(0xFFFAFAFA),
                                 maxLines = 1
                             )
                         }
@@ -183,49 +188,46 @@ fun HistoryScreen(
             }
         }
 
-        // 3D Hand-Fanned Discovery Deck when history exists
-        if (state.history.isNotEmpty() && filtered.isNotEmpty()) {
-            item(key = "history_3d_deck") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "ÖNE ÇIKAN KEŞİFLER",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "${minOf(filtered.size, 6)} kart",
-                            style = MaterialTheme.typography.labelSmall.tabular(),
-                            color = KaggleIceBlue
-                        )
-                    }
-
-                    HandFanned3DDeck(
-                        items = filtered.take(6),
-                        cardHeight = 220.dp,
-                        onCardSelected = onOpenItem
-                    ) { item, isFront, dragProgress ->
-                        HistoryDeckCardFace(
-                            item = item,
-                            isFront = isFront,
-                            dragProgress = dragProgress
-                        )
-                    }
-                }
+        // 3-column VibeProgressRingCard stats strip with VibeCoral rings
+        item(key = "history_stats") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                VibeProgressRingCard(
+                    icon = Icons.Rounded.AutoAwesome,
+                    value = "${state.history.size}",
+                    unit = "Toplam Keşif",
+                    progress = discoveryProgress,
+                    accentColor = VibeCoral,
+                    modifier = Modifier.weight(1f)
+                )
+                VibeProgressRingCard(
+                    icon = Icons.Rounded.Shield,
+                    value = "$mythCount",
+                    unit = "Hurafe",
+                    progress = mythProgress,
+                    accentColor = VibeCoral,
+                    modifier = Modifier.weight(1f)
+                )
+                VibeProgressRingCard(
+                    icon = Icons.Rounded.Schedule,
+                    value = "$totalMinutesSaved",
+                    unit = "Dakika",
+                    progress = minutesProgress,
+                    accentColor = VibeCoral,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
 
-        // Compact Obsidian search filter input
+        // Clean #212124 search bar
         item(key = "history_search") {
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Keşiflerde ara…") },
+                placeholder = { Text("Geçmişte ara...") },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Rounded.Search,
@@ -247,44 +249,19 @@ fun HistoryScreen(
                     }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    focusedBorderColor = ScienceEmerald.copy(alpha = 0.7f),
+                    focusedContainerColor = SurfaceCard,
+                    unfocusedContainerColor = SurfaceCard,
+                    focusedBorderColor = VibeCoral.copy(alpha = 0.75f),
                     unfocusedBorderColor = AslenThemeTokens.semantic.hairlineBorder,
                     focusedTextColor = MaterialTheme.colorScheme.onSurface,
                     unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                    cursorColor = ScienceEmerald
+                    focusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    cursorColor = VibeCoral
                 )
             )
-        }
-
-        // 3-column Bento stats strip with tabular numerals & specular rim depth
-        item(key = "history_stats") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                HistoryStatTile(
-                    value = "${state.history.size}",
-                    label = "Toplam Keşif",
-                    accentColor = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
-                )
-                HistoryStatTile(
-                    value = "$mythCount",
-                    label = "Yakalanan Hurafe",
-                    accentColor = if (mythCount > 0) MythCoral else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f)
-                )
-                HistoryStatTile(
-                    value = "$totalMinutesSaved dk",
-                    label = "Kazanılan Dakika",
-                    accentColor = ScienceEmerald,
-                    modifier = Modifier.weight(1f)
-                )
-            }
         }
 
         when {
@@ -321,7 +298,7 @@ fun HistoryScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "${filtered.size}",
+                            text = "${filtered.size} kayıt",
                             style = MaterialTheme.typography.labelSmall.tabular(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -329,7 +306,7 @@ fun HistoryScreen(
                 }
 
                 items(filtered, key = { it.id }) { item ->
-                    HistoryEntryCard(
+                    HistoryClassListRow(
                         item = item,
                         onOpen = { onOpenItem(item) },
                         onDelete = { onDeleteItem(item.id) }
@@ -337,35 +314,33 @@ fun HistoryScreen(
                 }
 
                 item(key = "history_kaggle_export_footer") {
-                    HistorySpatialCard(
+                    Surface(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
                             .pressScaleHaptic(onClick = onExportKaggleZip),
-                        cornerRadius = 22.dp,
-                        accentTopBorder = KaggleIceBlue.copy(alpha = 0.50f),
-                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp)
+                        shape = RoundedCornerShape(20.dp),
+                        color = VibeCobalt,
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Box(
                                 modifier = Modifier
                                     .size(40.dp)
-                                    .clip(RoundedCornerShape(13.dp))
-                                    .background(KaggleIceBlue.copy(alpha = 0.14f))
-                                    .border(
-                                        1.dp,
-                                        KaggleIceBlue.copy(alpha = 0.42f),
-                                        RoundedCornerShape(13.dp)
-                                    ),
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White.copy(alpha = 0.16f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.FolderZip,
                                     contentDescription = null,
-                                    tint = KaggleIceBlue,
+                                    tint = Color(0xFFFAFAFA),
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -376,14 +351,14 @@ fun HistoryScreen(
                                 Text(
                                     text = "Kaggle ZIP + Notebook Dışa Aktar",
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    color = Color(0xFFFAFAFA),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = "${state.history.size} kayıt · CSV, JSON ve hazır analiz defteri",
                                     style = MaterialTheme.typography.bodySmall.tabular(),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = Color.White.copy(alpha = 0.78f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -391,7 +366,7 @@ fun HistoryScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                                 contentDescription = null,
-                                tint = KaggleIceBlue,
+                                tint = Color(0xFFFAFAFA),
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -403,248 +378,7 @@ fun HistoryScreen(
 }
 
 @Composable
-private fun HistoryDeckCardFace(
-    item: AnalysisResult,
-    isFront: Boolean,
-    dragProgress: Float
-) {
-    val thumbFile = remember(item.imagePath) {
-        val path = item.imagePath
-        if (path.isNullOrBlank()) null
-        else File(path).takeIf { it.exists() }
-    }
-    val dominantColor = remember(item.vision.dominantHex) {
-        parseHexColorSafe(item.vision.dominantHex, fallback = ScienceEmerald)
-    }
-    val dateLabel = remember(item.timestampMillis) {
-        formatHistoryTimestamp(item.timestampMillis)
-    }
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        if (thumbFile != null) {
-            AsyncImage(
-                model = thumbFile,
-                contentDescription = item.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-            // Moody editorial scrim for crisp typography on top of real photos
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = 0.25f),
-                            0.42f to Color(0x9909090B),
-                            1f to Color(0xEE09090B)
-                        )
-                    )
-            )
-        } else {
-            // Rich spatial Obsidian backdrop tinted by the discovery's dominant hue
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                dominantColor.copy(alpha = 0.30f),
-                                Color(0xFF14141A),
-                                Color(0xFF0C0C10)
-                            )
-                        )
-                    )
-            )
-        }
-
-        // Specular top rim sheen intensifying smoothly while dragging the front card
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(36.dp)
-                .align(Alignment.TopCenter)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = if (isFront) 0.14f + dragProgress * 0.12f else 0.08f),
-                            Color.Transparent
-                        )
-                    )
-                )
-        )
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(18.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                VerdictPill(verdict = item.mythCheck.verdict)
-                Surface(
-                    shape = CircleShape,
-                    color = Color(0xAA09090B),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
-                ) {
-                    Text(
-                        text = dateLabel,
-                        style = MaterialTheme.typography.labelSmall.tabular(),
-                        color = Color(0xFFFAFAFA),
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                    )
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFFFAFAFA),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                if (item.oneLineSummary.isNotBlank()) {
-                    Text(
-                        text = item.oneLineSummary,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFD4D4D8),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Spacer(Modifier.height(2.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(dominantColor)
-                        )
-                        Text(
-                            text = item.kaggleInsight?.domain ?: item.profileUsed.title,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFA1A1AA),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (isFront) {
-                        Text(
-                            text = "İncele →",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = ScienceEmerald
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HistorySpatialCard(
-    modifier: Modifier = Modifier,
-    cornerRadius: Dp = 22.dp,
-    accentTopBorder: Color? = null,
-    contentPadding: PaddingValues = PaddingValues(16.dp),
-    content: @Composable ColumnScope.() -> Unit
-) {
-    val density = LocalDensity.current
-    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
-    val topColor = accentTopBorder ?: Color.White.copy(alpha = 0.22f)
-    val rimBrush = remember(topColor) {
-        Brush.verticalGradient(
-            listOf(
-                topColor,
-                Color.White.copy(alpha = 0.05f)
-            )
-        )
-    }
-
-    Box(
-        modifier = modifier
-            .graphicsLayer {
-                cameraDistance = 14f * density.density
-            }
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .border(width = 1.dp, brush = rimBrush, shape = shape)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .padding(horizontal = 20.dp)
-                .align(Alignment.TopCenter)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            Color.Transparent,
-                            (accentTopBorder ?: Color.White).copy(alpha = 0.28f),
-                            Color.Transparent
-                        )
-                    )
-                )
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(contentPadding),
-            content = content
-        )
-    }
-}
-
-@Composable
-private fun HistoryStatTile(
-    value: String,
-    label: String,
-    accentColor: Color,
-    modifier: Modifier = Modifier
-) {
-    HistorySpatialCard(
-        modifier = modifier,
-        cornerRadius = 18.dp,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp)
-    ) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleLarge.tabular(),
-            color = accentColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
-private fun HistoryEntryCard(
+private fun HistoryClassListRow(
     item: AnalysisResult,
     onOpen: () -> Unit,
     onDelete: () -> Unit
@@ -658,15 +392,19 @@ private fun HistoryEntryCard(
         "${formatHistoryTimestamp(item.timestampMillis)} · ${item.profileUsed.title}"
     }
 
-    HistorySpatialCard(
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
             .pressScaleHaptic(onClick = onOpen),
-        cornerRadius = 22.dp,
-        contentPadding = PaddingValues(14.dp)
+        shape = RoundedCornerShape(18.dp),
+        color = SurfaceCard,
+        border = BorderStroke(1.dp, AslenThemeTokens.semantic.hairlineBorder)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -676,80 +414,89 @@ private fun HistoryEntryCard(
                     contentDescription = item.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(58.dp)
+                        .size(54.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .border(
-                            1.dp,
-                            Brush.verticalGradient(
-                                listOf(
-                                    Color.White.copy(alpha = 0.20f),
-                                    AslenThemeTokens.semantic.hairlineBorder
-                                )
-                            ),
-                            RoundedCornerShape(14.dp)
-                        )
+                        .background(SurfaceElevated)
+                        .border(1.dp, AslenThemeTokens.semantic.hairlineBorder, RoundedCornerShape(14.dp))
                 )
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(54.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(VibeSage.copy(alpha = 0.28f))
+                        .border(1.dp, VibeSage.copy(alpha = 0.65f), RoundedCornerShape(14.dp)),
+                    contentAlignment = Alignment.Center
                 ) {
-                    VerdictPill(verdict = item.mythCheck.verdict)
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, AslenThemeTokens.semantic.hairlineBorder)
-                    ) {
-                        Text(
-                            text = metaLabel,
-                            style = MaterialTheme.typography.labelSmall.tabular(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                if (item.oneLineSummary.isNotBlank()) {
-                    Text(
-                        text = item.oneLineSummary,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = Color(0xFFD6F0DF),
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .pressScaleHaptic(onClick = onDelete)
-                    .semantics { contentDescription = "Kaydı sil" },
-                contentAlignment = Alignment.Center
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                    modifier = Modifier.size(19.dp)
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
+
+                Text(
+                    text = metaLabel,
+                    style = MaterialTheme.typography.labelSmall.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                VerdictPill(verdict = item.mythCheck.verdict)
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .pressScaleHaptic(onClick = onOpen),
+                    shape = CircleShape,
+                    color = SurfaceElevated,
+                    border = BorderStroke(1.dp, AslenThemeTokens.semantic.hairlineBorder)
+                ) {
+                    Text(
+                        text = "Aç",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFFAFAFA),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .pressScaleHaptic(onClick = onDelete)
+                        .semantics { contentDescription = "Kaydı sil" },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
     }

@@ -127,7 +127,15 @@ import com.aslen.app.ui.theme.AslenThemeTokens
 import com.aslen.app.ui.theme.HairlineBorder
 import com.aslen.app.ui.theme.KaggleIceBlue
 import com.aslen.app.ui.theme.MythCoral
+import com.aslen.app.ui.theme.ObsidianBg
 import com.aslen.app.ui.theme.ScienceEmerald
+import com.aslen.app.ui.theme.SurfaceCard
+import com.aslen.app.ui.theme.SurfaceElevated
+import com.aslen.app.ui.theme.VibeCobalt
+import com.aslen.app.ui.theme.VibeCoral
+import com.aslen.app.ui.theme.VibeSage
+import com.aslen.app.ui.theme.VibeSageDark
+import com.aslen.app.ui.theme.VibeSunYellow
 import com.aslen.app.ui.theme.WarningAmber
 import com.aslen.app.ui.theme.accentColor
 import com.aslen.app.ui.theme.colors
@@ -136,6 +144,7 @@ import com.aslen.app.ui.theme.tabular
 import java.io.File
 import java.util.Locale
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.sin
 
 // ---------------------------------------------------------------------------
@@ -270,9 +279,8 @@ private fun Modifier.topSpecularSheen(
 }
 
 /**
- * Crisp editorial 3D primary CTA with visible 4dp extruded bottom pedestal, cast shadow,
- * tilt-reactive top specular sheen, volumetric depth gradient, 1.5dp beveled rim border,
- * and physical `+3.dp` press-down travel into the 3D pedestal.
+ * VibeMove signature full-round white pill primary CTA (`#FFFFFF` fill, `#161618` bold ink,
+ * gentle `0.97f` spring press scale + haptic feedback).
  */
 @Composable
 fun AslenPrimaryButton(
@@ -284,130 +292,81 @@ fun AslenPrimaryButton(
     fullWidth: Boolean = false
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val spatialTilt = LocalSpatialTilt.current
-    val shape = RoundedCornerShape(16.dp)
-    val content = if (enabled) {
-        MaterialTheme.colorScheme.onPrimary
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+    val shape = RoundedCornerShape(50)
+    val container = when {
+        !enabled -> MaterialTheme.colorScheme.surfaceContainerHighest
+        isDark -> Color.White
+        else -> ObsidianBg
     }
-    val basePrimary = MaterialTheme.colorScheme.primary
-    val fillBrush = if (enabled) {
-        if (isDark) {
-            Brush.verticalGradient(listOf(Color(0xFFFFFFFF), basePrimary, lerp(basePrimary, Color(0xFFC8CBD4), 0.76f)))
-        } else {
-            Brush.verticalGradient(listOf(lerp(basePrimary, Color.White, 0.16f), basePrimary, lerp(basePrimary, Color.Black, 0.12f)))
-        }
-    } else {
-        val disabled = MaterialTheme.colorScheme.surfaceContainerHighest
-        Brush.verticalGradient(listOf(disabled, disabled))
-    }
-    val pedestalColor = when {
-        !enabled -> MaterialTheme.colorScheme.surfaceContainerHigh
-        isDark -> Color(0xFF9EA2AE)
-        else -> lerp(basePrimary, Color.Black, 0.35f)
-    }
-    val rimBrush = if (enabled) {
-        Brush.verticalGradient(
-            colorStops = arrayOf(
-                0.0f to Color.White.copy(alpha = if (isDark) 0.88f else 0.34f),
-                0.48f to Color.White.copy(alpha = if (isDark) 0.20f else 0.08f),
-                1.0f to Color.Black.copy(alpha = if (isDark) 0.45f else 0.28f)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = 0.06f),
-                Color.White.copy(alpha = 0.02f)
-            )
-        )
+    val content = when {
+        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+        isDark -> ObsidianBg
+        else -> Color.White
     }
 
-    Box(
+    val haptic = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (enabled && isPressed) 0.97f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "primary_pill_scale"
+    )
+
+    Surface(
         modifier = modifier
-            .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier),
-        propagateMinConstraints = true
-    ) {
-        // 4.dp physical 3D extruded bottom pedestal wall + cast shadow
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .padding(top = 4.dp)
-                .then(
-                    if (enabled) {
-                        Modifier.shadow(
-                            elevation = 12.dp,
-                            shape = shape,
-                            ambientColor = Color.Black,
-                            spotColor = Color(0xCC000000),
-                            clip = false
-                        )
-                    } else Modifier
-                )
-                .clip(shape)
-                .background(pedestalColor)
-                .border(1.dp, Color.Black.copy(alpha = if (isDark) 0.55f else 0.22f), shape)
-        )
-
-        // Raised top face that physically presses +3.dp into the 4.dp pedestal
-        Surface(
-            modifier = Modifier
-                .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier)
-                .padding(bottom = 4.dp)
-                .heightIn(min = 50.dp)
-                .spatialPress3D(
-                    enabled = enabled,
-                    pressedScale = 0.96f,
-                    pressedRotationX = 4f,
-                    pressedTranslationYDp = 3f,
-                    onClick = onClick
-                ),
-            shape = shape,
-            color = Color.Transparent,
-            border = BorderStroke(1.5.dp, rimBrush),
-            shadowElevation = 0.dp,
-            tonalElevation = 0.dp
-        ) {
-            Row(
-                modifier = Modifier
-                    .background(fillBrush)
-                    .then(
-                        if (enabled) {
-                            Modifier.topSpecularSheen(
-                                color = Color.White.copy(alpha = if (isDark) 0.95f else 0.42f),
-                                inset = 16.dp,
-                                tiltX = spatialTilt.x
-                            )
-                        } else Modifier
-                    )
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically
+            .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier)
+            .heightIn(min = 50.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(shape)
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button
             ) {
-                if (icon != null) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = content,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = content,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
+        shape = shape,
+        color = container,
+        border = null,
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 22.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = content,
+                    modifier = Modifier.size(18.dp)
                 )
             }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = content,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
 
 /**
- * Spatial 3D secondary button with visible 4dp extruded bottom pedestal, cast shadow,
- * 3-stop sculpted volumetric gradient, 1.5dp beveled rim highlight, and physical `+3.dp` press-down travel.
+ * VibeMove dark `#2A2A2E` full-round pill secondary button with subtle `1.dp` border and white text.
  */
 @Composable
 fun AslenSecondaryButton(
@@ -418,111 +377,70 @@ fun AslenSecondaryButton(
     enabled: Boolean = true
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val spatialTilt = LocalSpatialTilt.current
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(50)
+    val container = if (isDark) SurfaceElevated else Color(0xFFF0F1F5)
+    val borderCol = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.10f)
     val content = if (enabled) {
-        MaterialTheme.colorScheme.onSurface
+        if (isDark) Color.White else ObsidianBg
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
     }
-    val fillBrush = if (isDark) {
-        Brush.verticalGradient(listOf(Color(0xFF282C3C), Color(0xFF171923), Color(0xFF101219)))
-    } else {
-        Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF5F6FA), Color(0xFFE9EBF2)))
-    }
-    val pedestalColor = if (isDark) Color(0xFF07080D) else Color(0xFFD3D6E2)
-    val rimBrush = if (isDark) {
-        Brush.verticalGradient(
-            colorStops = arrayOf(
-                0.0f to Color.White.copy(alpha = 0.28f),
-                0.48f to Color.White.copy(alpha = 0.08f),
-                1.0f to Color.Black.copy(alpha = 0.50f)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            colorStops = arrayOf(
-                0.0f to Color.Black.copy(alpha = 0.14f),
-                0.5f to Color.Black.copy(alpha = 0.06f),
-                1.0f to Color.Black.copy(alpha = 0.16f)
-            )
-        )
-    }
 
-    Box(
-        modifier = modifier,
-        propagateMinConstraints = true
-    ) {
-        // 4.dp physical 3D extruded bottom pedestal wall + cast shadow
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .padding(top = 4.dp)
-                .then(
-                    if (enabled) {
-                        Modifier.shadow(
-                            elevation = 10.dp,
-                            shape = shape,
-                            ambientColor = Color.Black,
-                            spotColor = Color(0xCC000000),
-                            clip = false
-                        )
-                    } else Modifier
-                )
-                .clip(shape)
-                .background(pedestalColor)
-                .border(1.dp, Color.Black.copy(alpha = if (isDark) 0.65f else 0.18f), shape)
-        )
+    val haptic = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (enabled && isPressed) 0.97f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "secondary_pill_scale"
+    )
 
-        Surface(
-            modifier = Modifier
-                .padding(bottom = 4.dp)
-                .heightIn(min = 48.dp)
-                .spatialPress3D(
-                    enabled = enabled,
-                    pressedScale = 0.96f,
-                    pressedRotationX = 4f,
-                    pressedTranslationYDp = 3f,
-                    onClick = onClick
-                ),
-            shape = shape,
-            color = Color.Transparent,
-            border = BorderStroke(1.5.dp, rimBrush),
-            shadowElevation = 0.dp,
-            tonalElevation = 0.dp
-        ) {
-            Row(
-                modifier = Modifier
-                    .background(fillBrush)
-                    .then(
-                        if (isDark && enabled) {
-                            Modifier.topSpecularSheen(
-                                color = Color.White.copy(alpha = 0.36f),
-                                inset = 14.dp,
-                                tiltX = spatialTilt.x
-                            )
-                        } else Modifier
-                    )
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically
+    Surface(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(shape)
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button
             ) {
-                if (icon != null) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = content,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = content,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
+        shape = shape,
+        color = container,
+        border = BorderStroke(1.dp, borderCol),
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = content,
+                    modifier = Modifier.size(18.dp)
                 )
             }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge,
+                color = content,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -586,13 +504,13 @@ fun AslenIconPillButton(
 // ---------------------------------------------------------------------------
 
 /**
- * Signature 3D sculpted Bento card with ambient drop shadow, 3-stop top-lit volumetric gradient,
- * 1.5dp beveled rim border, and optional tactile 3D press-down when [onClick] is set.
+ * Clean, calm VibeMove dark slate card (`#212124`, `20.dp` corner radius, thin `1.dp` hairline border).
+ * Breathing, quiet editorial surface with subtle press-scale haptic feedback when [onClick] is set.
  */
 @Composable
 fun EditorialCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 22.dp,
+    cornerRadius: Dp = 20.dp,
     elevated: Boolean = false,
     borderColor: Color = HairlineBorder,
     containerColor: Color? = null,
@@ -601,142 +519,43 @@ fun EditorialCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val spatialTilt = LocalSpatialTilt.current
     val shape = RoundedCornerShape(cornerRadius)
-    val depthBrush = when {
-        containerColor != null -> {
-            if (isDark) {
-                Brush.verticalGradient(
-                    listOf(
-                        lerp(containerColor, Color.White, 0.10f),
-                        containerColor,
-                        lerp(containerColor, Color.Black, 0.28f)
-                    )
-                )
-            } else {
-                Brush.verticalGradient(
-                    listOf(
-                        lerp(containerColor, Color.White, 0.30f),
-                        containerColor,
-                        lerp(containerColor, Color.Black, 0.04f)
-                    )
-                )
-            }
-        }
-        isDark && elevated -> Brush.verticalGradient(
-            listOf(Color(0xFF2B2F40), Color(0xFF1A1D28), Color(0xFF12141D))
+    val resolvedContainer = when {
+        containerColor != null -> containerColor
+        isDark && elevated -> SurfaceElevated
+        isDark -> SurfaceCard
+        elevated -> Color(0xFFF6F6F9)
+        else -> Color.White
+    }
+    val resolvedBorder = when {
+        borderColor == Color.Transparent -> null
+        borderColor == HairlineBorder -> BorderStroke(
+            width = 1.dp,
+            color = if (isDark) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.08f)
         )
-        isDark -> Brush.verticalGradient(
-            listOf(Color(0xFF232634), Color(0xFF14161F), Color(0xFF0E1017))
-        )
-        elevated -> Brush.verticalGradient(
-            listOf(Color(0xFFFFFFFF), Color(0xFFF6F7FA), Color(0xFFEBEDF3))
-        )
-        else -> Brush.verticalGradient(
-            listOf(Color(0xFFFFFFFF), Color(0xFFF9F9FC), Color(0xFFF1F2F6))
-        )
+        else -> BorderStroke(width = 1.dp, color = borderColor)
     }
 
-    val pedestalColor = when {
-        containerColor != null && isDark -> lerp(containerColor, Color.Black, 0.55f)
-        containerColor != null -> lerp(containerColor, Color.Black, 0.14f)
-        isDark -> Color(0xFF06070C)
-        else -> Color(0xFFD5D8E4)
-    }
-
-    val specularBorderBrush = when {
-        borderColor == Color.Transparent -> Brush.verticalGradient(
-            listOf(Color.Transparent, Color.Transparent)
-        )
-        borderColor == HairlineBorder -> if (isDark) {
-            Brush.verticalGradient(
-                colorStops = arrayOf(
-                    0.0f to Color.White.copy(alpha = 0.28f),
-                    0.48f to Color.White.copy(alpha = 0.08f),
-                    1.0f to Color.Black.copy(alpha = 0.50f)
-                )
-            )
-        } else {
-            Brush.verticalGradient(
-                colorStops = arrayOf(
-                    0.0f to Color.Black.copy(alpha = 0.12f),
-                    0.5f to Color.Black.copy(alpha = 0.05f),
-                    1.0f to Color.Black.copy(alpha = 0.14f)
-                )
-            )
-        }
-        else -> Brush.verticalGradient(
-            colorStops = arrayOf(
-                0.0f to lerp(borderColor, Color.White, if (isDark) 0.36f else 0.20f)
-                    .copy(alpha = (borderColor.alpha * 1.15f).coerceIn(0.26f, 0.78f)),
-                0.48f to borderColor.copy(alpha = (borderColor.alpha * 0.72f).coerceAtLeast(0.08f)),
-                1.0f to if (isDark) Color.Black.copy(alpha = 0.50f) else borderColor.copy(alpha = 0.14f)
-            )
-        )
-    }
-
-    val facePressModifier = if (onClick != null) {
-        Modifier.spatialPress3D(
-            pressedScale = 0.97f,
-            pressedRotationX = 3.5f,
-            pressedTranslationYDp = 3f,
-            onClick = onClick
-        )
+    val interactiveModifier = if (onClick != null) {
+        modifier
+            .clip(shape)
+            .pressScaleHaptic(onClick = onClick)
     } else {
-        Modifier
+        modifier
     }
 
-    Box(
-        modifier = modifier,
-        propagateMinConstraints = true
+    Surface(
+        modifier = interactiveModifier,
+        shape = shape,
+        color = resolvedContainer,
+        border = resolvedBorder,
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp
     ) {
-        // 4.dp physical 3D extruded bottom pedestal wall + ambient shadow
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .padding(top = 4.dp)
-                .shadow(
-                    elevation = if (isDark) (if (elevated) 16.dp else 14.dp) else 8.dp,
-                    shape = shape,
-                    ambientColor = if (isDark) Color.Black else Color.Black.copy(alpha = 0.22f),
-                    spotColor = if (isDark) Color(0xCC000000) else Color.Black.copy(alpha = 0.28f),
-                    clip = false
-                )
-                .clip(shape)
-                .background(pedestalColor)
-                .border(
-                    width = 1.dp,
-                    color = if (isDark) Color.Black.copy(alpha = 0.65f) else Color.Black.copy(alpha = 0.12f),
-                    shape = shape
-                )
+        Column(
+            modifier = Modifier.padding(contentPadding),
+            content = content
         )
-
-        Surface(
-            modifier = Modifier
-                .padding(bottom = 4.dp)
-                .then(facePressModifier),
-            shape = shape,
-            color = Color.Transparent,
-            border = if (borderColor == Color.Transparent) null else BorderStroke(1.5.dp, specularBorderBrush),
-            shadowElevation = 0.dp,
-            tonalElevation = 0.dp
-        ) {
-            Column(
-                modifier = Modifier
-                    .background(depthBrush)
-                    .then(
-                        if (isDark && borderColor != Color.Transparent) {
-                            Modifier.topSpecularSheen(
-                                color = Color.White.copy(alpha = if (elevated) 0.36f else 0.26f),
-                                inset = cornerRadius * 0.85f,
-                                tiltX = spatialTilt.x
-                            )
-                        } else Modifier
-                    )
-                    .padding(contentPadding),
-                content = content
-            )
-        }
     }
 }
 
@@ -1026,83 +845,39 @@ fun ProfilePillSelector(
                 UserProfile.CHILD -> KaggleIceBlue
                 UserProfile.DEEP_SCIENCE -> MaterialTheme.colorScheme.onSurface
             }
-            val pillBrush = when {
-                selected && isDark -> Brush.verticalGradient(
-                    listOf(Color(0xFF2B2F40), Color(0xFF1A1D28), Color(0xFF12141D))
-                )
-                selected -> Brush.verticalGradient(
-                    listOf(Color(0xFFFFFFFF), Color(0xFFF5F6FA), Color(0xFFEAEBF2))
-                )
-                isDark -> Brush.verticalGradient(
-                    listOf(Color(0xFF191B24), Color(0xFF12141B))
-                )
-                else -> Brush.verticalGradient(
-                    listOf(Color.Transparent, Color.Transparent)
-                )
+            val pillBg by animateColorAsState(
+                targetValue = when {
+                    selected && isDark -> VibeSage
+                    selected -> ObsidianBg
+                    isDark -> SurfaceCard
+                    else -> Color.White
+                },
+                animationSpec = tween(220),
+                label = "profile_bg"
+            )
+            val resolvedTextCol = when {
+                selected -> Color.White
+                else -> textCol
             }
-            val pillRim = when {
-                selected && isDark -> Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0.0f to Color.White.copy(alpha = 0.32f),
-                        0.48f to dotColor.copy(alpha = 0.34f),
-                        1.0f to Color.Black.copy(alpha = 0.50f)
-                    )
-                )
-                selected -> Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0.0f to Color.Black.copy(alpha = 0.16f),
-                        0.5f to dotColor.copy(alpha = 0.25f),
-                        1.0f to Color.Black.copy(alpha = 0.16f)
-                    )
-                )
-                isDark -> Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0.0f to Color.White.copy(alpha = 0.14f),
-                        0.5f to borderCol,
-                        1.0f to Color.Black.copy(alpha = 0.40f)
-                    )
-                )
-                else -> Brush.verticalGradient(listOf(borderCol, borderCol))
+            val resolvedBorderCol = when {
+                selected && isDark -> Color.White.copy(alpha = 0.16f)
+                selected -> ObsidianBg
+                else -> borderCol
             }
 
             Surface(
                 modifier = Modifier
                     .heightIn(min = 38.dp)
-                    .spatialPress3D(
-                        pressedScale = 0.95f,
-                        pressedRotationX = 3.5f,
-                        pressedTranslationYDp = 2f,
-                        onClick = { onSelect(profile) }
-                    )
-                    .then(
-                        if (selected) {
-                            Modifier.shadow(
-                                elevation = if (isDark) 10.dp else 5.dp,
-                                shape = CircleShape,
-                                ambientColor = Color.Black,
-                                spotColor = Color(0xCC000000),
-                                clip = false
-                            )
-                        } else Modifier
-                    ),
+                    .clip(CircleShape)
+                    .pressScaleHaptic { onSelect(profile) },
                 shape = CircleShape,
-                color = Color.Transparent,
-                border = BorderStroke(if (selected) 1.5.dp else 1.dp, pillRim),
+                color = pillBg,
+                border = BorderStroke(1.dp, resolvedBorderCol),
                 shadowElevation = 0.dp,
                 tonalElevation = 0.dp
             ) {
                 Row(
-                    modifier = Modifier
-                        .background(pillBrush)
-                        .then(
-                            if (selected && isDark) {
-                                Modifier.topSpecularSheen(
-                                    color = Color.White.copy(alpha = 0.36f),
-                                    inset = 12.dp
-                                )
-                            } else Modifier
-                        )
-                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
@@ -1110,13 +885,13 @@ fun ProfilePillSelector(
                         modifier = Modifier
                             .size(6.dp)
                             .clip(CircleShape)
-                            .background(if (selected) dotColor else dotColor.copy(alpha = 0.35f))
+                            .background(if (selected) VibeCoral else dotColor.copy(alpha = 0.45f))
                     )
                     Text(
                         text = profile.title,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = textCol,
+                        color = resolvedTextCol,
                         maxLines = 1
                     )
                 }
@@ -1611,178 +1386,81 @@ fun FloatingGlassTtsBar(
         String.format(Locale.US, "%.2gx", profile.ttsRate)
     }
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val spatialTilt = LocalSpatialTilt.current
-    val glassShape = RoundedCornerShape(22.dp)
-    val glassBrush = if (isDark) {
-        Brush.verticalGradient(
-            listOf(
-                Color(0xF0252838),
-                Color(0xEA151721),
-                Color(0xE80E1017)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            listOf(
-                Color(0xF7FFFFFF),
-                Color(0xF0F4F5F9),
-                Color(0xEBE8EAF2)
-            )
-        )
-    }
-    val pedestalColor = if (isDark) Color(0xF206070C) else Color(0xFFD5D8E4)
-    val rimBrush = if (isSpeaking) {
-        Brush.verticalGradient(
-            colorStops = arrayOf(
-                0.0f to lerp(ScienceEmerald, Color.White, if (isDark) 0.35f else 0.15f).copy(alpha = 0.58f),
-                0.48f to ScienceEmerald.copy(alpha = 0.24f),
-                1.0f to Color.Black.copy(alpha = if (isDark) 0.50f else 0.16f)
-            )
-        )
+    val glassShape = RoundedCornerShape(28.dp)
+    val capsuleBg = if (isDark) Color(0xFF222225) else Color(0xF5FFFFFF)
+    val capsuleBorder = if (isSpeaking) {
+        VibeCoral.copy(alpha = 0.42f)
     } else if (isDark) {
-        Brush.verticalGradient(
-            colorStops = arrayOf(
-                0.0f to Color.White.copy(alpha = 0.28f),
-                0.48f to Color.White.copy(alpha = 0.08f),
-                1.0f to Color.Black.copy(alpha = 0.50f)
-            )
-        )
+        Color.White.copy(alpha = 0.08f)
     } else {
-        Brush.verticalGradient(
-            colorStops = arrayOf(
-                0.0f to Color.Black.copy(alpha = 0.14f),
-                0.5f to Color.Black.copy(alpha = 0.05f),
-                1.0f to Color.Black.copy(alpha = 0.16f)
-            )
-        )
+        Color.Black.copy(alpha = 0.10f)
     }
 
-    Box(
+    Surface(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding(),
-        propagateMinConstraints = true
+        shape = glassShape,
+        color = capsuleBg,
+        border = BorderStroke(1.dp, capsuleBorder),
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp
     ) {
-        // 4.dp physical 3D extruded bottom pedestal + deep cast shadow
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .padding(top = 4.dp)
-                .shadow(
-                    elevation = if (isDark) 16.dp else 10.dp,
-                    shape = glassShape,
-                    ambientColor = if (isDark) Color.Black else Color.Black.copy(alpha = 0.24f),
-                    spotColor = if (isDark) Color(0xCC000000) else Color.Black.copy(alpha = 0.32f),
-                    clip = false
-                )
-                .clip(glassShape)
-                .background(pedestalColor)
-                .border(
-                    width = 1.dp,
-                    color = if (isDark) Color.Black.copy(alpha = 0.65f) else Color.Black.copy(alpha = 0.14f),
-                    shape = glassShape
-                )
-        )
-
-        Surface(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 4.dp),
-            shape = glassShape,
-            color = Color.Transparent,
-            border = BorderStroke(1.5.dp, rimBrush),
-            shadowElevation = 0.dp,
-            tonalElevation = 0.dp
+                .padding(horizontal = 16.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(glassBrush)
-                    .then(
-                        if (isDark) {
-                            Modifier.topSpecularSheen(
-                                color = if (isSpeaking) {
-                                    lerp(ScienceEmerald, Color.White, 0.55f).copy(alpha = 0.48f)
-                                } else {
-                                    Color.White.copy(alpha = 0.34f)
-                                },
-                                inset = 18.dp,
-                                tiltX = spatialTilt.x
-                            )
-                        } else Modifier
-                    )
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                FiveBarWaveform(
-                    isAnimating = isSpeaking,
-                    activeColor = ScienceEmerald,
-                    idleColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+            FiveBarWaveform(
+                isAnimating = isSpeaking,
+                activeColor = VibeCoral,
+                idleColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (isSpeaking) "SESLİ ANLATILIYOR" else "SESLİ DİNLE",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isSpeaking) VibeCoral else MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isSpeaking) "SESLİ ANLATILIYOR" else "SESLİ DİNLE",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isSpeaking) ScienceEmerald else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = title.ifBlank { profile.title },
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, AslenThemeTokens.semantic.hairlineBorder)
-                ) {
-                    Text(
-                        text = rateLabel,
-                        style = MaterialTheme.typography.labelSmall.tabular(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .spatialPress3D(
-                            pressedScale = 0.92f,
-                            pressedRotationX = 5f,
-                            pressedTranslationYDp = 3f,
-                            onClick = onToggleSpeak
-                        )
-                        .clip(CircleShape)
-                        .background(
-                            if (isSpeaking) {
-                                Brush.verticalGradient(listOf(Color(0xFF34D399), ScienceEmerald))
-                            } else {
-                                val primary = MaterialTheme.colorScheme.primary
-                                Brush.verticalGradient(listOf(lerp(primary, Color.White, if (isDark) 0.35f else 0.14f), primary))
-                            }
-                        )
-                        .border(
-                            1.dp,
-                            Brush.verticalGradient(
-                                listOf(Color.White.copy(alpha = 0.45f), Color.Transparent)
-                            ),
-                            CircleShape
-                        )
-                        .semantics {
-                            contentDescription = if (isSpeaking) "Sesli anlatımı durdur" else "Sesli anlatımı başlat"
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (isSpeaking) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                        contentDescription = null,
-                        tint = if (isSpeaking) Color(0xFF042419) else MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                Text(
+                    text = title.ifBlank { profile.title },
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, AslenThemeTokens.semantic.hairlineBorder)
+            ) {
+                Text(
+                    text = rateLabel,
+                    style = MaterialTheme.typography.labelSmall.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(VibeCoral)
+                    .pressScaleHaptic(onClick = onToggleSpeak)
+                    .semantics {
+                        contentDescription = if (isSpeaking) "Sesli anlatımı durdur" else "Sesli anlatımı başlat"
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (isSpeaking) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                    contentDescription = null,
+                    tint = ObsidianBg,
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
     }
@@ -2504,7 +2182,7 @@ fun AslenPercentileGauge(
     }
 }
 
-/** Crisp native Compose histogram chart with Ice Blue `#38BDF8` highlight bar. */
+/** Crisp native Compose histogram chart with VibeCoral `#F06449` highlight bar. */
 @Composable
 fun AslenHistogramChart(
     insight: KaggleInsight,
@@ -2514,7 +2192,7 @@ fun AslenHistogramChart(
     if (bins.isEmpty()) return
     val maxVal = (bins.maxOfOrNull { it.coerceAtLeast(1) } ?: 1).toFloat()
     val normalBar = MaterialTheme.colorScheme.surfaceContainerHighest
-    val activeBar = KaggleIceBlue
+    val activeBar = VibeCoral
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Canvas(
@@ -2632,3 +2310,260 @@ fun AslenVerdictCard(
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// VibeMove Signature Components
+// ---------------------------------------------------------------------------
+
+/**
+ * VibeMove category rounded-square tile (`#212124` idle, `VibeSage` fill + crisp highlight
+ * border when selected) with centered icon and clean label underneath.
+ */
+@Composable
+fun VibeCategoryTile(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val shape = RoundedCornerShape(18.dp)
+    val bgColor by animateColorAsState(
+        targetValue = when {
+            selected -> VibeSage
+            isDark -> SurfaceCard
+            else -> Color.White
+        },
+        animationSpec = tween(220),
+        label = "vibe_cat_bg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            selected -> VibeCoral.copy(alpha = 0.72f)
+            isDark -> HairlineBorder
+            else -> Color.Black.copy(alpha = 0.08f)
+        },
+        animationSpec = tween(220),
+        label = "vibe_cat_border"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = when {
+            selected -> Color.White
+            isDark -> Color.White.copy(alpha = 0.88f)
+            else -> ObsidianBg
+        },
+        animationSpec = tween(220),
+        label = "vibe_cat_fg"
+    )
+
+    Surface(
+        modifier = modifier
+            .clip(shape)
+            .pressScaleHaptic(onClick = onClick)
+            .semantics { contentDescription = label },
+        shape = shape,
+        color = bgColor,
+        border = BorderStroke(if (selected) 1.5.dp else 1.dp, borderColor),
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(22.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.1.sp),
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/**
+ * VibeMove 3-column progress ring card (`#212124`, `18.dp` radius):
+ * top-left animated circular progress ring with centered icon, bold white tabular metric below,
+ * and muted gray unit label.
+ */
+@Composable
+fun VibeProgressRingCard(
+    icon: ImageVector,
+    value: String,
+    unit: String,
+    progress: Float,
+    accentColor: Color = VibeCoral,
+    modifier: Modifier = Modifier
+) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val clampedProgress = progress.coerceIn(0f, 1f)
+    val animatedProgress by animateFloatAsState(
+        targetValue = clampedProgress,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessLow
+        ),
+        label = "vibe_ring_progress"
+    )
+    val shape = RoundedCornerShape(18.dp)
+    val cardBg = if (isDark) SurfaceCard else Color.White
+    val borderCol = if (isDark) HairlineBorder else Color.Black.copy(alpha = 0.08f)
+    val trackCol = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f)
+
+    Surface(
+        modifier = modifier,
+        shape = shape,
+        color = cardBg,
+        border = BorderStroke(1.dp, borderCol),
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier.size(38.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val stroke = 3.2.dp.toPx()
+                    val pad = stroke / 2f
+                    val arcSize = Size(size.width - pad * 2f, size.height - pad * 2f)
+                    drawArc(
+                        color = trackCol,
+                        startAngle = 0f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = Offset(pad, pad),
+                        size = arcSize,
+                        style = Stroke(width = stroke, cap = StrokeCap.Round)
+                    )
+                    drawArc(
+                        color = accentColor,
+                        startAngle = -90f,
+                        sweepAngle = 360f * animatedProgress.coerceAtLeast(0.06f),
+                        useCenter = false,
+                        topLeft = Offset(pad, pad),
+                        size = arcSize,
+                        style = Stroke(width = stroke, cap = StrokeCap.Round)
+                    )
+                }
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.titleLarge.tabular(),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = unit,
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.1.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/**
+ * VibeMove warm yellow (`#EBB938`) minimal line-art sun/lens mascot rendered in pure Compose [Canvas].
+ */
+@Composable
+fun VibeMascotSunLens(
+    modifier: Modifier = Modifier
+) {
+    Canvas(
+        modifier = modifier
+            .size(64.dp)
+            .semantics { contentDescription = "Aslen güneş mercek maskotu" }
+    ) {
+        val w = size.width
+        val h = size.height
+        val cx = w * 0.5f
+        val cy = h * 0.5f
+        val bodyRadius = minOf(w, h) * 0.27f
+        val rayInner = bodyRadius * 1.32f
+        val rayOuter = minOf(w, h) * 0.46f
+        val strokeWidth = (minOf(w, h) * 0.042f).coerceAtLeast(1.8.dp.toPx())
+
+        // 8 crisp minimal sun rays
+        for (i in 0 until 8) {
+            val angle = (i * 45.0) * (PI / 180.0)
+            val cosA = cos(angle).toFloat()
+            val sinA = sin(angle).toFloat()
+            val outer = if (i % 2 == 0) rayOuter else rayInner + (rayOuter - rayInner) * 0.72f
+            drawLine(
+                color = VibeSunYellow,
+                start = Offset(cx + cosA * rayInner, cy + sinA * rayInner),
+                end = Offset(cx + cosA * outer, cy + sinA * outer),
+                strokeWidth = strokeWidth,
+                cap = StrokeCap.Round
+            )
+        }
+
+        // Soft warm yellow lens body + crisp outline ring
+        drawCircle(
+            color = VibeSunYellow.copy(alpha = 0.22f),
+            radius = bodyRadius,
+            center = Offset(cx, cy)
+        )
+        drawCircle(
+            color = VibeSunYellow,
+            radius = bodyRadius,
+            center = Offset(cx, cy),
+            style = Stroke(width = strokeWidth)
+        )
+
+        // Friendly minimal eyes + calm smile inside the lens
+        val eyeRadius = (bodyRadius * 0.12f).coerceAtLeast(1.6.dp.toPx())
+        val eyeOffsetX = bodyRadius * 0.34f
+        val eyeY = cy - bodyRadius * 0.12f
+        drawCircle(
+            color = VibeSunYellow,
+            radius = eyeRadius,
+            center = Offset(cx - eyeOffsetX, eyeY)
+        )
+        drawCircle(
+            color = VibeSunYellow,
+            radius = eyeRadius,
+            center = Offset(cx + eyeOffsetX, eyeY)
+        )
+        val smileWidth = bodyRadius * 0.66f
+        val smileHeight = bodyRadius * 0.48f
+        drawArc(
+            color = VibeSunYellow,
+            startAngle = 20f,
+            sweepAngle = 140f,
+            useCenter = false,
+            topLeft = Offset(cx - smileWidth / 2f, cy - smileHeight * 0.15f),
+            size = Size(smileWidth, smileHeight),
+            style = Stroke(width = strokeWidth * 0.85f, cap = StrokeCap.Round)
+        )
+    }
+}
+

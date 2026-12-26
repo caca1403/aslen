@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,18 +31,30 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.ChildCare
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -61,37 +72,45 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.aslen.app.R
 import com.aslen.app.model.AppSettings
+import com.aslen.app.model.MythVerdict
 import com.aslen.app.model.SampleScenario
 import com.aslen.app.model.UserProfile
 import com.aslen.app.ui.AslenUiState
 import com.aslen.app.ui.components.AnalysisShimmerSkeleton
-import com.aslen.app.ui.components.AslenIconPillButton
 import com.aslen.app.ui.components.AslenPrimaryButton
 import com.aslen.app.ui.components.AslenSecondaryButton
-import com.aslen.app.ui.components.HandFanned3DDeck
-import com.aslen.app.ui.components.ProfilePillSelector
 import com.aslen.app.ui.components.QuickApiSettingsSheet
+import com.aslen.app.ui.components.VibeCategoryTile
+import com.aslen.app.ui.components.VibeProgressRingCard
 import com.aslen.app.ui.components.pressScaleHaptic
 import com.aslen.app.ui.theme.AslenSpacing
 import com.aslen.app.ui.theme.AslenThemeTokens
+import com.aslen.app.ui.theme.ObsidianBg
 import com.aslen.app.ui.theme.ScienceEmerald
 import com.aslen.app.ui.theme.SurfaceCard
+import com.aslen.app.ui.theme.VibeCoral
+import com.aslen.app.ui.theme.VibeSage
+import com.aslen.app.ui.theme.VibeSageDark
+import com.aslen.app.ui.theme.VibeSunYellow
 import com.aslen.app.ui.theme.WarningAmber
 import com.aslen.app.ui.theme.tabular
 import java.io.File
@@ -146,178 +165,131 @@ fun ExploreScreen(
         if (granted) launchFullResCamera()
     }
 
+    val totalDiscoveries = state.history.size
+    val totalMythsCaught = remember(state.history) {
+        state.history.count { it.mythCheck.verdict == MythVerdict.MYTH }
+    }
+    val totalQuestionsLearned = remember(state.history) {
+        state.history.sumOf { it.questions.size }
+    }
+    val totalMinutesSaved = remember(state.history) {
+        state.history.sumOf { it.estimatedMinutesSaved }
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(bottom = 36.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
-        // 1) Full-bleed Visual Editorial Hero fading seamlessly into Obsidian canvas
+        // 1) Top Greeting Row (VibeMove style)
         item {
-            val bgColor = MaterialTheme.colorScheme.background
-            Box(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 324.dp)
+                    .statusBarsPadding()
+                    .padding(horizontal = AslenSpacing.screenHorizontal, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.aslen_hero_3d),
-                    contentDescription = "Aslen görsel keşif kapağı",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize()
-                )
-                // Top dark gradient scrim for crisp wordmark + status bar legibility
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(140.dp)
-                        .align(Alignment.TopCenter)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color(0xE609090B),
-                                    Color(0x6609090B),
-                                    Color.Transparent
-                                )
-                            )
-                        )
-                )
-                // Bottom editorial fade into exact background surface
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(210.dp)
-                        .align(Alignment.BottomCenter)
-                        .background(
-                            Brush.verticalGradient(
-                                colorStops = arrayOf(
-                                    0f to Color.Transparent,
-                                    0.48f to bgColor.copy(alpha = 0.72f),
-                                    1f to bgColor
-                                )
-                            )
-                        )
-                )
-
-                // Structured vertical layout guarantees top row & hero copy never collide
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.SpaceBetween
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // Minimal Top Overlay Row (Zero bulky TopAppBar)
-                    Row(
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(top = 12.dp, start = 20.dp, end = 20.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(VibeSage)
+                            .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "A",
+                            fontFamily = FontFamily.Serif,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 20.sp,
+                            color = VibeSunYellow
+                        )
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(
+                            text = "Hoş geldin",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "Aslen",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Compact VibeMove discovery streak pill
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xFF242427),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+                        shadowElevation = 0.dp,
+                        tonalElevation = 0.dp
                     ) {
                         Row(
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
+                            Icon(
+                                imageVector = Icons.Rounded.LocalFireDepartment,
+                                contentDescription = null,
+                                tint = VibeCoral,
+                                modifier = Modifier.size(16.dp)
+                            )
                             Text(
-                                text = "ASLEN",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    letterSpacing = 3.sp,
+                                text = "$totalDiscoveries",
+                                style = MaterialTheme.typography.labelMedium.tabular().copy(
                                     fontWeight = FontWeight.Bold
                                 ),
                                 color = Color(0xFFFAFAFA)
                             )
-                            // Subtle live engine indicator (1 tap opens QuickApiSettingsSheet)
-                            Surface(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .pressScaleHaptic { showQuickApiSheet = true },
-                                shape = CircleShape,
-                                color = Color(0x99121216),
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .clip(CircleShape)
-                                            .background(if (hasRemoteEngine) ScienceEmerald else WarningAmber)
-                                    )
-                                    Text(
-                                        text = if (hasRemoteEngine) "Gemini API" else "Yerel",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                        color = Color(0xFFFAFAFA).copy(alpha = 0.92f),
-                                        maxLines = 1
-                                    )
-                                }
-                            }
                         }
-
-                        AslenIconPillButton(
-                            icon = Icons.Rounded.Key,
-                            contentDescription = "Gemini API ve Worker ayarları",
-                            onClick = { showQuickApiSheet = true },
-                            tint = Color(0xFFFAFAFA),
-                            containerColor = Color(0x99121216),
-                            borderColor = Color.White.copy(alpha = 0.16f)
-                        )
                     }
 
-                    Spacer(Modifier.height(84.dp))
-
-                    // Bottom Editorial Title Overlay (age-adaptive headline & subtitle)
-                    AnimatedContent(
-                        targetState = state.activeProfile,
-                        transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(150)) },
-                        label = "hero_copy",
+                    // 1-tap API Settings Key Circle with live status dot
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = AslenSpacing.screenHorizontal)
-                            .padding(bottom = 8.dp)
-                    ) { profile ->
-                        val (headline, subtitle) = when (profile) {
-                            UserProfile.CHILD -> "Etrafını keşfet,\nnedenini öğren." to
-                                "Merak ettiğin bir şeyin fotoğrafını çek veya sor, senin için hikayeyle anlatayım."
-                            UserProfile.ELDER_60 -> "Fotoğraf çek,\nsesli anlatayım." to
-                                "Yazı yazmadan kamerayı tut, sade ve büyük yazıyla dinle."
-                            UserProfile.QUICK_20S -> "Her şeyin aslı,\ntek karede." to
-                                "Fotoğraf çek veya sor, 20 saniyede net cevabı ve adımları al."
-                            UserProfile.DEEP_SCIENCE -> "Her şeyin aslı,\ntek karede." to
-                                "Bilimsel mekanizma, gerçek Kaggle verisi ve kaynaklı analiz."
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = headline,
-                                style = MaterialTheme.typography.displaySmall,
-                                color = MaterialTheme.colorScheme.onBackground
-                            )
-                            Text(
-                                text = subtitle,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF242427))
+                            .border(1.dp, Color.White.copy(alpha = 0.08f), CircleShape)
+                            .pressScaleHaptic { showQuickApiSheet = true }
+                            .semantics { contentDescription = "Gemini API ve Worker ayarları" },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Key,
+                            contentDescription = null,
+                            tint = Color(0xFFFAFAFA),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 7.dp, end = 7.dp)
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(if (hasRemoteEngine) ScienceEmerald else WarningAmber)
+                        )
                     }
                 }
             }
         }
 
-        // 2) Horizontal Minimal Profile Pill Selector
-        item {
-            ProfilePillSelector(
-                activeProfile = state.activeProfile,
-                onSelect = onSelectProfile,
-                contentPadding = PaddingValues(horizontal = AslenSpacing.screenHorizontal),
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-
-        // 3) Smoothly swapped Action Zone + 3D Deck <-> Shimmer Analysis Skeleton (Zero Spinners)
+        // 2) Smooth swap: AnalysisShimmerSkeleton <-> VibeMove Hero + Categories + Progress + Carousel + Search
         item {
             AnimatedContent(
                 targetState = state.isAnalyzing,
@@ -345,51 +317,168 @@ fun ExploreScreen(
                     }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                        // Primary / Secondary Action Row + Obsidian Query Input Bar inside 3D Spatial Plate
-                        val actionShape = RoundedCornerShape(24.dp)
-                        Box(
+                        // 2A) Signature VibeSage (#3D5A49) Editorial Hero Prompt Card
+                        VibeSageHeroCard(
+                            profile = state.activeProfile,
+                            onCameraClick = {
+                                val hasPerm = ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.CAMERA
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (hasPerm) launchFullResCamera()
+                                else cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                            },
+                            onGalleryClick = {
+                                galleryLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = AslenSpacing.screenHorizontal)
-                                .spatialDepthRim(
-                                    cornerRadius = 24.dp,
-                                    rotationX = 1.4f,
-                                    topHighlightAlpha = 0.20f
-                                )
-                                .clip(actionShape)
-                                .background(SurfaceCard.copy(alpha = 0.92f))
-                                .padding(14.dp)
+                        )
+
+                        // 2B) Modlar (VibeMove Categories 4-tile row)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = AslenSpacing.screenHorizontal),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(
+                                text = "Modlar",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                AslenPrimaryButton(
-                                    text = if (state.activeProfile == UserProfile.CHILD) "Resim Çek" else "Fotoğraf Çek",
-                                    icon = Icons.Rounded.CameraAlt,
-                                    onClick = {
-                                        val hasPerm = ContextCompat.checkSelfPermission(
-                                            context,
-                                            Manifest.permission.CAMERA
-                                        ) == PackageManager.PERMISSION_GRANTED
-                                        if (hasPerm) launchFullResCamera()
-                                        else cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                                    },
-                                    modifier = Modifier.weight(1.38f)
+                                VibeCategoryTile(
+                                    label = "Büyük Yazı",
+                                    icon = Icons.Rounded.RecordVoiceOver,
+                                    selected = state.activeProfile == UserProfile.ELDER_60,
+                                    onClick = { onSelectProfile(UserProfile.ELDER_60) },
+                                    modifier = Modifier.weight(1f)
                                 )
-                                AslenSecondaryButton(
-                                    text = "Galeri",
-                                    icon = Icons.Rounded.PhotoLibrary,
-                                    onClick = {
-                                        galleryLauncher.launch(
-                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                        )
-                                    },
+                                VibeCategoryTile(
+                                    label = "Hızlı Özet",
+                                    icon = Icons.Rounded.Bolt,
+                                    selected = state.activeProfile == UserProfile.QUICK_20S,
+                                    onClick = { onSelectProfile(UserProfile.QUICK_20S) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                VibeCategoryTile(
+                                    label = "Çocuk",
+                                    icon = Icons.Rounded.ChildCare,
+                                    selected = state.activeProfile == UserProfile.CHILD,
+                                    onClick = { onSelectProfile(UserProfile.CHILD) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                VibeCategoryTile(
+                                    label = "Derin Bilim",
+                                    icon = Icons.Rounded.Science,
+                                    selected = state.activeProfile == UserProfile.DEEP_SCIENCE,
+                                    onClick = { onSelectProfile(UserProfile.DEEP_SCIENCE) },
                                     modifier = Modifier.weight(1f)
                                 )
                             }
+                        }
+
+                        // 2C) Özetin (VibeMove Your progress 3-column ring cards)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = AslenSpacing.screenHorizontal),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                text = "Özetin",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                VibeProgressRingCard(
+                                    icon = Icons.Rounded.AutoAwesome,
+                                    value = "$totalDiscoveries",
+                                    unit = "keşif",
+                                    progress = (totalDiscoveries / 10f).coerceIn(0.14f, 1f),
+                                    accentColor = VibeCoral,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (state.activeProfile == UserProfile.CHILD) {
+                                    VibeProgressRingCard(
+                                        icon = Icons.Rounded.Lightbulb,
+                                        value = "$totalQuestionsLearned",
+                                        unit = "merak",
+                                        progress = (totalQuestionsLearned / 15f).coerceIn(0.14f, 1f),
+                                        accentColor = VibeSunYellow,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                } else {
+                                    VibeProgressRingCard(
+                                        icon = Icons.Rounded.Verified,
+                                        value = "$totalMythsCaught",
+                                        unit = "hurafe",
+                                        progress = (totalMythsCaught / 8f).coerceIn(0.14f, 1f),
+                                        accentColor = VibeCoral,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                VibeProgressRingCard(
+                                    icon = Icons.Rounded.Schedule,
+                                    value = "$totalMinutesSaved",
+                                    unit = "dakika",
+                                    progress = (totalMinutesSaved / 30f).coerceIn(0.14f, 1f),
+                                    accentColor = VibeCoral,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+
+                        // 2D) Senin için seçtik (VibeMove horizontal photo carousel)
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(
+                                text = "Senin için seçtik",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = AslenSpacing.screenHorizontal)
+                            )
+
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = AslenSpacing.screenHorizontal),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                items(samples, key = { it.id }) { sample ->
+                                    VibeSampleCarouselCard(
+                                        sample = sample,
+                                        onClick = { onRunSample(sample) }
+                                    )
+                                }
+                            }
+                        }
+
+                        // 2E) Sor veya İddia Yaz (VibeMove Search / Prompt Bar)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = AslenSpacing.screenHorizontal),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = if (state.activeProfile == UserProfile.CHILD) {
+                                    "Merak ettiğini sor"
+                                } else {
+                                    "Sor veya iddia yaz"
+                                },
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
 
                             OutlinedTextField(
                                 value = queryText,
@@ -411,7 +500,7 @@ fun ExploreScreen(
                                         imageVector = Icons.Rounded.Search,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(19.dp)
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 },
                                 trailingIcon = {
@@ -426,21 +515,13 @@ fun ExploreScreen(
                                             }
                                             .semantics { contentDescription = "Soruyu incele" },
                                         shape = CircleShape,
-                                        color = if (canSend) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.surfaceContainerHighest
-                                        }
+                                        color = if (canSend) VibeCoral else Color(0xFF2A2A2E)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Icon(
                                                 imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                                                 contentDescription = null,
-                                                tint = if (canSend) {
-                                                    MaterialTheme.colorScheme.onPrimary
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-                                                },
+                                                tint = if (canSend) ObsidianBg else Color(0xFF8E8E93),
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }
@@ -453,62 +534,29 @@ fun ExploreScreen(
                                         if (queryText.isNotBlank()) onAskText(queryText.trim())
                                     }
                                 ),
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(22.dp),
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    focusedBorderColor = ScienceEmerald.copy(alpha = 0.65f),
+                                    focusedContainerColor = SurfaceCard,
+                                    unfocusedContainerColor = SurfaceCard,
+                                    focusedBorderColor = VibeCoral.copy(alpha = 0.70f),
                                     unfocusedBorderColor = AslenThemeTokens.semantic.hairlineBorder,
                                     focusedTextColor = MaterialTheme.colorScheme.onSurface,
                                     unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                    cursorColor = ScienceEmerald
+                                    cursorColor = VibeCoral
                                 )
                             )
-                            }
-                        }
-
-                        // 4) Discovery Sample Cards
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(
-                                text = "Hemen Dene",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = AslenSpacing.screenHorizontal)
-                            )
-
-                            HandFanned3DDeck(
-                                items = samples,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = AslenSpacing.screenHorizontal),
-                                cardHeight = 300.dp,
-                                onCardSelected = onRunSample
-                            ) { sample, isFront, dragProgress ->
-                                val sampleIndex = remember(samples, sample.id) {
-                                    samples.indexOfFirst { it.id == sample.id }.coerceAtLeast(0)
-                                }
-                                SampleDeckCardFace(
-                                    sample = sample,
-                                    index = sampleIndex,
-                                    totalCount = samples.size,
-                                    isFront = isFront,
-                                    dragProgress = dragProgress
-                                )
-                            }
                         }
                     }
                 }
             }
         }
 
-        // Bottom dock clearance so deck controls (01 / 04) never hide behind floating nav dock
+        // Bottom dock clearance
         item {
             Spacer(
                 modifier = Modifier
                     .navigationBarsPadding()
-                    .height(128.dp)
+                    .height(120.dp)
             )
         }
     }
@@ -523,12 +571,129 @@ fun ExploreScreen(
 }
 
 @Composable
-private fun SampleDeckCardFace(
+private fun VibeSageHeroCard(
+    profile: UserProfile,
+    onCameraClick: () -> Unit,
+    onGalleryClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cardShape = RoundedCornerShape(24.dp)
+    val heroBrush = remember {
+        Brush.verticalGradient(
+            colors = listOf(VibeSage, VibeSageDark)
+        )
+    }
+
+    Box(
+        modifier = modifier
+            .clip(cardShape)
+            .background(heroBrush)
+            .border(1.dp, Color.White.copy(alpha = 0.12f), cardShape)
+            .padding(20.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                AnimatedContent(
+                    targetState = profile,
+                    modifier = Modifier.weight(1f),
+                    transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(140)) },
+                    label = "vibe_hero_headline"
+                ) { active ->
+                    val headline = buildAnnotatedString {
+                        when (active) {
+                            UserProfile.CHILD -> {
+                                append("Bugün etrafında ")
+                                withStyle(SpanStyle(fontStyle = FontStyle.Italic, fontWeight = FontWeight.Medium)) {
+                                    append("neyi")
+                                }
+                                append("\nkeşfedelim?")
+                            }
+                            UserProfile.ELDER_60 -> {
+                                append("Merak ettiğini ")
+                                withStyle(SpanStyle(fontStyle = FontStyle.Italic, fontWeight = FontWeight.Medium)) {
+                                    append("çek")
+                                }
+                                append(",\nsesli anlatayım.")
+                            }
+                            UserProfile.QUICK_20S, UserProfile.DEEP_SCIENCE -> {
+                                append("Bugün neyin ")
+                                withStyle(SpanStyle(fontStyle = FontStyle.Italic, fontWeight = FontWeight.Medium)) {
+                                    append("aslını")
+                                }
+                                append("\nöğrenmek istersin?")
+                            }
+                        }
+                    }
+
+                    val subtitle = when (active) {
+                        UserProfile.CHILD -> "Merak ettiğin bir şeyin fotoğrafını çek veya sor, senin için hikayeyle anlatayım."
+                        UserProfile.ELDER_60 -> "Yazı yazmadan kamerayı tut, sade ve büyük yazıyla dinle."
+                        UserProfile.QUICK_20S -> "Fotoğraf çek veya sor, 20 saniyede net cevabı ve adımları al."
+                        UserProfile.DEEP_SCIENCE -> "Bilimsel mekanizma, gerçek Kaggle verisi ve kaynaklı analiz."
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = headline,
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                fontFamily = FontFamily.Serif,
+                                lineHeight = 32.sp
+                            ),
+                            color = Color(0xFFFAFAFA)
+                        )
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color(0xFFE4ECE7),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    modifier = Modifier
+                        .size(88.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(VibeSageDark.copy(alpha = 0.45f))
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.vibe_hero_lens_3d),
+                        contentDescription = "Aslen 3D optik mercek",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                AslenPrimaryButton(
+                    text = if (profile == UserProfile.CHILD) "Resim Çek" else "Fotoğraf Çek",
+                    icon = Icons.Rounded.CameraAlt,
+                    fullWidth = true,
+                    onClick = onCameraClick
+                )
+                AslenSecondaryButton(
+                    text = "Galeri",
+                    icon = Icons.Rounded.PhotoLibrary,
+                    fullWidth = true,
+                    onClick = onGalleryClick
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VibeSampleCarouselCard(
     sample: SampleScenario,
-    index: Int,
-    totalCount: Int,
-    isFront: Boolean,
-    dragProgress: Float
+    onClick: () -> Unit
 ) {
     val drawableRes = when (sample.id) {
         "coffee" -> R.drawable.card_coffee_3d
@@ -536,211 +701,97 @@ private fun SampleDeckCardFace(
         "label" -> R.drawable.card_label_3d
         else -> R.drawable.card_myth_3d
     }
-    val cardShape = RoundedCornerShape(24.dp)
-    val rimBrush = if (isFront) {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = (0.30f + dragProgress * 0.16f).coerceAtMost(0.46f)),
-                ScienceEmerald.copy(alpha = 0.22f),
-                Color.White.copy(alpha = 0.06f)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.18f),
-                Color.White.copy(alpha = 0.05f)
-            )
-        )
-    }
-    val indexLabel = "${(index + 1).toString().padStart(2, '0')}/${totalCount.coerceAtLeast(1).toString().padStart(2, '0')}"
+    val cardShape = RoundedCornerShape(22.dp)
+    val imageShape = RoundedCornerShape(16.dp)
 
-    Box(
+    Column(
         modifier = Modifier
-            .fillMaxSize()
+            .width(264.dp)
             .clip(cardShape)
             .background(SurfaceCard)
-            .border(1.dp, rimBrush, cardShape)
+            .border(1.dp, AslenThemeTokens.semantic.hairlineBorder, cardShape)
+            .pressScaleHaptic(onClick = onClick)
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Full-bleed photographic artwork
-        Image(
-            painter = painterResource(id = drawableRes),
-            contentDescription = sample.title,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
-
-        // Subtle top vignette for crisp glass pills
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(92.dp)
-                .align(Alignment.TopCenter)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xB809090B),
-                            Color(0x4009090B),
-                            Color.Transparent
-                        )
-                    )
-                )
-        )
-
-        // Deep cinematic Obsidian bottom scrim for high-contrast typography
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0.0f to Color.Transparent,
-                            0.36f to Color(0x2809090B),
-                            0.68f to Color(0xCC09090B),
-                            1.0f to Color(0xF809090B)
-                        )
-                    )
-                )
-        )
-
-        // Top badges: Domain glass badge (left) & "Analiz Et" / index badge (right)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.TopCenter)
-                .padding(horizontal = 14.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .height(148.dp)
+                .clip(imageShape)
         ) {
-            Surface(
-                shape = CircleShape,
-                color = Color(0xA8121216),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
-                shadowElevation = 0.dp,
-                tonalElevation = 0.dp
+            Image(
+                painter = painterResource(id = drawableRes),
+                contentDescription = sample.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            // Subtle top-right circular action badge
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(10.dp)
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xCC161618))
+                    .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape),
+                contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = sample.domainHint,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFFFAFAFA),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                Icon(
+                    imageVector = Icons.Rounded.NorthEast,
+                    contentDescription = null,
+                    tint = Color(0xFFFAFAFA),
+                    modifier = Modifier.size(16.dp)
                 )
-            }
-
-            if (isFront) {
-                Surface(
-                    shape = CircleShape,
-                    color = ScienceEmerald.copy(alpha = 0.94f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
-                    shadowElevation = 0.dp,
-                    tonalElevation = 0.dp
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Analiz Et",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = Color(0xFF042419),
-                            maxLines = 1
-                        )
-                        Icon(
-                            imageVector = Icons.Rounded.NorthEast,
-                            contentDescription = null,
-                            tint = Color(0xFF042419),
-                            modifier = Modifier.size(12.dp)
-                        )
-                    }
-                }
-            } else {
-                Surface(
-                    shape = CircleShape,
-                    color = Color(0xA8121216),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
-                    shadowElevation = 0.dp,
-                    tonalElevation = 0.dp
-                ) {
-                    Text(
-                        text = indexLabel,
-                        style = MaterialTheme.typography.labelSmall.tabular(),
-                        color = Color(0xFFD4D4D8),
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                    )
-                }
             }
         }
 
-        // Bottom editorial typography
         Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 18.dp),
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
                 text = sample.title,
-                style = MaterialTheme.typography.headlineMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.5).sp
-                ),
-                color = Color(0xFFFAFAFA),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = sample.subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color(0xFFE4E4E7).copy(alpha = 0.90f),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.height(2.dp))
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                color = Color(0x99121216),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = sample.queryText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFFA1A1AA),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                )
+                VibeTagPill(text = sample.domainHint)
+                VibeTagPill(text = "Keşfet")
             }
         }
     }
 }
 
-private fun Modifier.spatialDepthRim(
-    cornerRadius: Dp = 22.dp,
-    rotationX: Float = 0f,
-    rotationY: Float = 0f,
-    topHighlightAlpha: Float = 0.22f
-): Modifier = this
-    .graphicsLayer {
-        cameraDistance = 14f * density
-        this.rotationX = rotationX
-        this.rotationY = rotationY
+@Composable
+private fun VibeTagPill(text: String) {
+    Surface(
+        shape = CircleShape,
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, AslenThemeTokens.semantic.hairlineBorderStrong),
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+        )
     }
-    .border(
-        width = 1.dp,
-        brush = Brush.verticalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = topHighlightAlpha),
-                Color.White.copy(alpha = 0.06f),
-                Color.White.copy(alpha = 0.02f)
-            )
-        ),
-        shape = RoundedCornerShape(cornerRadius)
-    )
+}

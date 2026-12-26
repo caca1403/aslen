@@ -67,16 +67,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -84,7 +81,6 @@ import com.aslen.app.model.AnalysisResult
 import com.aslen.app.model.MythVerdict
 import com.aslen.app.model.QuestionItem
 import com.aslen.app.model.UserProfile
-import com.aslen.app.ui.components.AmbientGlowBackdrop
 import com.aslen.app.ui.components.AslenIconPillButton
 import com.aslen.app.ui.components.AslenPrimaryButton
 import com.aslen.app.ui.components.AslenStepRow
@@ -106,6 +102,9 @@ import com.aslen.app.ui.theme.MythCoral
 import com.aslen.app.ui.theme.ObsidianBg
 import com.aslen.app.ui.theme.ScienceEmerald
 import com.aslen.app.ui.theme.SurfaceCard
+import com.aslen.app.ui.theme.VibeCobalt
+import com.aslen.app.ui.theme.VibeCoral
+import com.aslen.app.ui.theme.VibeSage
 import com.aslen.app.ui.theme.WarningAmber
 import com.aslen.app.ui.theme.parseHexColorSafe
 import com.aslen.app.ui.theme.tabular
@@ -203,15 +202,9 @@ fun ResultScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Transparent)
+            .background(MaterialTheme.colorScheme.background)
     ) {
-        // 1) Subtle 14% Ambient Radial Glow letting the live Volumetric3DStage breathe behind cards
-        AmbientGlowBackdrop(
-            dominantHex = result.vision.dominantHex,
-            modifier = Modifier.alpha(0.14f)
-        )
-
-        // 2) Scrollable Bento Editorial Content
+        // 1) Scrollable Clean Editorial Content
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -237,7 +230,7 @@ fun ResultScreen(
                 )
             }
 
-            // 1. Hero Full-Bleed Photo Card / Text-only Editorial Hero
+            // 1. Hero Photo Card / Text-only Editorial Hero
             item {
                 Column(
                     modifier = Modifier
@@ -249,12 +242,8 @@ fun ResultScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .spatialDepthRim(
-                                    cornerRadius = 24.dp,
-                                    rotationX = 1.4f,
-                                    topHighlightAlpha = 0.24f
-                                )
-                                .clip(RoundedCornerShape(24.dp))
+                                .clip(RoundedCornerShape(22.dp))
+                                .border(1.dp, AslenThemeTokens.semantic.hairlineBorder, RoundedCornerShape(22.dp))
                         ) {
                             InteractivePinnedPhoto(
                                 bitmap = bitmap,
@@ -275,15 +264,8 @@ fun ResultScreen(
                     }
 
                     EditorialCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .spatialDepthRim(
-                                cornerRadius = 22.dp,
-                                topHighlightAlpha = 0.20f,
-                                accentTint = if (bitmap == null) dominantColor.copy(alpha = 0.34f) else null
-                            ),
-                        cornerRadius = 22.dp,
-                        borderColor = Color.Transparent,
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 20.dp,
                         contentPadding = PaddingValues(18.dp)
                     ) {
                         if (bitmap == null && !isChild) {
@@ -337,7 +319,7 @@ fun ResultScreen(
                 }
             }
 
-            // 2. 2-Column Bento Row: Confidence Score + ML Kit Visual Palette (Hidden for CHILD)
+            // 2. 2-Column Bento Row: Confidence Score + Visual Palette (Hidden for CHILD)
             if (!isChild) {
                 item {
                     Row(
@@ -351,14 +333,8 @@ fun ResultScreen(
                         EditorialCard(
                             modifier = Modifier
                                 .weight(1f)
-                                .fillMaxHeight()
-                                .spatialDepthRim(
-                                    cornerRadius = 22.dp,
-                                    rotationY = 2.4f,
-                                    topHighlightAlpha = 0.20f
-                                ),
-                            cornerRadius = 22.dp,
-                            borderColor = Color.Transparent,
+                                .fillMaxHeight(),
+                            cornerRadius = 20.dp,
                             contentPadding = PaddingValues(16.dp)
                         ) {
                             VerificationConfidenceBar(
@@ -385,18 +361,12 @@ fun ResultScreen(
                             )
                         }
 
-                        // Right: ML Kit Renk Paleti & Görsel Bulgu
+                        // Right: Renk Paleti & Görsel Bulgu
                         EditorialCard(
                             modifier = Modifier
                                 .weight(1f)
-                                .fillMaxHeight()
-                                .spatialDepthRim(
-                                    cornerRadius = 22.dp,
-                                    rotationY = -2.4f,
-                                    topHighlightAlpha = 0.20f
-                                ),
-                            cornerRadius = 22.dp,
-                            borderColor = Color.Transparent,
+                                .fillMaxHeight(),
+                            cornerRadius = 20.dp,
                             contentPadding = PaddingValues(16.dp)
                         ) {
                             Text(
@@ -414,14 +384,14 @@ fun ResultScreen(
                                         .size(20.dp)
                                         .clip(CircleShape)
                                         .background(dominantColor)
-                                        .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                                        .border(1.dp, Color.White.copy(alpha = 0.20f), CircleShape)
                                 )
                                 Box(
                                     modifier = Modifier
                                         .size(20.dp)
                                         .clip(CircleShape)
                                         .background(secondaryColor)
-                                        .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                                        .border(1.dp, Color.White.copy(alpha = 0.20f), CircleShape)
                                 )
                                 Text(
                                     text = result.vision.dominantHex.uppercase(),
@@ -466,7 +436,7 @@ fun ResultScreen(
                 }
             }
 
-            // 2.5) 1-Tap Ice Blue Discovery Strip for Data Science & Kaggle Studio (QUICK_20S & DEEP_SCIENCE only)
+            // 2.5) 1-Tap VibeCobalt Discovery Strip for Data Science & Kaggle Studio (QUICK_20S & DEEP_SCIENCE only)
             if (showKaggle) {
                 item {
                     AnimatedVisibility(
@@ -482,12 +452,6 @@ fun ResultScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = AslenSpacing.screenHorizontal)
-                                .spatialDepthRim(
-                                    cornerRadius = 18.dp,
-                                    rotationX = 1.2f,
-                                    topHighlightAlpha = 0.24f,
-                                    accentTint = KaggleIceBlue.copy(alpha = 0.44f)
-                                )
                                 .clip(RoundedCornerShape(18.dp))
                                 .pressScaleHaptic {
                                     activeModuleTab = 3
@@ -499,7 +463,8 @@ fun ResultScreen(
                                     }
                                 },
                             shape = RoundedCornerShape(18.dp),
-                            color = KaggleIceBlue.copy(alpha = 0.11f),
+                            color = VibeCobalt.copy(alpha = 0.32f),
+                            border = BorderStroke(1.dp, VibeCobalt.copy(alpha = 0.72f)),
                             shadowElevation = 0.dp,
                             tonalElevation = 0.dp
                         ) {
@@ -513,15 +478,14 @@ fun ResultScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(34.dp)
-                                        .clip(RoundedCornerShape(11.dp))
-                                        .background(KaggleIceBlue.copy(alpha = 0.18f))
-                                        .border(1.dp, KaggleIceBlue.copy(alpha = 0.35f), RoundedCornerShape(11.dp)),
+                                        .clip(CircleShape)
+                                        .background(VibeCobalt),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.DataObject,
                                         contentDescription = null,
-                                        tint = KaggleIceBlue,
+                                        tint = Color.White,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -532,14 +496,14 @@ fun ResultScreen(
                                     Text(
                                         text = "Veri & Kaggle Stüdyosunu Aç",
                                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = KaggleIceBlue,
+                                        color = Color(0xFFFAFAFA),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = studioSubtitle,
                                         style = MaterialTheme.typography.bodySmall.tabular(),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = Color(0xFFD0DCF0),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -547,7 +511,7 @@ fun ResultScreen(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                                     contentDescription = null,
-                                    tint = KaggleIceBlue,
+                                    tint = Color(0xFFFAFAFA),
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -556,13 +520,13 @@ fun ResultScreen(
                 }
             }
 
-            // 3. Profile-Appropriate Editorial Pill Tabs
+            // 3. Profile-Appropriate VibeMove Rounded Pill Tabs
             item {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = AslenSpacing.screenHorizontal),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     visibleTabs.forEach { tabSpec ->
                         val selected = effectiveTab == tabSpec.id
@@ -570,18 +534,17 @@ fun ResultScreen(
 
                         val bg by animateColorAsState(
                             targetValue = when {
-                                selected && isKaggleTab -> KaggleIceBlue.copy(alpha = 0.16f)
-                                selected -> MaterialTheme.colorScheme.surfaceContainerHigh
-                                else -> Color.Transparent
+                                selected && isKaggleTab -> VibeCobalt
+                                selected -> VibeSage
+                                else -> SurfaceCard
                             },
                             animationSpec = tween(200),
                             label = "module_tab_bg"
                         )
                         val border by animateColorAsState(
                             targetValue = when {
-                                selected && isKaggleTab -> KaggleIceBlue.copy(alpha = 0.55f)
-                                selected -> AslenThemeTokens.semantic.hairlineBorderStrong
-                                isKaggleTab -> KaggleIceBlue.copy(alpha = 0.24f)
+                                selected && isKaggleTab -> VibeCobalt
+                                selected -> VibeSage
                                 else -> AslenThemeTokens.semantic.hairlineBorder
                             },
                             animationSpec = tween(200),
@@ -589,9 +552,8 @@ fun ResultScreen(
                         )
                         val textCol by animateColorAsState(
                             targetValue = when {
-                                selected && isKaggleTab -> KaggleIceBlue
-                                selected -> MaterialTheme.colorScheme.onSurface
-                                isKaggleTab -> KaggleIceBlue.copy(alpha = 0.86f)
+                                selected -> Color(0xFFFAFAFA)
+                                isKaggleTab -> KaggleIceBlue
                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
                             },
                             animationSpec = tween(200),
@@ -601,16 +563,16 @@ fun ResultScreen(
                         Surface(
                             modifier = Modifier
                                 .weight(tabSpec.weight)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(50))
                                 .pressScaleHaptic { activeModuleTab = tabSpec.id },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(50),
                             color = bg,
                             border = BorderStroke(1.dp, border),
                             shadowElevation = 0.dp,
                             tonalElevation = 0.dp
                         ) {
                             Box(
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -686,7 +648,7 @@ fun ResultScreen(
             }
         }
 
-        // 3) Minimal Translucent Floating Top Header
+        // 2) Clean Translucent Floating Top Header
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -695,7 +657,7 @@ fun ResultScreen(
                     Brush.verticalGradient(
                         colors = listOf(
                             ObsidianBg.copy(alpha = 0.95f),
-                            ObsidianBg.copy(alpha = 0.75f),
+                            ObsidianBg.copy(alpha = 0.72f),
                             Color.Transparent
                         )
                     )
@@ -722,9 +684,9 @@ fun ResultScreen(
                     icon = Icons.Rounded.Share,
                     contentDescription = "1080×1350 Poster önizle ve paylaş",
                     label = "Poster",
-                    tint = ScienceEmerald,
+                    tint = VibeCoral,
                     containerColor = AslenThemeTokens.semantic.glassSurface,
-                    borderColor = ScienceEmerald.copy(alpha = 0.36f),
+                    borderColor = VibeCoral.copy(alpha = 0.36f),
                     onClick = {
                         showPosterSheet = true
                         isGeneratingPoster = true
@@ -776,11 +738,8 @@ private fun WhyQuestionsDeckModule(
 
     if (questions.isEmpty()) {
         EditorialCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .spatialDepthRim(cornerRadius = 22.dp, topHighlightAlpha = 0.20f),
-            cornerRadius = 22.dp,
-            borderColor = Color.Transparent,
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 20.dp,
             contentPadding = PaddingValues(18.dp)
         ) {
             Text(
@@ -1101,15 +1060,8 @@ private fun ActionPlanModule(
     }
 
     EditorialCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .spatialDepthRim(
-                cornerRadius = 22.dp,
-                topHighlightAlpha = 0.20f,
-                accentTint = urgencyColor.copy(alpha = 0.30f)
-            ),
-        cornerRadius = 22.dp,
-        borderColor = Color.Transparent,
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 20.dp,
         contentPadding = PaddingValues(18.dp)
     ) {
         Row(
@@ -1210,11 +1162,8 @@ private fun MythAndSourcesModule(
         )
 
         EditorialCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .spatialDepthRim(cornerRadius = 22.dp, topHighlightAlpha = 0.20f),
-            cornerRadius = 22.dp,
-            borderColor = Color.Transparent,
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 20.dp,
             contentPadding = PaddingValues(16.dp)
         ) {
             VerificationConfidenceBar(
@@ -1225,11 +1174,8 @@ private fun MythAndSourcesModule(
 
         if (result.mythCheck.sources.isNotEmpty()) {
             EditorialCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .spatialDepthRim(cornerRadius = 22.dp, topHighlightAlpha = 0.20f),
-                cornerRadius = 22.dp,
-                borderColor = Color.Transparent,
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 20.dp,
                 contentPadding = PaddingValues(16.dp)
             ) {
                 Text(
@@ -1262,15 +1208,12 @@ private fun MythAndSourcesModule(
 
         if (result.vision.labels.isNotEmpty() || result.vision.ocrText.isNotBlank()) {
             EditorialCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .spatialDepthRim(cornerRadius = 22.dp, topHighlightAlpha = 0.20f),
-                cornerRadius = 22.dp,
-                borderColor = Color.Transparent,
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 20.dp,
                 contentPadding = PaddingValues(16.dp)
             ) {
                 Text(
-                    text = "ML KİT GÖRSEL & METİN OKUMA",
+                    text = "GÖRSEL & METİN OKUMA",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1337,15 +1280,8 @@ private fun KaggleStudioTabModule(
         )
     } else {
         EditorialCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .spatialDepthRim(
-                    cornerRadius = 22.dp,
-                    topHighlightAlpha = 0.22f,
-                    accentTint = KaggleIceBlue.copy(alpha = 0.36f)
-                ),
-            cornerRadius = 22.dp,
-            borderColor = Color.Transparent,
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 20.dp,
             contentPadding = PaddingValues(18.dp)
         ) {
             Text(
@@ -1387,27 +1323,3 @@ private fun MetaChip(text: String) {
         )
     }
 }
-
-private fun Modifier.spatialDepthRim(
-    cornerRadius: Dp = 22.dp,
-    rotationX: Float = 0f,
-    rotationY: Float = 0f,
-    topHighlightAlpha: Float = 0.22f,
-    accentTint: Color? = null
-): Modifier = this
-    .graphicsLayer {
-        cameraDistance = 14f * density
-        this.rotationX = rotationX
-        this.rotationY = rotationY
-    }
-    .border(
-        width = 1.dp,
-        brush = Brush.verticalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = topHighlightAlpha),
-                accentTint ?: Color.White.copy(alpha = 0.06f),
-                Color.White.copy(alpha = 0.02f)
-            )
-        ),
-        shape = RoundedCornerShape(cornerRadius)
-    )

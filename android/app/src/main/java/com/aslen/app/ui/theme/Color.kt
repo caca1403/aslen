@@ -4,35 +4,42 @@ import android.graphics.Color as AndroidColor
 import androidx.compose.ui.graphics.Color
 
 // ---------------------------------------------------------------------------
-// Dark-First Editorial Palette (Deep Obsidian Canvas — never pure #000000)
+// VibeMove Dark-First Editorial Palette (Warm Deep Charcoal — never pure #000000)
 // ---------------------------------------------------------------------------
-val ObsidianBg = Color(0xFF09090B)
-val SurfaceCard = Color(0xFF121216)
-val SurfaceElevated = Color(0xFF1A1A20)
-val SurfaceGlass = Color(0xCC121216)
+val ObsidianBg = Color(0xFF161618)
+val SurfaceCard = Color(0xFF212124)
+val SurfaceElevated = Color(0xFF2A2A2E)
+val SurfaceGlass = Color(0xE6222225)
 
-val HairlineBorder = Color.White.copy(alpha = 0.08f)
-val HairlineBorderStrong = Color.White.copy(alpha = 0.16f)
+val HairlineBorder = Color.White.copy(alpha = 0.07f)
+val HairlineBorderStrong = Color.White.copy(alpha = 0.14f)
 
 val TextPrimary = Color(0xFFFAFAFA)
 val TextSecondary = Color(0xFFA1A1AA)
 val TextTertiary = Color(0xFF71717A)
 
+// VibeMove Signature Editorial Colors
+val VibeSage = Color(0xFF3D5A49)
+val VibeSageDark = Color(0xFF2D4437)
+val VibeCobalt = Color(0xFF23467A)
+val VibeCoral = Color(0xFFF06449)
+val VibeSunYellow = Color(0xFFEBB938)
+
 // Semantic Editorial Accents (Zero M3 default purple)
 val ScienceEmerald = Color(0xFF10B981)
-val MythCoral = Color(0xFFEF4444)
+val MythCoral = Color(0xFFF06449)
 val WarningAmber = Color(0xFFF59E0B)
 val KaggleIceBlue = Color(0xFF38BDF8)
-val AccentEditorial = Color(0xFFF4F4F5)
+val AccentEditorial = Color(0xFFFFFFFF)
 
-// Soft tinted containers on obsidian surfaces
-val EmeraldContainerDark = Color(0xFF0B2920)
+// Soft tinted containers on charcoal surfaces
+val EmeraldContainerDark = Color(0xFF1A2E25)
 val EmeraldOnContainerDark = Color(0xFFA7F3D0)
-val AmberContainerDark = Color(0xFF2B200B)
+val AmberContainerDark = Color(0xFF2E2314)
 val AmberOnContainerDark = Color(0xFFFDE68A)
-val CoralContainerDark = Color(0xFF2E1214)
+val CoralContainerDark = Color(0xFF331B17)
 val CoralOnContainerDark = Color(0xFFFECACA)
-val IceBlueContainerDark = Color(0xFF0B2433)
+val IceBlueContainerDark = Color(0xFF16273D)
 val IceBlueOnContainerDark = Color(0xFFBAE6FD)
 
 // ---------------------------------------------------------------------------
@@ -44,7 +51,7 @@ val LightSurfaceElevated = Color(0xFFF4F4F5)
 val LightSurfaceGlass = Color(0xD9FFFFFF)
 val LightBorder = Color(0x1409090B)
 val LightBorderStrong = Color(0x2809090B)
-val LightTextPrimary = Color(0xFF09090B)
+val LightTextPrimary = Color(0xFF161618)
 val LightTextSecondary = Color(0xFF52525B)
 val LightTextTertiary = Color(0xFF71717A)
 
@@ -75,6 +82,12 @@ object AslenPalette {
     val textPrimary = TextPrimary
     val textSecondary = TextSecondary
     val textTertiary = TextTertiary
+
+    val vibeSage = VibeSage
+    val vibeSageDark = VibeSageDark
+    val vibeCobalt = VibeCobalt
+    val vibeCoral = VibeCoral
+    val vibeSunYellow = VibeSunYellow
 
     val scienceEmerald = ScienceEmerald
     val mythCoral = MythCoral
