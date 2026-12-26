@@ -185,7 +185,7 @@ private fun Modifier.spatialPress3D(
     enabled: Boolean = true,
     pressedScale: Float = 0.96f,
     pressedRotationX: Float = 4f,
-    pressedTranslationYDp: Float = 2.5f,
+    pressedTranslationYDp: Float = 3f,
     onClick: () -> Unit
 ): Modifier = composed {
     val haptic = LocalHapticFeedback.current
@@ -235,33 +235,44 @@ private fun Modifier.spatialPress3D(
 }
 
 /**
- * Draws a crisp `1.dp` horizontal specular highlight along the top inner edge
- * without affecting measured layout bounds.
+ * Draws a crisp `1.25.dp` horizontal specular highlight along the top inner edge
+ * whose peak shifts horizontally with [tiltX] (`-1f..1f`) without affecting layout bounds.
  */
 private fun Modifier.topSpecularSheen(
     color: Color,
-    inset: Dp = 16.dp
+    inset: Dp = 16.dp,
+    tiltX: Float = 0f
 ): Modifier = drawWithContent {
     drawContent()
     val insetPx = inset.toPx().coerceAtMost(size.width * 0.35f)
     val startX = insetPx
     val endX = (size.width - insetPx).coerceAtLeast(startX + 1f)
-    val y = 0.75.dp.toPx()
+    val y = 0.85.dp.toPx()
+    val peak = (0.5f + tiltX * 0.34f).coerceIn(0.16f, 0.84f)
+    val leftShoulder = (peak - 0.24f).coerceAtLeast(0.02f)
+    val rightShoulder = (peak + 0.24f).coerceAtMost(0.98f)
     drawLine(
         brush = Brush.horizontalGradient(
-            colors = listOf(Color.Transparent, color, Color.Transparent),
+            colorStops = arrayOf(
+                0.0f to Color.Transparent,
+                leftShoulder to color.copy(alpha = color.alpha * 0.42f),
+                peak to color,
+                rightShoulder to color.copy(alpha = color.alpha * 0.42f),
+                1.0f to Color.Transparent
+            ),
             startX = startX,
             endX = endX
         ),
         start = Offset(startX, y),
         end = Offset(endX, y),
-        strokeWidth = 1.dp.toPx()
+        strokeWidth = 1.25.dp.toPx()
     )
 }
 
 /**
- * Crisp editorial 3D primary CTA with cast shadow, top specular sheen, volumetric depth gradient,
- * 1.5dp beveled rim border, and `graphicsLayer` perspective press-down (`translationY`, `rotationX = 4f`, `scale = 0.96f`).
+ * Crisp editorial 3D primary CTA with visible 4dp extruded bottom pedestal, cast shadow,
+ * tilt-reactive top specular sheen, volumetric depth gradient, 1.5dp beveled rim border,
+ * and physical `+3.dp` press-down travel into the 3D pedestal.
  */
 @Composable
 fun AslenPrimaryButton(
@@ -273,22 +284,28 @@ fun AslenPrimaryButton(
     fullWidth: Boolean = false
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val spatialTilt = LocalSpatialTilt.current
     val shape = RoundedCornerShape(16.dp)
     val content = if (enabled) {
         MaterialTheme.colorScheme.onPrimary
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
     }
+    val basePrimary = MaterialTheme.colorScheme.primary
     val fillBrush = if (enabled) {
-        val base = MaterialTheme.colorScheme.primary
         if (isDark) {
-            Brush.verticalGradient(listOf(Color(0xFFFFFFFF), base, lerp(base, Color(0xFFC8CBD4), 0.76f)))
+            Brush.verticalGradient(listOf(Color(0xFFFFFFFF), basePrimary, lerp(basePrimary, Color(0xFFC8CBD4), 0.76f)))
         } else {
-            Brush.verticalGradient(listOf(lerp(base, Color.White, 0.16f), base, lerp(base, Color.Black, 0.12f)))
+            Brush.verticalGradient(listOf(lerp(basePrimary, Color.White, 0.16f), basePrimary, lerp(basePrimary, Color.Black, 0.12f)))
         }
     } else {
         val disabled = MaterialTheme.colorScheme.surfaceContainerHighest
         Brush.verticalGradient(listOf(disabled, disabled))
+    }
+    val pedestalColor = when {
+        !enabled -> MaterialTheme.colorScheme.surfaceContainerHigh
+        isDark -> Color(0xFF9EA2AE)
+        else -> lerp(basePrimary, Color.Black, 0.35f)
     }
     val rimBrush = if (enabled) {
         Brush.verticalGradient(
@@ -307,71 +324,90 @@ fun AslenPrimaryButton(
         )
     }
 
-    Surface(
+    Box(
         modifier = modifier
-            .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier)
-            .heightIn(min = 50.dp)
-            .spatialPress3D(
-                enabled = enabled,
-                pressedScale = 0.96f,
-                pressedRotationX = 4f,
-                pressedTranslationYDp = 2.5f,
-                onClick = onClick
-            )
-            .then(
-                if (enabled) {
-                    Modifier.shadow(
-                        elevation = 12.dp,
-                        shape = shape,
-                        ambientColor = Color.Black,
-                        spotColor = Color(0xCC000000),
-                        clip = false
-                    )
-                } else Modifier
-            ),
-        shape = shape,
-        color = Color.Transparent,
-        border = BorderStroke(1.5.dp, rimBrush),
-        shadowElevation = 0.dp,
-        tonalElevation = 0.dp
+            .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier),
+        propagateMinConstraints = true
     ) {
-        Row(
+        // 4.dp physical 3D extruded bottom pedestal wall + cast shadow
+        Box(
             modifier = Modifier
-                .background(fillBrush)
+                .matchParentSize()
+                .padding(top = 4.dp)
                 .then(
                     if (enabled) {
-                        Modifier.topSpecularSheen(
-                            color = Color.White.copy(alpha = if (isDark) 0.95f else 0.42f),
-                            inset = 16.dp
+                        Modifier.shadow(
+                            elevation = 12.dp,
+                            shape = shape,
+                            ambientColor = Color.Black,
+                            spotColor = Color(0xCC000000),
+                            clip = false
                         )
                     } else Modifier
                 )
-                .padding(horizontal = 20.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically
+                .clip(shape)
+                .background(pedestalColor)
+                .border(1.dp, Color.Black.copy(alpha = if (isDark) 0.55f else 0.22f), shape)
+        )
+
+        // Raised top face that physically presses +3.dp into the 4.dp pedestal
+        Surface(
+            modifier = Modifier
+                .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier)
+                .padding(bottom = 4.dp)
+                .heightIn(min = 50.dp)
+                .spatialPress3D(
+                    enabled = enabled,
+                    pressedScale = 0.96f,
+                    pressedRotationX = 4f,
+                    pressedTranslationYDp = 3f,
+                    onClick = onClick
+                ),
+            shape = shape,
+            color = Color.Transparent,
+            border = BorderStroke(1.5.dp, rimBrush),
+            shadowElevation = 0.dp,
+            tonalElevation = 0.dp
         ) {
-            if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = content,
-                    modifier = Modifier.size(18.dp)
+            Row(
+                modifier = Modifier
+                    .background(fillBrush)
+                    .then(
+                        if (enabled) {
+                            Modifier.topSpecularSheen(
+                                color = Color.White.copy(alpha = if (isDark) 0.95f else 0.42f),
+                                inset = 16.dp,
+                                tiltX = spatialTilt.x
+                            )
+                        } else Modifier
+                    )
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (icon != null) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = content,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = content,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelLarge,
-                color = content,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }
 
 /**
- * Spatial 3D secondary button with cast shadow, 3-stop sculpted volumetric gradient,
- * 1.5dp beveled rim highlight, and `graphicsLayer` perspective press-down (`translationY`, `rotationX = 4f`, `scale = 0.96f`).
+ * Spatial 3D secondary button with visible 4dp extruded bottom pedestal, cast shadow,
+ * 3-stop sculpted volumetric gradient, 1.5dp beveled rim highlight, and physical `+3.dp` press-down travel.
  */
 @Composable
 fun AslenSecondaryButton(
@@ -382,6 +418,7 @@ fun AslenSecondaryButton(
     enabled: Boolean = true
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val spatialTilt = LocalSpatialTilt.current
     val shape = RoundedCornerShape(16.dp)
     val content = if (enabled) {
         MaterialTheme.colorScheme.onSurface
@@ -393,6 +430,7 @@ fun AslenSecondaryButton(
     } else {
         Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF5F6FA), Color(0xFFE9EBF2)))
     }
+    val pedestalColor = if (isDark) Color(0xFF07080D) else Color(0xFFD3D6E2)
     val rimBrush = if (isDark) {
         Brush.verticalGradient(
             colorStops = arrayOf(
@@ -411,63 +449,80 @@ fun AslenSecondaryButton(
         )
     }
 
-    Surface(
-        modifier = modifier
-            .heightIn(min = 48.dp)
-            .spatialPress3D(
-                enabled = enabled,
-                pressedScale = 0.96f,
-                pressedRotationX = 4f,
-                pressedTranslationYDp = 2.5f,
-                onClick = onClick
-            )
-            .then(
-                if (enabled) {
-                    Modifier.shadow(
-                        elevation = 10.dp,
-                        shape = shape,
-                        ambientColor = Color.Black,
-                        spotColor = Color(0xCC000000),
-                        clip = false
-                    )
-                } else Modifier
-            ),
-        shape = shape,
-        color = Color.Transparent,
-        border = BorderStroke(1.5.dp, rimBrush),
-        shadowElevation = 0.dp,
-        tonalElevation = 0.dp
+    Box(
+        modifier = modifier,
+        propagateMinConstraints = true
     ) {
-        Row(
+        // 4.dp physical 3D extruded bottom pedestal wall + cast shadow
+        Box(
             modifier = Modifier
-                .background(fillBrush)
+                .matchParentSize()
+                .padding(top = 4.dp)
                 .then(
-                    if (isDark && enabled) {
-                        Modifier.topSpecularSheen(
-                            color = Color.White.copy(alpha = 0.36f),
-                            inset = 14.dp
+                    if (enabled) {
+                        Modifier.shadow(
+                            elevation = 10.dp,
+                            shape = shape,
+                            ambientColor = Color.Black,
+                            spotColor = Color(0xCC000000),
+                            clip = false
                         )
                     } else Modifier
                 )
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically
+                .clip(shape)
+                .background(pedestalColor)
+                .border(1.dp, Color.Black.copy(alpha = if (isDark) 0.65f else 0.18f), shape)
+        )
+
+        Surface(
+            modifier = Modifier
+                .padding(bottom = 4.dp)
+                .heightIn(min = 48.dp)
+                .spatialPress3D(
+                    enabled = enabled,
+                    pressedScale = 0.96f,
+                    pressedRotationX = 4f,
+                    pressedTranslationYDp = 3f,
+                    onClick = onClick
+                ),
+            shape = shape,
+            color = Color.Transparent,
+            border = BorderStroke(1.5.dp, rimBrush),
+            shadowElevation = 0.dp,
+            tonalElevation = 0.dp
         ) {
-            if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = content,
-                    modifier = Modifier.size(18.dp)
+            Row(
+                modifier = Modifier
+                    .background(fillBrush)
+                    .then(
+                        if (isDark && enabled) {
+                            Modifier.topSpecularSheen(
+                                color = Color.White.copy(alpha = 0.36f),
+                                inset = 14.dp,
+                                tiltX = spatialTilt.x
+                            )
+                        } else Modifier
+                    )
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (icon != null) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = content,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = content,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelLarge,
-                color = content,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }
@@ -546,6 +601,7 @@ fun EditorialCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val spatialTilt = LocalSpatialTilt.current
     val shape = RoundedCornerShape(cornerRadius)
     val depthBrush = when {
         containerColor != null -> {
@@ -581,6 +637,13 @@ fun EditorialCard(
         )
     }
 
+    val pedestalColor = when {
+        containerColor != null && isDark -> lerp(containerColor, Color.Black, 0.55f)
+        containerColor != null -> lerp(containerColor, Color.Black, 0.14f)
+        isDark -> Color(0xFF06070C)
+        else -> Color(0xFFD5D8E4)
+    }
+
     val specularBorderBrush = when {
         borderColor == Color.Transparent -> Brush.verticalGradient(
             listOf(Color.Transparent, Color.Transparent)
@@ -612,45 +675,68 @@ fun EditorialCard(
         )
     }
 
-    val interactiveModifier = if (onClick != null) {
-        modifier.spatialPress3D(
+    val facePressModifier = if (onClick != null) {
+        Modifier.spatialPress3D(
             pressedScale = 0.97f,
             pressedRotationX = 3.5f,
-            pressedTranslationYDp = 2f,
+            pressedTranslationYDp = 3f,
             onClick = onClick
         )
     } else {
-        modifier
+        Modifier
     }
 
-    Surface(
-        modifier = interactiveModifier.shadow(
-            elevation = if (isDark) (if (elevated) 16.dp else 14.dp) else 8.dp,
-            shape = shape,
-            ambientColor = if (isDark) Color.Black else Color.Black.copy(alpha = 0.22f),
-            spotColor = if (isDark) Color(0xCC000000) else Color.Black.copy(alpha = 0.28f),
-            clip = false
-        ),
-        shape = shape,
-        color = Color.Transparent,
-        border = if (borderColor == Color.Transparent) null else BorderStroke(1.5.dp, specularBorderBrush),
-        shadowElevation = 0.dp,
-        tonalElevation = 0.dp
+    Box(
+        modifier = modifier,
+        propagateMinConstraints = true
     ) {
-        Column(
+        // 4.dp physical 3D extruded bottom pedestal wall + ambient shadow
+        Box(
             modifier = Modifier
-                .background(depthBrush)
-                .then(
-                    if (isDark && borderColor != Color.Transparent) {
-                        Modifier.topSpecularSheen(
-                            color = Color.White.copy(alpha = if (elevated) 0.34f else 0.24f),
-                            inset = cornerRadius * 0.85f
-                        )
-                    } else Modifier
+                .matchParentSize()
+                .padding(top = 4.dp)
+                .shadow(
+                    elevation = if (isDark) (if (elevated) 16.dp else 14.dp) else 8.dp,
+                    shape = shape,
+                    ambientColor = if (isDark) Color.Black else Color.Black.copy(alpha = 0.22f),
+                    spotColor = if (isDark) Color(0xCC000000) else Color.Black.copy(alpha = 0.28f),
+                    clip = false
                 )
-                .padding(contentPadding),
-            content = content
+                .clip(shape)
+                .background(pedestalColor)
+                .border(
+                    width = 1.dp,
+                    color = if (isDark) Color.Black.copy(alpha = 0.65f) else Color.Black.copy(alpha = 0.12f),
+                    shape = shape
+                )
         )
+
+        Surface(
+            modifier = Modifier
+                .padding(bottom = 4.dp)
+                .then(facePressModifier),
+            shape = shape,
+            color = Color.Transparent,
+            border = if (borderColor == Color.Transparent) null else BorderStroke(1.5.dp, specularBorderBrush),
+            shadowElevation = 0.dp,
+            tonalElevation = 0.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .background(depthBrush)
+                    .then(
+                        if (isDark && borderColor != Color.Transparent) {
+                            Modifier.topSpecularSheen(
+                                color = Color.White.copy(alpha = if (elevated) 0.36f else 0.26f),
+                                inset = cornerRadius * 0.85f,
+                                tiltX = spatialTilt.x
+                            )
+                        } else Modifier
+                    )
+                    .padding(contentPadding),
+                content = content
+            )
+        }
     }
 }
 
@@ -1525,6 +1611,7 @@ fun FloatingGlassTtsBar(
         String.format(Locale.US, "%.2gx", profile.ttsRate)
     }
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val spatialTilt = LocalSpatialTilt.current
     val glassShape = RoundedCornerShape(22.dp)
     val glassBrush = if (isDark) {
         Brush.verticalGradient(
@@ -1543,6 +1630,7 @@ fun FloatingGlassTtsBar(
             )
         )
     }
+    val pedestalColor = if (isDark) Color(0xF206070C) else Color(0xFFD5D8E4)
     val rimBrush = if (isSpeaking) {
         Brush.verticalGradient(
             colorStops = arrayOf(
@@ -1569,109 +1657,132 @@ fun FloatingGlassTtsBar(
         )
     }
 
-    Surface(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
-            .shadow(
-                elevation = if (isDark) 16.dp else 10.dp,
-                shape = glassShape,
-                ambientColor = if (isDark) Color.Black else Color.Black.copy(alpha = 0.24f),
-                spotColor = if (isDark) Color(0xCC000000) else Color.Black.copy(alpha = 0.32f),
-                clip = false
-            ),
-        shape = glassShape,
-        color = Color.Transparent,
-        border = BorderStroke(1.5.dp, rimBrush),
-        shadowElevation = 0.dp,
-        tonalElevation = 0.dp
+            .navigationBarsPadding(),
+        propagateMinConstraints = true
     ) {
-        Row(
+        // 4.dp physical 3D extruded bottom pedestal + deep cast shadow
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .padding(top = 4.dp)
+                .shadow(
+                    elevation = if (isDark) 16.dp else 10.dp,
+                    shape = glassShape,
+                    ambientColor = if (isDark) Color.Black else Color.Black.copy(alpha = 0.24f),
+                    spotColor = if (isDark) Color(0xCC000000) else Color.Black.copy(alpha = 0.32f),
+                    clip = false
+                )
+                .clip(glassShape)
+                .background(pedestalColor)
+                .border(
+                    width = 1.dp,
+                    color = if (isDark) Color.Black.copy(alpha = 0.65f) else Color.Black.copy(alpha = 0.14f),
+                    shape = glassShape
+                )
+        )
+
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(glassBrush)
-                .then(
-                    if (isDark) {
-                        Modifier.topSpecularSheen(
-                            color = if (isSpeaking) {
-                                lerp(ScienceEmerald, Color.White, 0.55f).copy(alpha = 0.45f)
-                            } else {
-                                Color.White.copy(alpha = 0.30f)
-                            },
-                            inset = 18.dp
-                        )
-                    } else Modifier
-                )
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(bottom = 4.dp),
+            shape = glassShape,
+            color = Color.Transparent,
+            border = BorderStroke(1.5.dp, rimBrush),
+            shadowElevation = 0.dp,
+            tonalElevation = 0.dp
         ) {
-            FiveBarWaveform(
-                isAnimating = isSpeaking,
-                activeColor = ScienceEmerald,
-                idleColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (isSpeaking) "SESLİ ANLATILIYOR" else "SESLİ DİNLE",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isSpeaking) ScienceEmerald else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = title.ifBlank { profile.title },
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = BorderStroke(1.dp, AslenThemeTokens.semantic.hairlineBorder)
-            ) {
-                Text(
-                    text = rateLabel,
-                    style = MaterialTheme.typography.labelSmall.tabular(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                )
-            }
-            Box(
+            Row(
                 modifier = Modifier
-                    .size(40.dp)
-                    .spatialPress3D(
-                        pressedScale = 0.92f,
-                        pressedRotationX = 5f,
-                        onClick = onToggleSpeak
+                    .fillMaxWidth()
+                    .background(glassBrush)
+                    .then(
+                        if (isDark) {
+                            Modifier.topSpecularSheen(
+                                color = if (isSpeaking) {
+                                    lerp(ScienceEmerald, Color.White, 0.55f).copy(alpha = 0.48f)
+                                } else {
+                                    Color.White.copy(alpha = 0.34f)
+                                },
+                                inset = 18.dp,
+                                tiltX = spatialTilt.x
+                            )
+                        } else Modifier
                     )
-                    .clip(CircleShape)
-                    .background(
-                        if (isSpeaking) {
-                            Brush.verticalGradient(listOf(Color(0xFF34D399), ScienceEmerald))
-                        } else {
-                            val primary = MaterialTheme.colorScheme.primary
-                            Brush.verticalGradient(listOf(lerp(primary, Color.White, if (isDark) 0.35f else 0.14f), primary))
-                        }
-                    )
-                    .border(
-                        1.dp,
-                        Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = 0.45f), Color.Transparent)
-                        ),
-                        CircleShape
-                    )
-                    .semantics {
-                        contentDescription = if (isSpeaking) "Sesli anlatımı durdur" else "Sesli anlatımı başlat"
-                    },
-                contentAlignment = Alignment.Center
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(
-                    imageVector = if (isSpeaking) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                    contentDescription = null,
-                    tint = if (isSpeaking) Color(0xFF042419) else MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(20.dp)
+                FiveBarWaveform(
+                    isAnimating = isSpeaking,
+                    activeColor = ScienceEmerald,
+                    idleColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
                 )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isSpeaking) "SESLİ ANLATILIYOR" else "SESLİ DİNLE",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isSpeaking) ScienceEmerald else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = title.ifBlank { profile.title },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, AslenThemeTokens.semantic.hairlineBorder)
+                ) {
+                    Text(
+                        text = rateLabel,
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .spatialPress3D(
+                            pressedScale = 0.92f,
+                            pressedRotationX = 5f,
+                            pressedTranslationYDp = 3f,
+                            onClick = onToggleSpeak
+                        )
+                        .clip(CircleShape)
+                        .background(
+                            if (isSpeaking) {
+                                Brush.verticalGradient(listOf(Color(0xFF34D399), ScienceEmerald))
+                            } else {
+                                val primary = MaterialTheme.colorScheme.primary
+                                Brush.verticalGradient(listOf(lerp(primary, Color.White, if (isDark) 0.35f else 0.14f), primary))
+                            }
+                        )
+                        .border(
+                            1.dp,
+                            Brush.verticalGradient(
+                                listOf(Color.White.copy(alpha = 0.45f), Color.Transparent)
+                            ),
+                            CircleShape
+                        )
+                        .semantics {
+                            contentDescription = if (isSpeaking) "Sesli anlatımı durdur" else "Sesli anlatımı başlat"
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isSpeaking) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        tint = if (isSpeaking) Color(0xFF042419) else MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
         }
     }

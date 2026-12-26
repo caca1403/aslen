@@ -67,6 +67,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -199,9 +200,16 @@ fun ResultScreen(
     val adaptiveSummary = result.profileAdaptiveSummary[activeProfile.name]
         ?: result.oneLineSummary
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        // 1) Dynamic 12% Ambient Radial Glow tinted by analyzed photo's dominant hex
-        AmbientGlowBackdrop(dominantHex = result.vision.dominantHex)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Transparent)
+    ) {
+        // 1) Subtle 14% Ambient Radial Glow letting the live Volumetric3DStage breathe behind cards
+        AmbientGlowBackdrop(
+            dominantHex = result.vision.dominantHex,
+            modifier = Modifier.alpha(0.14f)
+        )
 
         // 2) Scrollable Bento Editorial Content
         LazyColumn(

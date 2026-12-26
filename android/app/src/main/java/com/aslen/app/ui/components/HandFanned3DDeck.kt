@@ -640,10 +640,12 @@ fun Spatial3DCard(
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val spatialTilt = LocalSpatialTilt.current
 
     val tiltX = remember { Animatable(0f) }
     val tiltY = remember { Animatable(0f) }
     val pressScale = remember { Animatable(1f) }
+    val pressTravelDp = remember { Animatable(0f) }
 
     val bodyBrush = remember(containerColor, isDark) {
         when {
@@ -664,6 +666,14 @@ fun Spatial3DCard(
                     lerp(containerColor, Color.Black, 0.05f)
                 )
             )
+        }
+    }
+
+    val pedestalColor = remember(containerColor, isDark) {
+        when {
+            containerColor == SurfaceCard && isDark -> Color(0xFF06070C)
+            isDark -> lerp(containerColor, Color.Black, 0.58f)
+            else -> Color(0xFFD5D8E4)
         }
     }
 
@@ -690,133 +700,175 @@ fun Spatial3DCard(
     }
 
     Box(
-        modifier = modifier
-            .graphicsLayer {
-                cameraDistance = 14f * densityPx
-                rotationX = tiltX.value
-                rotationY = tiltY.value
-                scaleX = pressScale.value
-                scaleY = pressScale.value
-            }
-            .shadow(
-                elevation = if (isDark) 14.dp else 8.dp,
-                shape = shape,
-                ambientColor = if (isDark) Color.Black else Color.Black.copy(alpha = 0.22f),
-                spotColor = if (isDark) Color(0xCC000000) else Color.Black.copy(alpha = 0.28f),
-                clip = false
-            )
-            .clip(shape)
-            .background(bodyBrush)
-            .border(width = 1.5.dp, brush = rimBrush, shape = shape)
-            .drawWithContent {
-                drawContent()
-                // Crisp top-edge specular highlight line for tactile glass depth.
-                val lineHeightPx = 1.25.dp.toPx()
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        colorStops = arrayOf(
-                            0.0f to Color.Transparent,
-                            0.18f to Color.White.copy(alpha = specularAlpha * 0.65f),
-                            0.50f to Color.White.copy(alpha = specularAlpha * 1.15f),
-                            0.82f to Color.White.copy(alpha = specularAlpha * 0.65f),
-                            1.0f to Color.Transparent
-                        )
-                    ),
-                    topLeft = Offset(0f, 0f),
-                    size = androidx.compose.ui.geometry.Size(size.width, lineHeightPx)
+        modifier = modifier,
+        propagateMinConstraints = true
+    ) {
+        // 4.dp physical 3D extruded bottom pedestal wall + deep cast shadow
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .padding(top = 4.dp)
+                .shadow(
+                    elevation = if (isDark) 14.dp else 8.dp,
+                    shape = shape,
+                    ambientColor = if (isDark) Color.Black else Color.Black.copy(alpha = 0.22f),
+                    spotColor = if (isDark) Color(0xCC000000) else Color.Black.copy(alpha = 0.28f),
+                    clip = false
                 )
-            }
-            .pointerInput(onClick, maxTiltDegrees) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    val w = size.width.coerceAtLeast(1).toFloat()
-                    val h = size.height.coerceAtLeast(1).toFloat()
-                    val slop = viewConfiguration.touchSlop
-                    var movedBeyondSlop = false
+                .clip(shape)
+                .background(pedestalColor)
+                .border(
+                    width = 1.dp,
+                    color = if (isDark) Color.Black.copy(alpha = 0.65f) else Color.Black.copy(alpha = 0.14f),
+                    shape = shape
+                )
+        )
 
-                    fun applyTilt(pos: Offset) {
-                        val nx = ((pos.x / w) * 2f - 1f).coerceIn(-1f, 1f)
-                        val ny = ((pos.y / h) * 2f - 1f).coerceIn(-1f, 1f)
-                        scope.launch {
-                            tiltY.snapTo(nx * maxTiltDegrees)
-                            tiltX.snapTo(-ny * maxTiltDegrees)
-                        }
-                    }
+        // Raised top face with live spatial tilt sheen & +3.dp press travel into pedestal
+        Box(
+            modifier = Modifier
+                .padding(bottom = 4.dp)
+                .graphicsLayer {
+                    cameraDistance = 14f * densityPx
+                    rotationX = tiltX.value - spatialTilt.y * 1.2f
+                    rotationY = tiltY.value + spatialTilt.x * 1.4f
+                    translationY = pressTravelDp.value * densityPx
+                    scaleX = pressScale.value
+                    scaleY = pressScale.value
+                }
+                .clip(shape)
+                .background(bodyBrush)
+                .border(width = 1.5.dp, brush = rimBrush, shape = shape)
+                .drawWithContent {
+                    drawContent()
+                    // Crisp top-edge specular highlight line shifting horizontally with phone tilt.
+                    val lineHeightPx = 1.35.dp.toPx()
+                    val peak = (0.50f + spatialTilt.x * 0.34f).coerceIn(0.16f, 0.84f)
+                    val leftStop = (peak - 0.28f).coerceAtLeast(0.02f)
+                    val rightStop = (peak + 0.28f).coerceAtMost(0.98f)
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            colorStops = arrayOf(
+                                0.0f to Color.Transparent,
+                                leftStop to Color.White.copy(alpha = specularAlpha * 0.65f),
+                                peak to Color.White.copy(alpha = (specularAlpha * 1.35f).coerceAtMost(0.65f)),
+                                rightStop to Color.White.copy(alpha = specularAlpha * 0.65f),
+                                1.0f to Color.Transparent
+                            )
+                        ),
+                        topLeft = Offset(0f, 0f),
+                        size = androidx.compose.ui.geometry.Size(size.width, lineHeightPx)
+                    )
+                }
+                .pointerInput(onClick, maxTiltDegrees) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val w = size.width.coerceAtLeast(1).toFloat()
+                        val h = size.height.coerceAtLeast(1).toFloat()
+                        val slop = viewConfiguration.touchSlop
+                        var movedBeyondSlop = false
 
-                    applyTilt(down.position)
-                    scope.launch {
-                        pressScale.animateTo(
-                            targetValue = 0.986f,
-                            animationSpec = tween(durationMillis = 90)
-                        )
-                    }
-
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Main)
-                        val change = event.changes.firstOrNull { it.id == down.id }
-                            ?: event.changes.firstOrNull()
-                            ?: break
-
-                        val dist = (change.position - down.position).getDistance()
-                        if (dist > slop) {
-                            movedBeyondSlop = true
-                        }
-
-                        if (!change.pressed) {
-                            val shouldTriggerClick = !movedBeyondSlop &&
-                                !change.isConsumed &&
-                                onClick != null &&
-                                change.position.x in 0f..w &&
-                                change.position.y in 0f..h
-
+                        fun applyTilt(pos: Offset) {
+                            val nx = ((pos.x / w) * 2f - 1f).coerceIn(-1f, 1f)
+                            val ny = ((pos.y / h) * 2f - 1f).coerceIn(-1f, 1f)
                             scope.launch {
-                                launch {
-                                    tiltX.animateTo(
-                                        targetValue = 0f,
-                                        animationSpec = spring(
-                                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                                            stiffness = Spring.StiffnessMediumLow
-                                        )
-                                    )
-                                }
-                                launch {
-                                    tiltY.animateTo(
-                                        targetValue = 0f,
-                                        animationSpec = spring(
-                                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                                            stiffness = Spring.StiffnessMediumLow
-                                        )
-                                    )
-                                }
-                                launch {
-                                    pressScale.animateTo(
-                                        targetValue = 1f,
-                                        animationSpec = spring(
-                                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                                            stiffness = Spring.StiffnessMediumLow
-                                        )
-                                    )
-                                }
+                                tiltY.snapTo(nx * maxTiltDegrees)
+                                tiltX.snapTo(-ny * maxTiltDegrees)
+                            }
+                        }
+
+                        applyTilt(down.position)
+                        scope.launch {
+                            launch {
+                                pressScale.animateTo(
+                                    targetValue = 0.982f,
+                                    animationSpec = tween(durationMillis = 90)
+                                )
+                            }
+                            launch {
+                                pressTravelDp.animateTo(
+                                    targetValue = 3f,
+                                    animationSpec = tween(durationMillis = 90)
+                                )
+                            }
+                        }
+
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Main)
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                                ?: event.changes.firstOrNull()
+                                ?: break
+
+                            val dist = (change.position - down.position).getDistance()
+                            if (dist > slop) {
+                                movedBeyondSlop = true
                             }
 
-                            if (shouldTriggerClick) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onClick.invoke()
+                            if (!change.pressed) {
+                                val shouldTriggerClick = !movedBeyondSlop &&
+                                    !change.isConsumed &&
+                                    onClick != null &&
+                                    change.position.x in 0f..w &&
+                                    change.position.y in 0f..h
+
+                                scope.launch {
+                                    launch {
+                                        tiltX.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(
+                                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                stiffness = Spring.StiffnessMediumLow
+                                            )
+                                        )
+                                    }
+                                    launch {
+                                        tiltY.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(
+                                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                stiffness = Spring.StiffnessMediumLow
+                                            )
+                                        )
+                                    }
+                                    launch {
+                                        pressScale.animateTo(
+                                            targetValue = 1f,
+                                            animationSpec = spring(
+                                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                stiffness = Spring.StiffnessMediumLow
+                                            )
+                                        )
+                                    }
+                                    launch {
+                                        pressTravelDp.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(
+                                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                stiffness = Spring.StiffnessMediumLow
+                                            )
+                                        )
+                                    }
+                                }
+
+                                if (shouldTriggerClick) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onClick.invoke()
+                                }
+                                break
+                            } else if (!movedBeyondSlop) {
+                                applyTilt(change.position)
                             }
-                            break
-                        } else if (!movedBeyondSlop) {
-                            applyTilt(change.position)
                         }
                     }
                 }
-            }
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(contentPadding),
-            content = content
-        )
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
+                content = content
+            )
+        }
     }
 }
 

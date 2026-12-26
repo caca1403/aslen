@@ -16,8 +16,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -48,6 +49,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -62,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -71,13 +74,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import com.aslen.app.model.UserProfile
 import com.aslen.app.ui.AslenViewModel
+import com.aslen.app.ui.components.LocalSpatialTilt
+import com.aslen.app.ui.components.ProvideSpatialTilt
+import com.aslen.app.ui.components.Volumetric3DStage
 import com.aslen.app.ui.screens.CompareScreen
 import com.aslen.app.ui.screens.ExploreScreen
 import com.aslen.app.ui.screens.HistoryScreen
@@ -85,7 +90,10 @@ import com.aslen.app.ui.screens.ResultScreen
 import com.aslen.app.ui.screens.SettingsScreen
 import com.aslen.app.ui.theme.AslenTheme
 import com.aslen.app.ui.theme.AslenThemeTokens
+import com.aslen.app.ui.theme.KaggleIceBlue
 import com.aslen.app.ui.theme.ScienceEmerald
+import com.aslen.app.ui.theme.WarningAmber
+import com.aslen.app.ui.theme.parseHexColorSafe
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -123,69 +131,115 @@ class MainActivity : ComponentActivity() {
                     navIndex = 0
                 }
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background)
-                ) {
-                    if (activeResult != null) {
-                        ResultScreen(
-                            result = activeResult,
-                            bitmap = state.currentBitmap,
-                            activeProfile = state.activeProfile,
-                            isSpeaking = isSpeaking,
-                            onBack = { viewModel.closeResult() },
-                            onSelectProfile = { viewModel.selectProfile(it) },
-                            onToggleSpeak = {
-                                if (isSpeaking) viewModel.ttsManager.stop()
-                                else viewModel.speakCurrentResult()
-                            },
-                            onGeneratePosterFile = { viewModel.createPosterFile() },
-                            onSharePosterFile = { file ->
-                                shareFile(file, "image/png", "Aslen İnfografik Poster")
-                            },
-                            onExportKaggleZip = {
-                                lifecycleScope.launch {
-                                    val zip = viewModel.createKaggleZipFile()
-                                    if (zip != null) shareFile(zip, "application/zip", "Aslen Kaggle Veri Seti")
+                val targetStageAccent = if (activeResult != null) {
+                    parseHexColorSafe(activeResult.vision.dominantHex, fallback = ScienceEmerald)
+                } else {
+                    when (navIndex) {
+                        0 -> ScienceEmerald
+                        1 -> KaggleIceBlue
+                        2 -> WarningAmber
+                        else -> ScienceEmerald
+                    }
+                }
+                val stageAccent by animateColorAsState(
+                    targetValue = targetStageAccent,
+                    animationSpec = tween(520),
+                    label = "volumetric_stage_accent"
+                )
+
+                ProvideSpatialTilt {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Volumetric3DStage(
+                            accentColor = stageAccent,
+                            modifier = Modifier.fillMaxSize()
+                        )
+
+                        Scaffold(
+                            modifier = Modifier.fillMaxSize(),
+                            containerColor = Color.Transparent,
+                            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                            snackbarHost = {
+                                SnackbarHost(
+                                    hostState = snackbarHostState,
+                                    modifier = Modifier
+                                        .navigationBarsPadding()
+                                        .padding(
+                                            start = 20.dp,
+                                            end = 20.dp,
+                                            bottom = if (activeResult != null) 92.dp else 98.dp
+                                        )
+                                ) { data ->
+                                    val snackShape = RoundedCornerShape(16.dp)
+                                    Surface(
+                                        shape = snackShape,
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+                                        border = BorderStroke(
+                                            width = 1.dp,
+                                            brush = Brush.verticalGradient(
+                                                listOf(
+                                                    Color.White.copy(alpha = if (state.settings.darkTheme) 0.22f else 0.7f),
+                                                    AslenThemeTokens.semantic.hairlineBorderStrong
+                                                )
+                                            )
+                                        ),
+                                        shadowElevation = 0.dp,
+                                        tonalElevation = 0.dp
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(7.dp)
+                                                    .clip(CircleShape)
+                                                    .background(ScienceEmerald)
+                                            )
+                                            Text(
+                                                text = data.visuals.message,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
                                 }
                             }
-                        )
-                    } else {
-                        Box(modifier = Modifier.fillMaxSize()) {
+                        ) { _ ->
                             AnimatedContent(
-                                targetState = navIndex,
+                                targetState = activeResult,
                                 modifier = Modifier.fillMaxSize(),
                                 transitionSpec = {
-                                    val dir = if (targetState > initialState) 1 else -1
-                                    val springSpec = spring<IntOffset>(
+                                    val zSpring = spring<Float>(
                                         dampingRatio = Spring.DampingRatioLowBouncy,
                                         stiffness = Spring.StiffnessMediumLow
                                     )
-                                    (slideInHorizontally(springSpec) { it / 6 * dir } + fadeIn(tween(220))) togetherWith
-                                        (slideOutHorizontally(springSpec) { -it / 6 * dir } + fadeOut(tween(150)))
+                                    (scaleIn(initialScale = 0.94f, animationSpec = zSpring) + fadeIn(tween(220))) togetherWith
+                                        (scaleOut(targetScale = 1.04f, animationSpec = zSpring) + fadeOut(tween(160)))
                                 },
-                                label = "aslen_main_tab"
-                            ) { tab ->
-                                when (tab) {
-                                    0 -> ExploreScreen(
-                                        state = state,
-                                        samples = viewModel.sampleScenarios,
+                                contentKey = { it != null },
+                                label = "aslen_result_z_depth"
+                            ) { currentRes ->
+                                if (currentRes != null) {
+                                    ResultScreen(
+                                        result = currentRes,
+                                        bitmap = state.currentBitmap,
+                                        activeProfile = state.activeProfile,
+                                        isSpeaking = isSpeaking,
+                                        onBack = { viewModel.closeResult() },
                                         onSelectProfile = { viewModel.selectProfile(it) },
-                                        onImagePicked = { uri, q -> viewModel.analyzeImageUri(uri, q) },
-                                        onAskText = { viewModel.analyzeTextOnly(it) },
-                                        onRunSample = { viewModel.runSampleScenario(it) },
-                                        onSaveSettings = { viewModel.updateSettings(it) }
-                                    )
-                                    1 -> CompareScreen(
-                                        state = state,
-                                        onPickImage = { isA, uri -> viewModel.setCompareImage(isA, uri) },
-                                        onRunCompare = { viewModel.runCompare(it) }
-                                    )
-                                    2 -> HistoryScreen(
-                                        state = state,
-                                        onOpenItem = { viewModel.openFromHistory(it) },
-                                        onDeleteItem = { viewModel.deleteFromHistory(it) },
+                                        onToggleSpeak = {
+                                            if (isSpeaking) viewModel.ttsManager.stop()
+                                            else viewModel.speakCurrentResult()
+                                        },
+                                        onGeneratePosterFile = { viewModel.createPosterFile() },
+                                        onSharePosterFile = { file ->
+                                            shareFile(file, "image/png", "Aslen İnfografik Poster")
+                                        },
                                         onExportKaggleZip = {
                                             lifecycleScope.launch {
                                                 val zip = viewModel.createKaggleZipFile()
@@ -193,71 +247,64 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                     )
-                                    3 -> SettingsScreen(
-                                        settings = state.settings,
-                                        profile = state.activeProfile,
-                                        onSave = { viewModel.updateSettings(it) }
-                                    )
+                                } else {
+                                    Box(modifier = Modifier.fillMaxSize()) {
+                                        AnimatedContent(
+                                            targetState = navIndex,
+                                            modifier = Modifier.fillMaxSize(),
+                                            transitionSpec = {
+                                                val zSpring = spring<Float>(
+                                                    dampingRatio = Spring.DampingRatioLowBouncy,
+                                                    stiffness = Spring.StiffnessMediumLow
+                                                )
+                                                (scaleIn(initialScale = 0.94f, animationSpec = zSpring) + fadeIn(tween(220))) togetherWith
+                                                    (scaleOut(targetScale = 1.04f, animationSpec = zSpring) + fadeOut(tween(160)))
+                                            },
+                                            label = "aslen_main_tab"
+                                        ) { tab ->
+                                            when (tab) {
+                                                0 -> ExploreScreen(
+                                                    state = state,
+                                                    samples = viewModel.sampleScenarios,
+                                                    onSelectProfile = { viewModel.selectProfile(it) },
+                                                    onImagePicked = { uri, q -> viewModel.analyzeImageUri(uri, q) },
+                                                    onAskText = { viewModel.analyzeTextOnly(it) },
+                                                    onRunSample = { viewModel.runSampleScenario(it) },
+                                                    onSaveSettings = { viewModel.updateSettings(it) }
+                                                )
+                                                1 -> CompareScreen(
+                                                    state = state,
+                                                    onPickImage = { isA, uri -> viewModel.setCompareImage(isA, uri) },
+                                                    onRunCompare = { viewModel.runCompare(it) }
+                                                )
+                                                2 -> HistoryScreen(
+                                                    state = state,
+                                                    onOpenItem = { viewModel.openFromHistory(it) },
+                                                    onDeleteItem = { viewModel.deleteFromHistory(it) },
+                                                    onExportKaggleZip = {
+                                                        lifecycleScope.launch {
+                                                            val zip = viewModel.createKaggleZipFile()
+                                                            if (zip != null) shareFile(zip, "application/zip", "Aslen Kaggle Veri Seti")
+                                                        }
+                                                    }
+                                                )
+                                                3 -> SettingsScreen(
+                                                    settings = state.settings,
+                                                    profile = state.activeProfile,
+                                                    onSave = { viewModel.updateSettings(it) }
+                                                )
+                                            }
+                                        }
+
+                                        AslenObsidianBottomBar(
+                                            selectedIndex = navIndex,
+                                            profile = state.activeProfile,
+                                            isDark = state.settings.darkTheme,
+                                            onSelect = { navIndex = it },
+                                            modifier = Modifier.align(Alignment.BottomCenter)
+                                        )
+                                    }
                                 }
-                            }
-
-                            AslenObsidianBottomBar(
-                                selectedIndex = navIndex,
-                                profile = state.activeProfile,
-                                isDark = state.settings.darkTheme,
-                                onSelect = { navIndex = it },
-                                modifier = Modifier.align(Alignment.BottomCenter)
-                            )
-                        }
-                    }
-
-                    SnackbarHost(
-                        hostState = snackbarHostState,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .navigationBarsPadding()
-                            .padding(
-                                start = 20.dp,
-                                end = 20.dp,
-                                bottom = if (activeResult != null) 92.dp else 98.dp
-                            )
-                    ) { data ->
-                        val snackShape = RoundedCornerShape(16.dp)
-                        Surface(
-                            shape = snackShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
-                            border = BorderStroke(
-                                width = 1.dp,
-                                brush = Brush.verticalGradient(
-                                    listOf(
-                                        Color.White.copy(alpha = if (state.settings.darkTheme) 0.22f else 0.7f),
-                                        AslenThemeTokens.semantic.hairlineBorderStrong
-                                    )
-                                )
-                            ),
-                            shadowElevation = 0.dp,
-                            tonalElevation = 0.dp
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(ScienceEmerald)
-                                )
-                                Text(
-                                    text = data.visuals.message,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
                             }
                         }
                     }
@@ -312,16 +359,46 @@ private fun AslenObsidianBottomBar(
 
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
+    val spatialTilt = LocalSpatialTilt.current
     val dockShape = remember { RoundedCornerShape(28.dp) }
-    val glassBg = if (isDark) Color(0xE6121216) else Color(0xE6FFFFFF)
+    val pedestalColor = if (isDark) Color(0xFF06070B) else Color(0xFFD1D5DB)
+    val glassBrush = remember(isDark) {
+        if (isDark) {
+            Brush.verticalGradient(
+                listOf(
+                    Color(0xF0232634),
+                    Color(0xEB14161F),
+                    Color(0xF00E1017)
+                )
+            )
+        } else {
+            Brush.verticalGradient(
+                listOf(
+                    Color(0xF5FFFFFF),
+                    Color(0xECF4F4F6)
+                )
+            )
+        }
+    }
     val rimBrush = remember(isDark) {
         Brush.verticalGradient(
             listOf(
-                if (isDark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.14f),
-                if (isDark) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.04f)
+                if (isDark) Color.White.copy(alpha = 0.28f) else Color.Black.copy(alpha = 0.14f),
+                if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.04f),
+                if (isDark) Color.Black.copy(alpha = 0.50f) else Color.Black.copy(alpha = 0.10f)
             )
         )
     }
+    val sheenCenter = (0.5f + spatialTilt.x * 0.30f).coerceIn(0.14f, 0.86f)
+    val sheenBrush = Brush.horizontalGradient(
+        colorStops = arrayOf(
+            0f to Color.Transparent,
+            (sheenCenter - 0.24f).coerceIn(0f, 1f) to Color.Transparent,
+            sheenCenter to Color.White.copy(alpha = if (isDark) 0.44f else 0.85f),
+            (sheenCenter + 0.24f).coerceIn(0f, 1f) to Color.Transparent,
+            1f to Color.Transparent
+        )
+    )
 
     Box(
         modifier = modifier
@@ -330,33 +407,43 @@ private fun AslenObsidianBottomBar(
             .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
+        // Outer 3D Extruded Pedestal Ledge (4.dp shaded bottom thickness + ambient drop shadow)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .graphicsLayer {
                     cameraDistance = 14f * density.density
+                    rotationY = spatialTilt.x * 2.2f
+                    rotationX = -spatialTilt.y * 1.4f
                 }
+                .shadow(
+                    elevation = 16.dp,
+                    shape = dockShape,
+                    ambientColor = Color.Black,
+                    spotColor = Color(0xCC000000),
+                    clip = false
+                )
                 .clip(dockShape)
-                .background(glassBg)
-                .border(width = 1.dp, brush = rimBrush, shape = dockShape)
+                .background(pedestalColor)
+                .padding(bottom = 4.dp)
         ) {
-            // Subtle top specular sheen line inside the pill dock curvature
+            // Raised Top Volumetric Glass Face
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(1.dp)
-                    .padding(horizontal = 24.dp)
-                    .align(Alignment.TopCenter)
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(
-                                Color.Transparent,
-                                Color.White.copy(alpha = if (isDark) 0.28f else 0.7f),
-                                Color.Transparent
-                            )
-                        )
-                    )
-            )
+                    .clip(dockShape)
+                    .background(glassBrush)
+                    .border(width = 1.5.dp, brush = rimBrush, shape = dockShape)
+            ) {
+                // Live LocalSpatialTilt top specular sheen line
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.5.dp)
+                        .padding(horizontal = 20.dp)
+                        .align(Alignment.TopCenter)
+                        .background(sheenBrush)
+                )
 
             Row(
                 modifier = Modifier
@@ -523,6 +610,7 @@ private fun AslenObsidianBottomBar(
                         }
                     }
                 }
+            }
             }
         }
     }
