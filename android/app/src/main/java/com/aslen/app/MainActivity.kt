@@ -10,6 +10,7 @@ import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -17,6 +18,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -26,15 +31,18 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -192,12 +200,27 @@ class MainActivity : ComponentActivity() {
                                 targetState = activeResult,
                                 modifier = Modifier.fillMaxSize(),
                                 transitionSpec = {
-                                    val springSpec = spring<Float>(
+                                    val slideSpring = spring<IntOffset>(
                                         dampingRatio = Spring.DampingRatioLowBouncy,
                                         stiffness = Spring.StiffnessMediumLow
                                     )
-                                    (scaleIn(initialScale = 0.95f, animationSpec = springSpec) + fadeIn(tween(220))) togetherWith
-                                        (scaleOut(targetScale = 1.03f, animationSpec = springSpec) + fadeOut(tween(150)))
+                                    val scaleSpring = spring<Float>(
+                                        dampingRatio = Spring.DampingRatioLowBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                    if (targetState != null) {
+                                        (slideInVertically(animationSpec = slideSpring) { it / 7 } +
+                                            scaleIn(initialScale = 0.94f, animationSpec = scaleSpring) +
+                                            fadeIn(tween(240))) togetherWith
+                                            (scaleOut(targetScale = 0.95f, animationSpec = scaleSpring) +
+                                                fadeOut(tween(180)))
+                                    } else {
+                                        (scaleIn(initialScale = 0.95f, animationSpec = scaleSpring) +
+                                            fadeIn(tween(220))) togetherWith
+                                            (slideOutVertically(animationSpec = slideSpring) { it / 7 } +
+                                                scaleOut(targetScale = 0.96f, animationSpec = scaleSpring) +
+                                                fadeOut(tween(180)))
+                                    }
                                 },
                                 contentKey = { it != null },
                                 label = "aslen_result_transition"
@@ -231,12 +254,21 @@ class MainActivity : ComponentActivity() {
                                             targetState = navIndex,
                                             modifier = Modifier.fillMaxSize(),
                                             transitionSpec = {
-                                                val springSpec = spring<Float>(
+                                                val dir = if (targetState > initialState) 1 else -1
+                                                val slideSpring = spring<IntOffset>(
                                                     dampingRatio = Spring.DampingRatioLowBouncy,
                                                     stiffness = Spring.StiffnessMediumLow
                                                 )
-                                                (scaleIn(initialScale = 0.96f, animationSpec = springSpec) + fadeIn(tween(220))) togetherWith
-                                                    (scaleOut(targetScale = 1.03f, animationSpec = springSpec) + fadeOut(tween(150)))
+                                                val scaleSpring = spring<Float>(
+                                                    dampingRatio = Spring.DampingRatioLowBouncy,
+                                                    stiffness = Spring.StiffnessMediumLow
+                                                )
+                                                (slideInHorizontally(animationSpec = slideSpring) { (it * 0.26f * dir).toInt() } +
+                                                    scaleIn(initialScale = 0.94f, animationSpec = scaleSpring) +
+                                                    fadeIn(tween(240))) togetherWith
+                                                    (slideOutHorizontally(animationSpec = slideSpring) { (-it * 0.18f * dir).toInt() } +
+                                                        scaleOut(targetScale = 0.96f, animationSpec = scaleSpring) +
+                                                        fadeOut(tween(170)))
                                             },
                                             label = "aslen_main_tab"
                                         ) { tab ->
@@ -347,65 +379,86 @@ private fun AslenTubikBottomBar(
             .padding(horizontal = 24.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
-        Row(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(dockShape)
                 .background(capsuleBg)
                 .border(width = 1.dp, color = capsuleBorder, shape = dockShape)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 8.dp, vertical = 8.dp)
         ) {
-            destinations.forEachIndexed { index, dest ->
-                val selected = selectedIndex == index
-                val interactionSource = remember { MutableInteractionSource() }
-                val isPressed by interactionSource.collectIsPressedAsState()
+            val slotWidth = maxWidth / destinations.size
+            val pillWidth = (slotWidth - 8.dp).coerceAtLeast(52.dp)
+            val indicatorOffsetX by animateDpAsState(
+                targetValue = slotWidth * selectedIndex + (slotWidth - pillWidth) / 2f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                ),
+                label = "tubik_dock_glide_x"
+            )
 
-                val scale by animateFloatAsState(
-                    targetValue = if (isPressed) 0.92f else 1f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioLowBouncy,
-                        stiffness = Spring.StiffnessMedium
-                    ),
-                    label = "tubik_dock_scale"
-                )
-                val pillBg by animateColorAsState(
-                    targetValue = if (selected) TubikIceBlue else Color.Transparent,
-                    animationSpec = tween(220),
-                    label = "tubik_dock_pill"
-                )
-                val iconTint by animateColorAsState(
-                    targetValue = if (selected) TubikInk else Color(0xFF9A9AA2),
-                    animationSpec = tween(220),
-                    label = "tubik_dock_icon"
-                )
+            // Gliding TubikIceBlue pill indicator
+            Box(
+                modifier = Modifier
+                    .offset(x = indicatorOffsetX)
+                    .width(pillWidth)
+                    .height(44.dp)
+                    .clip(activePillShape)
+                    .background(TubikIceBlue)
+            )
 
-                Box(
-                    modifier = Modifier
-                        .width(64.dp)
-                        .height(44.dp)
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                        }
-                        .clip(activePillShape)
-                        .background(pillBg)
-                        .clickable(
-                            interactionSource = interactionSource,
-                            indication = null
-                        ) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSelect(index)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                destinations.forEachIndexed { index, dest ->
+                    val selected = selectedIndex == index
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val isPressed by interactionSource.collectIsPressedAsState()
+
+                    val iconScale by animateFloatAsState(
+                        targetValue = when {
+                            isPressed -> 0.86f
+                            selected -> 1.12f
+                            else -> 0.96f
                         },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                        contentDescription = dest.label,
-                        tint = iconTint,
-                        modifier = Modifier.size(23.dp)
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioLowBouncy,
+                            stiffness = Spring.StiffnessMedium
+                        ),
+                        label = "tubik_dock_scale"
                     )
+                    val iconTint by animateColorAsState(
+                        targetValue = if (selected) TubikInk else Color(0xFF9A9AA2),
+                        animationSpec = tween(220),
+                        label = "tubik_dock_icon"
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .graphicsLayer {
+                                scaleX = iconScale
+                                scaleY = iconScale
+                            }
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null
+                            ) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelect(index)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                            contentDescription = dest.label,
+                            tint = iconTint,
+                            modifier = Modifier.size(23.dp)
+                        )
+                    }
                 }
             }
         }
