@@ -139,7 +139,9 @@ data class KaggleInsight(
     val mlCards: List<MlProblemCard> = emptyList(),
     val projectTitle: String = "",
     val projectRoadmap: List<DataScienceStep> = emptyList(),
-    val kaggleQueries: List<KaggleQueryExample> = emptyList()
+    val kaggleQueries: List<KaggleQueryExample> = emptyList(),
+    val datasetOverview: String = "",
+    val keyColumns: List<String> = emptyList()
 )
 
 @Serializable

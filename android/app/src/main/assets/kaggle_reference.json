@@ -1,6 +1,41 @@
 {
-  "version": "1.0",
+  "version": "2.0",
   "datasets": [
+    {
+      "id": "animals",
+      "domain": "Hayvanlar & Evcil Yaşam",
+      "slug": "aaronschlegel/austin-animal-center-shelter-intakes-and-outcomes",
+      "url": "https://www.kaggle.com/datasets/aaronschlegel/austin-animal-center-shelter-intakes-and-outcomes",
+      "recordCount": 80187,
+      "metricName": "Evcil Hayvan Bakım & Uyum Endeksi",
+      "unit": "puan",
+      "keywords": [
+        "cat", "dog", "kedi", "köpek", "bird", "kuş", "pet", "animal", "hayvan",
+        "evcil", "patili", "yavru", "paw", "fur", "mammal", "wildlife", "kitten",
+        "puppy", "feline", "canine", "fish", "balık", "rabbit", "tavşan", "turtle",
+        "kaplumbağa", "vet", "veteriner", "mama", "tüy", "pati", "whiskers", "bıyık",
+        "carnivore", "domestic", "tabby", "terrier", "retriever", "parrot", "papağan"
+      ],
+      "histogramBins": [6, 11, 19, 31, 48, 66, 74, 58, 39, 22],
+      "binLabels": ["0-10", "10-20", "20-30", "30-40", "40-50", "50-60", "60-70", "70-80", "80-90", "90+"],
+      "medianValue": 62.0,
+      "datasetOverview": "Austin Hayvan Merkezi'ne gelen kedi, köpek ve diğer evcil hayvanların tür, ırk, yaş, renk, sağlık durumu ve sahiplendirme süreçlerini bir araya getiren kapsamlı bir kayıt tablosudur. Hayvanların fiziksel özellikleri ile bakım süresi ve sahiplendirilme başarısı arasındaki ilişkileri modellemek için yapılandırılmıştır.",
+      "keyColumns": [
+        "animal_type",
+        "breed",
+        "color",
+        "age_upon_intake",
+        "intake_condition",
+        "outcome_type"
+      ],
+      "defaultMlProblem": {
+        "taskType": "Çok Sınıflı Sınıflandırma & Süre Tahmini",
+        "target": "outcome_type (Sahiplendirme / Transfer / İade)",
+        "features": ["animal_type", "breed", "age_upon_intake", "intake_condition"],
+        "suggestedModel": "CatBoost / LightGBM",
+        "evaluationMetric": "Macro F1 & ROC-AUC"
+      }
+    },
     {
       "id": "food",
       "domain": "Gıda & Etiket",
@@ -13,11 +48,22 @@
         "food", "drink", "beverage", "bottle", "snack", "package", "nutrition",
         "sugar", "şeker", "kalori", "enerji", "içindekiler", "içecek", "gıda",
         "etiket", "paket", "meyve", "ekmek", "süt", "çikolata", "bisküvi", "kola",
-        "bottle", "can", "cup", "ingredient", "kcal", "protein", "karbonhidrat"
+        "can", "ingredient", "kcal", "protein", "karbonhidrat", "yoğurt", "peynir",
+        "makarna", "atıştırmalık", "abur cubur", "yemek", "meal", "bakery", "grocery"
       ],
       "histogramBins": [12, 24, 38, 52, 68, 84, 71, 55, 34, 18],
       "binLabels": ["0-10", "10-20", "20-30", "30-40", "40-50", "50-60", "60-70", "70-80", "80-90", "90+"],
       "medianValue": 51.0,
+      "datasetOverview": "Dünya genelindeki paketli gıda ve içeceklerin 100 gram başına besin değerlerini, katkı maddesi sayısını ve Nutri-Score beslenme derecelerini içeren açık kaynaklı bir tablo veri setidir. İçerik etiketlerinden ürünün işlenmişlik düzeyini ve şeker/yağ yoğunluğu riskini kıyaslamak amacıyla kullanılır.",
+      "keyColumns": [
+        "product_name",
+        "categories_en",
+        "nutrition_grade_fr",
+        "sugars_100g",
+        "additives_n",
+        "fiber_100g",
+        "saturated-fat_100g"
+      ],
       "defaultMlProblem": {
         "taskType": "Anomali & Sınıflandırma",
         "target": "nutrition_grade (A–E)",
@@ -37,11 +83,21 @@
       "keywords": [
         "plant", "leaf", "flower", "tree", "houseplant", "foliage", "botany",
         "yaprak", "bitki", "çiçek", "saksı", "sararma", "kuruma", "toprak",
-        "ağaç", "dal", "kök", "garden", "vegetable", "fruit", "herb"
+        "ağaç", "dal", "kök", "garden", "vegetable", "fruit", "herb", "bahçe",
+        "fide", "kaktüs", "orkide", "monstera", "orman", "çimen", "doğa", "nature"
       ],
       "histogramBins": [45, 32, 18, 12, 9, 7, 6, 5, 4, 3],
       "binLabels": ["0-5%", "5-10%", "10-15%", "15-20%", "20-25%", "25-30%", "30-40%", "40-50%", "50-70%", "70%+"],
       "medianValue": 11.5,
+      "datasetOverview": "Farklı bitki türlerine ait sağlıklı ve hastalıklı 54 binden fazla yaprak fotoğrafını 38 sınıf altında toplayan standart bir bilgisayarla görü (CV) veri setidir. Yaprak yüzeyindeki kloroz, leke ve renk değişimlerini piksel tabanlı olarak analiz edip bitki stresini sınıflandırmak için kullanılır.",
+      "keyColumns": [
+        "image_path",
+        "plant_species",
+        "disease_label",
+        "is_healthy",
+        "green_pixel_ratio",
+        "chlorosis_yellow_ratio"
+      ],
       "defaultMlProblem": {
         "taskType": "Görüntü Sınıflandırma",
         "target": "leaf_health_class (38 sınıf)",
@@ -61,11 +117,21 @@
       "keywords": [
         "coffee", "espresso", "latte", "tea", "mug", "cup", "caffeine", "sleep",
         "kahve", "çay", "fincan", "kupa", "uyku", "kafein", "köpük", "enerji içeceği",
-        "yorgun", "gece", "sabah", "türk kahvesi"
+        "yorgun", "gece", "sabah", "türk kahvesi", "filtre kahve", "americano",
+        "cappuccino", "matcha", "uykusuzluk", "insomnia"
       ],
       "histogramBins": [8, 15, 29, 44, 58, 62, 48, 31, 17, 9],
       "binLabels": ["0-10", "10-20", "20-30", "30-40", "40-50", "50-60", "60-70", "70-80", "80-90", "90+"],
       "medianValue": 54.0,
+      "datasetOverview": "Günlük yaşam alışkanlıkları, uyku süresi, stres düzeyi, fiziksel aktivite ve uyku bozuklukları arasındaki ilişkiyi birey bazlı ölçen yapılandırılmış bir sağlık veri setidir. Kafein tüketimi ve stres gibi etkenlerin uyku kalitesi skoru üzerindeki ağırlığını regresyon modelleriyle incelemek için tasarlanmıştır.",
+      "keyColumns": [
+        "sleep_duration",
+        "quality_of_sleep",
+        "stress_level",
+        "physical_activity_level",
+        "daily_steps",
+        "sleep_disorder"
+      ],
       "defaultMlProblem": {
         "taskType": "Regresyon & Özellik Önemi",
         "target": "sleep_quality_score (1–10)",
@@ -85,11 +151,22 @@
       "keywords": [
         "cosmetics", "skincare", "lotion", "cream", "shampoo", "perfume", "serum",
         "kozmetik", "krem", "şampuan", "parfüm", "cilt", "sabun", "nemlendirici",
-        "güneş kremi", "spf", "paraben", "sülfat", "aqua", "glycerin", "bakım"
+        "güneş kremi", "spf", "paraben", "sülfat", "aqua", "glycerin", "bakım",
+        "makyaj", "ruj", "tonik", "peeling", "deodorant", "saç kremi", "makeup"
       ],
       "histogramBins": [10, 22, 35, 48, 41, 30, 21, 14, 9, 6],
       "binLabels": ["0-10", "10-20", "20-30", "30-40", "40-50", "50-60", "60-70", "70-80", "80-90", "90+"],
       "medianValue": 42.0,
+      "datasetOverview": "Cilt bakım ve kozmetik ürünlerinin marka, kategori, fiyat, kullanıcı puanı ve tam kimyasal bileşen (INCI) listelerini barındıran bir metin-tablo veri setidir. Ürün içeriklerinin kuru, yağlı veya hassas cilt tipleriyle uyumunu ve tahriş riskini NLP yöntemleriyle analiz etmek için kullanılır.",
+      "keyColumns": [
+        "Label",
+        "Brand",
+        "Name",
+        "Price",
+        "Rank",
+        "Ingredients",
+        "Sensitive"
+      ],
       "defaultMlProblem": {
         "taskType": "Çoklu Etiket Sınıflandırma & Öneri",
         "target": "skin_type_compatibility",
@@ -109,17 +186,315 @@
       "keywords": [
         "sky", "cloud", "sun", "rain", "weather", "sunset", "outdoor", "light",
         "gökyüzü", "bulut", "yağmur", "güneş", "hava", "fırtına", "sis", "ışık",
-        "trafik", "yol", "pencere", "gün batımı", "ay", "yıldız"
+        "gün batımı", "rüzgar", "kar", "snow", "storm", "fog", "rainbow", "gökkuşağı",
+        "sıcaklık", "iklim", "climate", "atmosphere"
       ],
       "histogramBins": [14, 21, 33, 49, 64, 59, 43, 28, 19, 11],
       "binLabels": ["0-10", "10-20", "20-30", "30-40", "40-50", "50-60", "60-70", "70-80", "80-90", "90+"],
       "medianValue": 52.0,
+      "datasetOverview": "Saatlik sıcaklık, hissedilen sıcaklık, bağıl nem, rüzgar hızı, görüş mesafesi ve atmosfer basıncını on yıllık zaman serisi halinde kaydeden meteoroloji veri setidir. Hava koşullarındaki değişimleri, görüş kalitesini ve mevsimsel anomali desenlerini incelemek için temel referans sunar.",
+      "keyColumns": [
+        "Formatted Date",
+        "Summary",
+        "Temperature (C)",
+        "Humidity",
+        "Wind Speed (km/h)",
+        "Visibility (km)",
+        "Pressure (millibars)"
+      ],
       "defaultMlProblem": {
         "taskType": "Zaman Serisi & Hipotez Testi",
         "target": "visibility_and_delay_index",
         "features": ["sky_brightness", "humidity", "precipitation_mm", "hour_of_day"],
         "suggestedModel": "LightGBM + Mann-Whitney U Testi",
         "evaluationMetric": "MAE & p-değeri"
+      }
+    },
+    {
+      "id": "tech",
+      "domain": "Elektronik & Teknoloji",
+      "slug": "pratikbarua/laptop-price-prediction-dataset",
+      "url": "https://www.kaggle.com/datasets/pratikbarua/laptop-price-prediction-dataset",
+      "recordCount": 1303,
+      "metricName": "Donanım Performans & Verimlilik Endeksi",
+      "unit": "puan",
+      "keywords": [
+        "laptop", "phone", "telefon", "bilgisayar", "ekran", "kablo", "pil",
+        "batarya", "cpu", "gpu", "ram", "ssd", "fan", "elektronik", "cihaz",
+        "klavye", "mouse", "fare", "charger", "şarj", "adaptör", "tablet",
+        "monitör", "kulaklık", "headphone", "keyboard", "computer", "hardware",
+        "software", "wifi", "router", "televizyon", "screen", "battery", "electronics"
+      ],
+      "histogramBins": [9, 17, 28, 42, 56, 61, 49, 34, 21, 13],
+      "binLabels": ["0-10", "10-20", "20-30", "30-40", "40-50", "50-60", "60-70", "70-80", "80-90", "90+"],
+      "medianValue": 53.0,
+      "datasetOverview": "Taşınabilir bilgisayar ve elektronik donanım modellerinin işlemci, bellek, depolama, ekran çözünürlüğü, ağırlık ve fiyat özelliklerini yapılandırılmış sütunlarda toplar. Donanım bileşenlerinin performans-fiyat dengesine ve enerji verimliliğine etkisini regresyon modelleriyle ölçmek için kullanılır.",
+      "keyColumns": [
+        "Company",
+        "TypeName",
+        "Inches",
+        "Ram",
+        "Cpu",
+        "Gpu",
+        "Weight",
+        "Price"
+      ],
+      "defaultMlProblem": {
+        "taskType": "Regresyon & Özellik Önemi",
+        "target": "hardware_value_index",
+        "features": ["ram_gb", "cpu_tier", "gpu_tier", "screen_ppi", "weight_kg"],
+        "suggestedModel": "LightGBM / XGBoost Regressor",
+        "evaluationMetric": "RMSE & R²"
+      }
+    },
+    {
+      "id": "vehicles",
+      "domain": "Araçlar & Ulaşım",
+      "slug": "nehalbirla/vehicle-dataset-from-cardekho",
+      "url": "https://www.kaggle.com/datasets/nehalbirla/vehicle-dataset-from-cardekho",
+      "recordCount": 8128,
+      "metricName": "Araç Verimlilik & Bakım Skoru",
+      "unit": "puan",
+      "keywords": [
+        "car", "araba", "araç", "motor", "lastik", "tire", "trafik", "traffic",
+        "otobüs", "bus", "bisiklet", "bicycle", "motosiklet", "motorcycle",
+        "yakıt", "fuel", "benzin", "dizel", "elektrikli", "dashboard", "gösterge",
+        "direksiyon", "fren", "far", "wheel", "vehicle", "truck", "kamyon", "tren",
+        "uçak", "otomobil", "egzoz", "vites", "akü"
+      ],
+      "histogramBins": [11, 19, 32, 46, 59, 63, 47, 30, 18, 10],
+      "binLabels": ["0-10", "10-20", "20-30", "30-40", "40-50", "50-60", "60-70", "70-80", "80-90", "90+"],
+      "medianValue": 52.5,
+      "datasetOverview": "Farklı model yıllarına ait binek ve ticari araçların kilometre, yakıt tipi, vites, motor hacmi, yakıt tüketimi ve piyasa değeri kayıtlarını içeren kapsamlı bir otomotiv veri setidir. Araç yaşı ve kullanım yoğunluğunun değer kaybı, yakıt verimliliği ve bakım ihtiyacı üzerindeki etkisini analiz etmek için uygundur.",
+      "keyColumns": [
+        "name",
+        "year",
+        "selling_price",
+        "km_driven",
+        "fuel",
+        "transmission",
+        "mileage",
+        "engine"
+      ],
+      "defaultMlProblem": {
+        "taskType": "Regresyon & Değerleme",
+        "target": "selling_price / efficiency_score",
+        "features": ["year", "km_driven", "fuel", "transmission", "engine_cc"],
+        "suggestedModel": "CatBoost Regressor + SHAP",
+        "evaluationMetric": "MAE & R²"
+      }
+    },
+    {
+      "id": "health",
+      "domain": "Sağlık & Yaşam",
+      "slug": "fedesoriano/heart-failure-prediction",
+      "url": "https://www.kaggle.com/datasets/fedesoriano/heart-failure-prediction",
+      "recordCount": 918,
+      "metricName": "Sağlık & Yaşam Risk Göstergesi",
+      "unit": "puan",
+      "keywords": [
+        "sağlık", "ilaç", "vitamin", "tansiyon", "kalp", "nabız", "baş ağrısı",
+        "ateş", "doktor", "reçete", "medicine", "pill", "health", "şurup", "ağrı",
+        "öksürük", "alerji", "kolesterol", "termometre", "yara", "bandaj", "eczane",
+        "pharmacy", "symptom", "blood", "heart", "stetoskop", "hastane", "klinik",
+        "medical", "capsule", "kapsül"
+      ],
+      "histogramBins": [15, 25, 38, 49, 54, 46, 35, 24, 16, 11],
+      "binLabels": ["0-10", "10-20", "20-30", "30-40", "40-50", "50-60", "60-70", "70-80", "80-90", "90+"],
+      "medianValue": 47.0,
+      "datasetOverview": "Beş farklı klinik kohorttan birleştirilen yaş, dinlenme kan basıncı, kolesterol, açlık kan şekeri ve maksimum kalp hızı gibi 11 temel biyobelirteci içeren bir tıp veri setidir. Kardiyovasküler risk faktörlerinin istatistiksel ağırlığını ve erken uyarı eşiklerini modellemek için kullanılır.",
+      "keyColumns": [
+        "Age",
+        "RestingBP",
+        "Cholesterol",
+        "FastingBS",
+        "MaxHR",
+        "ExerciseAngina",
+        "HeartDisease"
+      ],
+      "defaultMlProblem": {
+        "taskType": "İkili Sınıflandırma & Risk Skorlama",
+        "target": "HeartDisease (0 / 1)",
+        "features": ["Age", "RestingBP", "Cholesterol", "MaxHR", "Oldpeak"],
+        "suggestedModel": "Logistic Regression + LightGBM",
+        "evaluationMetric": "ROC-AUC & Recall"
+      }
+    },
+    {
+      "id": "home_architecture",
+      "domain": "Ev, Eşya & Mimari",
+      "slug": "shree1992/housedata",
+      "url": "https://www.kaggle.com/datasets/shree1992/housedata",
+      "recordCount": 4600,
+      "metricName": "Yaşam Alanı Konfor & Yapı Endeksi",
+      "unit": "puan",
+      "keywords": [
+        "ev", "oda", "mobilya", "duvar", "nem", "küf", "cam", "pencere", "kombi",
+        "mutfak", "temizlik", "leke", "ahşap", "masa", "sandalye", "koltuk", "halı",
+        "perde", "banyo", "lavabo", "musluk", "tesisat", "boya", "tavan", "zemin",
+        "kapı", "furniture", "room", "house", "home", "interior", "kitchen", "wood",
+        "table", "chair", "couch", "wall", "floor", "window", "door", "lamp", "lamba"
+      ],
+      "histogramBins": [8, 16, 27, 41, 58, 65, 52, 36, 22, 12],
+      "binLabels": ["0-10", "10-20", "20-30", "30-40", "40-50", "50-60", "60-70", "70-80", "80-90", "90+"],
+      "medianValue": 55.0,
+      "datasetOverview": "Konutların metrekare, oda sayısı, kat planı, yapı yaşı, yenileme yılı ve genel bakım durumunu bir araya getiren mimari ve emlak veri setidir. İç mekan özellikleri ile yaşam alanı kalitesi, bakım ihtiyacı ve yapısal değer arasındaki ilişkileri nicel olarak ölçer.",
+      "keyColumns": [
+        "bedrooms",
+        "bathrooms",
+        "sqft_living",
+        "floors",
+        "condition",
+        "yr_built",
+        "yr_renovated",
+        "price"
+      ],
+      "defaultMlProblem": {
+        "taskType": "Regresyon & Yapı Durum Analizi",
+        "target": "condition_and_value_score",
+        "features": ["sqft_living", "condition", "yr_built", "yr_renovated", "floors"],
+        "suggestedModel": "Random Forest / LightGBM",
+        "evaluationMetric": "MAE & R²"
+      }
+    },
+    {
+      "id": "books_text",
+      "domain": "Kitap, Belge & Metin",
+      "slug": "jealousleopard/goodreadsbooks",
+      "url": "https://www.kaggle.com/datasets/jealousleopard/goodreadsbooks",
+      "recordCount": 11127,
+      "metricName": "Okunabilirlik & İçerik Yoğunluğu Skoru",
+      "unit": "puan",
+      "keywords": [
+        "kitap", "metin", "yazı", "makale", "gazete", "belge", "fatura", "not",
+        "defter", "ders", "sınav", "roman", "sayfa", "kütüphane", "kalem", "book",
+        "document", "paper", "text", "page", "reading", "article", "receipt",
+        "invoice", "notebook", "pen", "library", "study", "exam", "dergi", "magazine"
+      ],
+      "histogramBins": [7, 14, 24, 39, 55, 67, 58, 40, 23, 12],
+      "binLabels": ["0-10", "10-20", "20-30", "30-40", "40-50", "50-60", "60-70", "70-80", "80-90", "90+"],
+      "medianValue": 56.0,
+      "datasetOverview": "Goodreads kataloğundan derlenen on bir binden fazla kitabın sayfa sayısı, dil kodu, yazar, yayınevi, ortalama okuyucu puanı ve yorum sayısını barındıran bir yayın veri setidir. Metin uzunluğu, içerik yoğunluğu ve okur etkileşimi arasındaki kalıpları keşfetmek için kullanılır.",
+      "keyColumns": [
+        "title",
+        "authors",
+        "average_rating",
+        "num_pages",
+        "ratings_count",
+        "text_reviews_count",
+        "language_code"
+      ],
+      "defaultMlProblem": {
+        "taskType": "Metin Analizi & Regresyon",
+        "target": "average_rating / engagement_score",
+        "features": ["num_pages", "ratings_count", "text_reviews_count", "language_code"],
+        "suggestedModel": "TF-IDF + Ridge / LightGBM",
+        "evaluationMetric": "RMSE & Spearman Korelasyonu"
+      }
+    },
+    {
+      "id": "sports_fitness",
+      "domain": "Spor & Egzersiz",
+      "slug": "aroojanwarkhan/fitness-data-trends",
+      "url": "https://www.kaggle.com/datasets/aroojanwarkhan/fitness-data-trends",
+      "recordCount": 2500,
+      "metricName": "Aktivite & Kondisyon Yoğunluğu Skoru",
+      "unit": "puan",
+      "keywords": [
+        "spor", "koşu", "yürüyüş", "ağırlık", "kas", "antrenman", "futbol",
+        "basketbol", "egzersiz", "fitness", "gym", "workout", "running", "jogging",
+        "yoga", "pilates", "yüzme", "swimming", "dambıl", "dumbbell", "kalori yakma",
+        "adım", "step", "marathon", "athlete", "sport", "exercise", "tenis", "voleybol"
+      ],
+      "histogramBins": [9, 16, 28, 43, 57, 64, 51, 35, 22, 13],
+      "binLabels": ["0-10", "10-20", "20-30", "30-40", "40-50", "50-60", "60-70", "70-80", "80-90", "90+"],
+      "medianValue": 54.0,
+      "datasetOverview": "Günlük adım sayısı, aktif dakika, yakılan kalori, egzersiz türü ve kalp atım hızı trendlerini takip eden giyilebilir cihaz ve spor performansı veri setidir. Egzersiz yoğunluğu ile enerji harcaması ve toparlanma dengesini zaman serisi veya regresyon modelleriyle incelemek için uygundur.",
+      "keyColumns": [
+        "activity_type",
+        "duration_minutes",
+        "calories_burned",
+        "steps",
+        "avg_heart_rate",
+        "intensity_level"
+      ],
+      "defaultMlProblem": {
+        "taskType": "Regresyon & Aktivite Sınıflandırma",
+        "target": "calories_burned / intensity_level",
+        "features": ["duration_minutes", "steps", "avg_heart_rate", "activity_type"],
+        "suggestedModel": "Gradient Boosting / LightGBM",
+        "evaluationMetric": "MAE & R²"
+      }
+    },
+    {
+      "id": "fashion",
+      "domain": "Giyim & Tekstil",
+      "slug": "paramaggarwal/fashion-product-images-small",
+      "url": "https://www.kaggle.com/datasets/paramaggarwal/fashion-product-images-small",
+      "recordCount": 44446,
+      "metricName": "Kumaş Dayanıklılık & Bakım Endeksi",
+      "unit": "puan",
+      "keywords": [
+        "kıyafet", "kumaş", "pamuk", "polyester", "ayakkabı", "yıkama", "çamaşır",
+        "gömlek", "ceket", "pantolon", "elbise", "tişört", "kazak", "mont", "yün",
+        "ipek", "kot", "denim", "çanta", "saat", "gözlük", "clothing", "textile",
+        "shoe", "fabric", "shirt", "jacket", "dress", "jeans", "sneaker", "fashion",
+        "apparel", "cotton", "wool", "outerwear", "footwear"
+      ],
+      "histogramBins": [10, 18, 30, 44, 59, 62, 48, 33, 20, 11],
+      "binLabels": ["0-10", "10-20", "20-30", "30-40", "40-50", "50-60", "60-70", "70-80", "80-90", "90+"],
+      "medianValue": 52.0,
+      "datasetOverview": "Kırk dört binden fazla giyim ve aksesuar ürününün görsellerini kategori, mevsim, ana renk, kullanım alanı ve kumaş/tarz etiketleriyle eşleştiren çok modlu bir moda veri setidir. Görsel özniteliklerden ürün sınıflandırması, renk uyumu ve bakım/kullanım gruplaması yapmak için kullanılır.",
+      "keyColumns": [
+        "gender",
+        "masterCategory",
+        "subCategory",
+        "articleType",
+        "baseColour",
+        "season",
+        "usage"
+      ],
+      "defaultMlProblem": {
+        "taskType": "Çoklu Görev Görüntü & Kategori Sınıflandırma",
+        "target": "articleType & season",
+        "features": ["baseColour", "masterCategory", "usage", "image_embedding"],
+        "suggestedModel": "MobileNetV3 / EfficientNet + CatBoost",
+        "evaluationMetric": "Top-1 Accuracy & Macro F1"
+      }
+    },
+    {
+      "id": "astronomy",
+      "domain": "Uzay & Astronomi",
+      "slug": "deepu1109/star-dataset",
+      "url": "https://www.kaggle.com/datasets/deepu1109/star-dataset",
+      "recordCount": 240,
+      "metricName": "Göksel Parlaklık & Spektral Endeks",
+      "unit": "puan",
+      "keywords": [
+        "uzay", "yıldız", "gezegen", "ay", "güneş sistemi", "teleskop", "galaksi",
+        "meteor", "kuyruklu yıldız", "tutulma", "evren", "astronot", "uydu", "mars",
+        "jüpiter", "satürn", "space", "star", "planet", "moon", "astronomy", "galaxy",
+        "telescope", "cosmos", "nebula", "comet", "orbit", "universe", "astrophysics"
+      ],
+      "histogramBins": [12, 18, 26, 37, 48, 52, 44, 34, 24, 15],
+      "binLabels": ["0-10", "10-20", "20-30", "30-40", "40-50", "50-60", "60-70", "70-80", "80-90", "90+"],
+      "medianValue": 51.0,
+      "datasetOverview": "Yıldızların yüzey sıcaklığı (Kelvin), bağıl parlaklık, yarıçap, mutlak kadir, renk ve spektral sınıf (OBAFGKM) ölçümlerini Hertzsprung-Russell diyagramı mantığıyla sunan bir astrofizik veri setidir. Gök cisimlerinin fiziksel ölçümlerinden yıldız evrim türünü sınıflandırmak için kullanılır.",
+      "keyColumns": [
+        "Temperature (K)",
+        "Luminosity(L/Lo)",
+        "Radius(R/Ro)",
+        "Absolute magnitude(Mv)",
+        "Star type",
+        "Star color",
+        "Spectral Class"
+      ],
+      "defaultMlProblem": {
+        "taskType": "Çok Sınıflı Fiziksel Sınıflandırma",
+        "target": "Star type (0–5: Kahverengi Cüce → Süperdev)",
+        "features": ["Temperature (K)", "Luminosity(L/Lo)", "Radius(R/Ro)", "Absolute magnitude(Mv)"],
+        "suggestedModel": "Random Forest / SVM (RBF)",
+        "evaluationMetric": "Macro F1 & Confusion Matrix"
       }
     }
   ]

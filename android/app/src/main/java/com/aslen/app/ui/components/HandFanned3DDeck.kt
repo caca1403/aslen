@@ -47,11 +47,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -228,11 +231,34 @@ fun <T> HandFanned3DDeck(
                             alpha = al
                         }
                     }
+                    .shadow(
+                        elevation = if (isFront) 16.dp else 10.dp,
+                        shape = cardShape,
+                        ambientColor = Color.Black,
+                        spotColor = Color(0xCC000000),
+                        clip = false
+                    )
                     .clip(cardShape)
-                    .background(SurfaceCard)
+                    .background(
+                        if (isFront) {
+                            Brush.verticalGradient(
+                                listOf(Color(0xFF2B2F40), Color(0xFF1A1D28), Color(0xFF12141D))
+                            )
+                        } else {
+                            Brush.verticalGradient(
+                                listOf(Color(0xFF232634), Color(0xFF14161F), Color(0xFF0E1017))
+                            )
+                        }
+                    )
                     .border(
-                        width = 1.dp,
-                        color = if (isFront) HairlineBorderStrong else HairlineBorder,
+                        width = 1.5.dp,
+                        brush = Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0.0f to Color.White.copy(alpha = if (isFront) 0.28f else 0.18f),
+                                0.48f to Color.White.copy(alpha = if (isFront) 0.08f else 0.05f),
+                                1.0f to Color.Black.copy(alpha = 0.50f)
+                            )
+                        ),
                         shape = cardShape
                     )
                     .let { base ->
@@ -446,79 +472,68 @@ private fun DeckControlStrip(
             onClick = onPrevious
         )
 
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = counterText,
-                    style = MaterialTheme.typography.labelMedium.tabular(),
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+            Text(
+                text = counterText,
+                style = MaterialTheme.typography.labelMedium.tabular(),
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
 
-                if (totalCount <= 8) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        repeat(totalCount) { idx ->
-                            val isActive = idx == currentIndex
-                            val pillWidth by animateDpAsState(
-                                targetValue = if (isActive) 18.dp else 6.dp,
-                                animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                                    stiffness = Spring.StiffnessMedium
-                                ),
-                                label = "deck_dot_w"
-                            )
-                            val pillColor by animateColorAsState(
-                                targetValue = if (isActive) {
-                                    MaterialTheme.colorScheme.onSurface
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.32f)
-                                },
-                                animationSpec = tween(220),
-                                label = "deck_dot_c"
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .width(pillWidth)
-                                    .height(5.dp)
-                                    .clip(CircleShape)
-                                    .background(pillColor)
-                            )
-                        }
-                    }
-                } else {
-                    val progress = (currentIndex + 1).toFloat() / totalCount.coerceAtLeast(1).toFloat()
-                    Box(
-                        modifier = Modifier
-                            .width(56.dp)
-                            .height(4.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                    ) {
+            if (totalCount <= 8) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    repeat(totalCount) { idx ->
+                        val isActive = idx == currentIndex
+                        val pillWidth by animateDpAsState(
+                            targetValue = if (isActive) 18.dp else 6.dp,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMedium
+                            ),
+                            label = "deck_dot_w"
+                        )
+                        val pillColor by animateColorAsState(
+                            targetValue = if (isActive) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.32f)
+                            },
+                            animationSpec = tween(220),
+                            label = "deck_dot_c"
+                        )
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth(progress.coerceIn(0.1f, 1f))
-                                .height(4.dp)
+                                .width(pillWidth)
+                                .height(5.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.onSurface)
+                                .background(pillColor)
                         )
                     }
                 }
+            } else {
+                val progress = (currentIndex + 1).toFloat() / totalCount.coerceAtLeast(1).toFloat()
+                Box(
+                    modifier = Modifier
+                        .width(56.dp)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progress.coerceIn(0.1f, 1f))
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.onSurface)
+                    )
+                }
             }
-
-            Text(
-                text = if (totalCount > 1) "Kaydır · Dokun" else "Dokun",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
-            )
         }
 
         DeckNavMicroButton(
@@ -537,10 +552,31 @@ private fun DeckNavMicroButton(
     enabled: Boolean,
     onClick: () -> Unit
 ) {
-    val borderCol = if (enabled) {
-        AslenThemeTokens.semantic.hairlineBorderStrong
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val rimBrush = if (isDark) {
+        Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to Color.White.copy(alpha = if (enabled) 0.28f else 0.10f),
+                0.5f to Color.White.copy(alpha = if (enabled) 0.08f else 0.03f),
+                1.0f to Color.Black.copy(alpha = 0.50f)
+            )
+        )
     } else {
-        AslenThemeTokens.semantic.hairlineBorder
+        val borderCol = if (enabled) {
+            AslenThemeTokens.semantic.hairlineBorderStrong
+        } else {
+            AslenThemeTokens.semantic.hairlineBorder
+        }
+        Brush.verticalGradient(listOf(borderCol, borderCol))
+    }
+    val fillBrush = if (isDark) {
+        Brush.verticalGradient(
+            listOf(Color(0xFF282C3C), Color(0xFF171923), Color(0xFF101219))
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(Color(0xFFFFFFFF), Color(0xFFF0F1F5))
+        )
     }
     val tintCol = if (enabled) {
         MaterialTheme.colorScheme.onSurface
@@ -551,6 +587,13 @@ private fun DeckNavMicroButton(
     Surface(
         modifier = Modifier
             .size(38.dp)
+            .shadow(
+                elevation = if (enabled && isDark) 8.dp else 0.dp,
+                shape = CircleShape,
+                ambientColor = Color.Black,
+                spotColor = Color(0xCC000000),
+                clip = false
+            )
             .clip(CircleShape)
             .pressScaleHaptic(enabled = enabled, onClick = onClick)
             .semantics {
@@ -558,10 +601,13 @@ private fun DeckNavMicroButton(
                 this.role = Role.Button
             },
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, borderCol)
+        color = Color.Transparent,
+        border = BorderStroke(1.25.dp, rimBrush)
     ) {
-        Box(contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier.background(fillBrush),
+            contentAlignment = Alignment.Center
+        ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
@@ -573,8 +619,9 @@ private fun DeckNavMicroButton(
 }
 
 /**
- * Reusable Obsidian 3D spatial card with subtle press/touch-reactive perspective tilt
- * (`cameraDistance = 14f * density`) and a luminous top-edge specular highlight.
+ * Reusable Obsidian 3D sculpted spatial card with ambient drop shadow, 3-stop top-lit
+ * volumetric gradient, 1.5dp beveled rim border, subtle press/touch-reactive perspective tilt
+ * (`cameraDistance = 14f * density`), and a luminous top-edge specular highlight.
  * All rapid tilt transforms execute strictly in the draw phase via [graphicsLayer].
  */
 @Composable
@@ -592,17 +639,52 @@ fun Spatial3DCard(
     val densityPx = LocalDensity.current.density
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
     val tiltX = remember { Animatable(0f) }
     val tiltY = remember { Animatable(0f) }
     val pressScale = remember { Animatable(1f) }
 
-    val rimBrush = remember(borderColor, specularAlpha) {
+    val bodyBrush = remember(containerColor, isDark) {
+        when {
+            containerColor == SurfaceCard && isDark -> Brush.verticalGradient(
+                listOf(Color(0xFF232634), Color(0xFF14161F), Color(0xFF0E1017))
+            )
+            isDark -> Brush.verticalGradient(
+                listOf(
+                    lerp(containerColor, Color.White, 0.11f),
+                    containerColor,
+                    lerp(containerColor, Color.Black, 0.30f)
+                )
+            )
+            else -> Brush.verticalGradient(
+                listOf(
+                    lerp(containerColor, Color.White, 0.28f),
+                    containerColor,
+                    lerp(containerColor, Color.Black, 0.05f)
+                )
+            )
+        }
+    }
+
+    val rimBrush = remember(borderColor, specularAlpha, isDark) {
+        val topRim = when {
+            borderColor == HairlineBorder || borderColor == HairlineBorderStrong ->
+                Color.White.copy(alpha = specularAlpha.coerceAtLeast(0.28f))
+            else -> lerp(borderColor, Color.White, 0.34f).copy(
+                alpha = (borderColor.alpha * 1.15f).coerceIn(0.28f, 0.78f)
+            )
+        }
+        val midRim = when {
+            borderColor == HairlineBorder || borderColor == HairlineBorderStrong ->
+                Color.White.copy(alpha = 0.08f)
+            else -> borderColor.copy(alpha = (borderColor.alpha * 0.72f).coerceAtLeast(0.08f))
+        }
         Brush.verticalGradient(
             colorStops = arrayOf(
-                0.0f to Color.White.copy(alpha = specularAlpha),
-                0.35f to borderColor,
-                1.0f to borderColor.copy(alpha = (borderColor.alpha * 0.55f).coerceAtLeast(0.04f))
+                0.0f to topRim,
+                0.48f to midRim,
+                1.0f to Color.Black.copy(alpha = if (isDark) 0.50f else 0.16f)
             )
         )
     }
@@ -616,9 +698,16 @@ fun Spatial3DCard(
                 scaleX = pressScale.value
                 scaleY = pressScale.value
             }
+            .shadow(
+                elevation = if (isDark) 14.dp else 8.dp,
+                shape = shape,
+                ambientColor = if (isDark) Color.Black else Color.Black.copy(alpha = 0.22f),
+                spotColor = if (isDark) Color(0xCC000000) else Color.Black.copy(alpha = 0.28f),
+                clip = false
+            )
             .clip(shape)
-            .background(containerColor)
-            .border(width = 1.dp, brush = rimBrush, shape = shape)
+            .background(bodyBrush)
+            .border(width = 1.5.dp, brush = rimBrush, shape = shape)
             .drawWithContent {
                 drawContent()
                 // Crisp top-edge specular highlight line for tactile glass depth.

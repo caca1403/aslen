@@ -24,9 +24,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -37,7 +39,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.NorthEast
@@ -89,7 +90,6 @@ import com.aslen.app.ui.components.QuickApiSettingsSheet
 import com.aslen.app.ui.components.pressScaleHaptic
 import com.aslen.app.ui.theme.AslenSpacing
 import com.aslen.app.ui.theme.AslenThemeTokens
-import com.aslen.app.ui.theme.KaggleIceBlue
 import com.aslen.app.ui.theme.ScienceEmerald
 import com.aslen.app.ui.theme.SurfaceCard
 import com.aslen.app.ui.theme.WarningAmber
@@ -159,25 +159,25 @@ fun ExploreScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(312.dp)
+                    .defaultMinSize(minHeight = 324.dp)
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.aslen_hero_3d),
                     contentDescription = "Aslen görsel keşif kapağı",
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.matchParentSize()
                 )
-                // Top scrim for crisp wordmark + status bar legibility
+                // Top dark gradient scrim for crisp wordmark + status bar legibility
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(132.dp)
+                        .height(140.dp)
                         .align(Alignment.TopCenter)
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    Color.Black.copy(alpha = 0.68f),
-                                    Color.Black.copy(alpha = 0.24f),
+                                    Color(0xE609090B),
+                                    Color(0x6609090B),
                                     Color.Transparent
                                 )
                             )
@@ -200,103 +200,108 @@ fun ExploreScreen(
                         )
                 )
 
-                // Minimal Top Overlay Row (Zero bulky TopAppBar)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = AslenSpacing.screenHorizontal, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                // Structured vertical layout guarantees top row & hero copy never collide
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.SpaceBetween
                 ) {
+                    // Minimal Top Overlay Row (Zero bulky TopAppBar)
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(top = 12.dp, start = 20.dp, end = 20.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "ASLEN",
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                letterSpacing = 3.sp,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = Color(0xFFFAFAFA)
-                        )
-                        // Subtle live engine indicator (1 tap opens QuickApiSettingsSheet)
-                        Surface(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .pressScaleHaptic { showQuickApiSheet = true },
-                            shape = CircleShape,
-                            color = Color(0x99121216),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            Text(
+                                text = "ASLEN",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    letterSpacing = 3.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = Color(0xFFFAFAFA)
+                            )
+                            // Subtle live engine indicator (1 tap opens QuickApiSettingsSheet)
+                            Surface(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .pressScaleHaptic { showQuickApiSheet = true },
+                                shape = CircleShape,
+                                color = Color(0x99121216),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(if (hasRemoteEngine) ScienceEmerald else WarningAmber)
-                                )
-                                Text(
-                                    text = if (hasRemoteEngine) "Gemini API" else "Yerel",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                    color = Color(0xFFFAFAFA).copy(alpha = 0.92f),
-                                    maxLines = 1
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(if (hasRemoteEngine) ScienceEmerald else WarningAmber)
+                                    )
+                                    Text(
+                                        text = if (hasRemoteEngine) "Gemini API" else "Yerel",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                        color = Color(0xFFFAFAFA).copy(alpha = 0.92f),
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
+
+                        AslenIconPillButton(
+                            icon = Icons.Rounded.Key,
+                            contentDescription = "Gemini API ve Worker ayarları",
+                            onClick = { showQuickApiSheet = true },
+                            tint = Color(0xFFFAFAFA),
+                            containerColor = Color(0x99121216),
+                            borderColor = Color.White.copy(alpha = 0.16f)
+                        )
                     }
 
-                    AslenIconPillButton(
-                        icon = Icons.Rounded.Key,
-                        contentDescription = "Gemini API ve Worker ayarları",
-                        onClick = { showQuickApiSheet = true },
-                        tint = Color(0xFFFAFAFA),
-                        containerColor = Color(0x99121216),
-                        borderColor = Color.White.copy(alpha = 0.16f)
-                    )
-                }
+                    Spacer(Modifier.height(84.dp))
 
-                // Bottom Editorial Title Overlay
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .fillMaxWidth()
-                        .padding(horizontal = AslenSpacing.screenHorizontal)
-                        .padding(bottom = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = "GÖRSEL BİLİM & DOĞRULAMA",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ScienceEmerald
-                    )
-                    Text(
-                        text = "Her şeyin aslı,\ntek karede.",
-                        style = MaterialTheme.typography.displaySmall,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
+                    // Bottom Editorial Title Overlay (age-adaptive headline & subtitle)
                     AnimatedContent(
                         targetState = state.activeProfile,
                         transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(150)) },
-                        label = "hero_subtitle"
+                        label = "hero_copy",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = AslenSpacing.screenHorizontal)
+                            .padding(bottom = 8.dp)
                     ) { profile ->
-                        Text(
-                            text = when (profile) {
-                                UserProfile.CHILD -> "Bir resim çek veya merakını yaz; hikâye gibi anlatalım."
-                                UserProfile.ELDER_60 -> "Fotoğraf çekin ya da sorunuzu yazın; büyük ve sesli okuyalım."
-                                UserProfile.QUICK_20S -> "Fotoğraf veya iddia ver; 20 saniyede net özet al."
-                                UserProfile.DEEP_SCIENCE -> "Cihaz içi ölçüm, Kaggle dağılımı ve kaynaklı mekanizma."
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        val (headline, subtitle) = when (profile) {
+                            UserProfile.CHILD -> "Etrafını keşfet,\nnedenini öğren." to
+                                "Merak ettiğin bir şeyin fotoğrafını çek veya sor, senin için hikayeyle anlatayım."
+                            UserProfile.ELDER_60 -> "Fotoğraf çek,\nsesli anlatayım." to
+                                "Yazı yazmadan kamerayı tut, sade ve büyük yazıyla dinle."
+                            UserProfile.QUICK_20S -> "Her şeyin aslı,\ntek karede." to
+                                "Fotoğraf çek veya sor, 20 saniyede net cevabı ve adımları al."
+                            UserProfile.DEEP_SCIENCE -> "Her şeyin aslı,\ntek karede." to
+                                "Bilimsel mekanizma, gerçek Kaggle verisi ve kaynaklı analiz."
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = headline,
+                                style = MaterialTheme.typography.displaySmall,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -462,51 +467,16 @@ fun ExploreScreen(
                             }
                         }
 
-                        // 4) Tactile 3D Hand-Fanned Discovery Card Deck
+                        // 4) Discovery Sample Cards
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Row(
+                            Text(
+                                text = "Hemen Dene",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onBackground,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = AslenSpacing.screenHorizontal),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.Bottom
-                            ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        text = "3D KEŞİF DESTESİ",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = KaggleIceBlue
-                                    )
-                                    Text(
-                                        text = "Elde Tutulan Keşif Destesi",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onBackground
-                                    )
-                                }
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    border = BorderStroke(1.dp, AslenThemeTokens.semantic.hairlineBorder)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.AutoAwesome,
-                                            contentDescription = null,
-                                            tint = ScienceEmerald,
-                                            modifier = Modifier.size(12.dp)
-                                        )
-                                        Text(
-                                            text = "${samples.size} Kart",
-                                            style = MaterialTheme.typography.labelSmall.tabular(),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
+                                    .padding(horizontal = AslenSpacing.screenHorizontal)
+                            )
 
                             HandFanned3DDeck(
                                 items = samples,
@@ -531,6 +501,15 @@ fun ExploreScreen(
                     }
                 }
             }
+        }
+
+        // Bottom dock clearance so deck controls (01 / 04) never hide behind floating nav dock
+        item {
+            Spacer(
+                modifier = Modifier
+                    .navigationBarsPadding()
+                    .height(128.dp)
+            )
         }
     }
 
@@ -624,7 +603,7 @@ private fun SampleDeckCardFace(
                 )
         )
 
-        // Top badges: Domain glass badge (left) & "Analiz Et" / "3D Deste" badge (right)
+        // Top badges: Domain glass badge (left) & "Analiz Et" / index badge (right)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -688,7 +667,7 @@ private fun SampleDeckCardFace(
                     tonalElevation = 0.dp
                 ) {
                     Text(
-                        text = "3D Deste · $indexLabel",
+                        text = indexLabel,
                         style = MaterialTheme.typography.labelSmall.tabular(),
                         color = Color(0xFFD4D4D8),
                         maxLines = 1,

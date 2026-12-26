@@ -40,6 +40,8 @@ private data class KaggleDatasetEntry(
     val histogramBins: List<Int>,
     val binLabels: List<String>,
     val medianValue: Double,
+    val datasetOverview: String = "",
+    val keyColumns: List<String> = emptyList(),
     val defaultMlProblem: DefaultMlProblem
 )
 
@@ -55,6 +57,8 @@ private data class DefaultMlProblem(
 class KaggleReferenceEngine(private val context: Context) {
 
     private val json = Json { ignoreUnknownKeys = true }
+    private val trLocale = Locale("tr", "TR")
+    private val tokenSplitRegex = Regex("[^\\p{L}\\p{N}]+")
 
     private val catalog: KaggleCatalogFile by lazy {
         val raw = context.assets.open("kaggle_reference.json").bufferedReader().use { it.readText() }
@@ -66,19 +70,30 @@ class KaggleReferenceEngine(private val context: Context) {
         vision: VisionSummary,
         questions: List<String> = emptyList()
     ): KaggleInsight {
-        val haystack = buildString {
-            append(query.lowercase())
+        val rawText = buildString {
+            append(query)
             append(' ')
-            append(vision.ocrText.lowercase())
+            append(vision.ocrText)
             append(' ')
-            append(vision.labels.joinToString(" ").lowercase())
+            append(vision.labels.joinToString(" "))
+        }
+        val haystackTr = rawText.lowercase(trLocale)
+        val haystackRoot = rawText.lowercase(Locale.ROOT)
+        val tokens = (haystackTr.split(tokenSplitRegex) + haystackRoot.split(tokenSplitRegex))
+            .filter { it.isNotBlank() }
+            .toSet()
+
+        val scored = catalog.datasets.map { ds ->
+            ds to scoreDataset(ds, haystackTr, haystackRoot, tokens)
+        }
+        val bestMatch = scored.maxByOrNull { it.second }
+        val chosen = if (bestMatch != null && bestMatch.second > 0) {
+            bestMatch.first
+        } else {
+            buildDynamicTopicEntry(query, vision)
         }
 
-        val chosen = catalog.datasets.maxByOrNull { ds ->
-            ds.keywords.count { kw -> haystack.contains(kw.lowercase()) }
-        } ?: catalog.datasets.first()
-
-        val observedValue = computeObservedValue(chosen.id, vision, haystack)
+        val observedValue = computeObservedValue(chosen.id, vision, haystackTr)
         val binCount = chosen.histogramBins.size.coerceAtLeast(1)
         val normalizedPos = when (chosen.id) {
             "plant" -> (observedValue / 70.0).coerceIn(0.0, 0.99)
@@ -90,10 +105,14 @@ class KaggleReferenceEngine(private val context: Context) {
         val percentile = ((cumulativeBefore.toDouble() / total.toDouble()) * 100.0)
             .roundToInt().coerceIn(5, 99)
 
-        val interpretation =
+        val interpretation = if (chosen.id == "dynamic_topic") {
+            "'${chosen.domain}' konusu için cihaz içi ölçüm (${formatNum(observedValue)} ${chosen.unit}) " +
+                "genel referans dağılımında %$percentile. persentilde konumlanıyor; ilgili Kaggle açık veri setleri doğrudan taranabilir."
+        } else {
             "Ölçülen değer (${formatNum(observedValue)} ${chosen.unit}), ${chosen.recordCount} kayıtlı " +
                 "'${chosen.slug}' Kaggle dağılımında %$percentile. persentilde yer alıyor " +
                 "(veri seti medyanı: ${formatNum(chosen.medianValue)} ${chosen.unit})."
+        }
 
         val baseProblem = chosen.defaultMlProblem
         val mlCards = (questions.ifEmpty {
@@ -151,7 +170,79 @@ class KaggleReferenceEngine(private val context: Context) {
             mlCards = mlCards,
             projectTitle = "${chosen.domain} — Uçtan Uca Veri Bilimi Projesi",
             projectRoadmap = roadmap,
-            kaggleQueries = queries
+            kaggleQueries = queries,
+            datasetOverview = chosen.datasetOverview,
+            keyColumns = chosen.keyColumns
+        )
+    }
+
+    private fun scoreDataset(
+        ds: KaggleDatasetEntry,
+        haystackTr: String,
+        haystackRoot: String,
+        tokens: Set<String>
+    ): Int {
+        var score = 0
+        for (rawKw in ds.keywords) {
+            val kwTr = rawKw.trim().lowercase(trLocale)
+            val kwRoot = rawKw.trim().lowercase(Locale.ROOT)
+            if (kwTr.isBlank()) continue
+            if (kwTr.contains(' ')) {
+                if (haystackTr.contains(kwTr) || haystackRoot.contains(kwRoot)) {
+                    score += 3
+                }
+            } else if (kwTr.length <= 3) {
+                if (tokens.contains(kwTr) || tokens.contains(kwRoot)) {
+                    score += 2
+                }
+            } else {
+                if (tokens.contains(kwTr) || tokens.contains(kwRoot)) {
+                    score += 2
+                } else if (tokens.any { it.startsWith(kwTr) || it.startsWith(kwRoot) }) {
+                    score += 1
+                }
+            }
+        }
+        return score
+    }
+
+    private fun buildDynamicTopicEntry(
+        query: String,
+        vision: VisionSummary
+    ): KaggleDatasetEntry {
+        val topMlLabel = vision.labels.firstOrNull()
+            ?.substringBefore(" (")
+            ?.trim()
+            .orEmpty()
+        val cleanQuery = query.trim().take(36)
+        val topicLabel = when {
+            topMlLabel.isNotBlank() -> topMlLabel
+            cleanQuery.isNotBlank() -> cleanQuery
+            else -> "Genel Gözlem"
+        }
+        val searchTerm = cleanQuery.ifBlank { topMlLabel.ifBlank { "everyday objects" } }
+        val encoded = URLEncoder.encode(searchTerm.take(48), "UTF-8")
+        return KaggleDatasetEntry(
+            id = "dynamic_topic",
+            domain = topicLabel,
+            slug = "kaggle/search",
+            url = "https://www.kaggle.com/search?q=$encoded+in%3Adatasets",
+            recordCount = 1000,
+            metricName = "$topicLabel Gözlem & Görsel Kalite Endeksi",
+            unit = "puan",
+            keywords = emptyList(),
+            histogramBins = listOf(10, 18, 29, 44, 58, 60, 46, 31, 19, 10),
+            binLabels = listOf("0-10", "10-20", "20-30", "30-40", "40-50", "50-60", "60-70", "70-80", "80-90", "90+"),
+            medianValue = 50.0,
+            datasetOverview = "Bu konu ($topicLabel) için Kaggle'daki güncel açık veri setleri dinamik olarak taranır. Cihaz içi görsel/metin ölçümleri ile ilgili açık veri tabloları birleştirilerek keşifsel analiz ve sınıflandırma modeli kurulabilir.",
+            keyColumns = listOf("topic_label", "brightness_score", "ocr_text_length", "color_profile", "observed_metric"),
+            defaultMlProblem = DefaultMlProblem(
+                taskType = "Keşifsel Analiz & Sınıflandırma",
+                target = "observation_category",
+                features = listOf("topic_label", "brightness_score", "ocr_text_length", "color_profile"),
+                suggestedModel = "LightGBM / Random Forest",
+                evaluationMetric = "Macro F1 & MAE"
+            )
         )
     }
 
@@ -582,6 +673,65 @@ class KaggleReferenceEngine(private val context: Context) {
                     kaggleSearchUrl = searchUrl
                 )
             )
+            "dynamic_topic" -> listOf(
+                KaggleQueryExample(
+                    title = "1. ${chosen.domain} · Kaggle Veri Seti Keşfi & EDA",
+                    datasetSlug = chosen.slug,
+                    howItIsQueried = "'${chosen.domain}' konusu için Kaggle API ile en popüler açık veri setleri aranır, indirilen ilk CSV üzerinde eksik oran ve IQR dağılımı çıkarılır.",
+                    codeSnippet = """
+                        import glob, subprocess, numpy as np, pandas as pd
+
+                        query = "${chosen.domain.replace("\"", "'")}"
+                        # Kaggle CLI ile konu bazlı en güncel veri setlerini listele:
+                        out = subprocess.check_output(["kaggle", "datasets", "list", "-s", query, "--sort-by", "votes"], text=True)
+                        print(out[:1200])
+
+                        # Seçilen veri setini indirip (veya Aslen labels.csv ile) temel EDA çalıştır:
+                        csv_files = glob.glob("*.csv") + glob.glob("data/**/*.csv", recursive=True)
+                        if csv_files:
+                            df = pd.read_csv(csv_files[0], nrows=25000, low_memory=False)
+                            print(f"Yüklendi: {csv_files[0]} -> Boyut: {df.shape}")
+                            print("Eksik oran (%):\n", (df.isna().mean() * 100).round(1).head(8))
+                            num_cols = df.select_dtypes("number").columns.tolist()
+                            if num_cols:
+                                s = df[num_cols[0]].dropna()
+                                q1, med, q3 = s.quantile([0.25, 0.50, 0.75])
+                                print(f"{num_cols[0]} -> Medyan={med:.2f} | Q1={q1:.2f} | Q3={q3:.2f} | IQR={q3-q1:.2f}")
+                                print(f"Aslen gözlem ($obsPy ${chosen.unit}) farkı: {$obsPy - med:+.2f}")
+                    """.trimIndent(),
+                    kaggleSearchUrl = chosen.url
+                ),
+                KaggleQueryExample(
+                    title = "2. ${chosen.domain} · Baseline ML & 5-Katlı CV",
+                    datasetSlug = chosen.slug,
+                    howItIsQueried = "Toplanan tablo verisi üzerinde otomatik sayısal/kategorik ön işleme ve 5-katlı çapraz doğrulama ile $evalMetric hesaplanır.",
+                    codeSnippet = """
+                        import pandas as pd
+                        from sklearn.compose import ColumnTransformer
+                        from sklearn.preprocessing import OneHotEncoder, StandardScaler
+                        from sklearn.impute import SimpleImputer
+                        from sklearn.pipeline import Pipeline
+                        from sklearn.model_selection import KFold, cross_validate
+                        from sklearn.ensemble import RandomForestRegressor
+
+                        num_cols = df.select_dtypes("number").columns.tolist()
+                        target = num_cols[0]
+                        sub = df.dropna(subset=[target]).sample(min(len(df), 8000), random_state=42)
+                        X, y = sub.drop(columns=[target]), sub[target]
+                        num_f = X.select_dtypes("number").columns.tolist()
+                        cat_f = [c for c in X.select_dtypes(exclude="number").columns if X[c].nunique() <= 25]
+
+                        prep = ColumnTransformer([
+                            ("num", Pipeline([("imp", SimpleImputer(strategy="median")), ("scl", StandardScaler())]), num_f),
+                            ("cat", Pipeline([("imp", SimpleImputer(strategy="most_frequent")), ("ohe", OneHotEncoder(handle_unknown="ignore"))]), cat_f),
+                        ])
+                        pipe = Pipeline([("prep", prep), ("model", RandomForestRegressor(n_estimators=200, random_state=42, n_jobs=-1))])
+                        scores = cross_validate(pipe, X, y, cv=KFold(n_splits=5, shuffle=True, random_state=42), scoring=("neg_mean_absolute_error", "r2"))
+                        print(f"5-Fold MAE: {-scores['test_neg_mean_absolute_error'].mean():.3f} | R²: {scores['test_r2'].mean():.3f}")
+                    """.trimIndent(),
+                    kaggleSearchUrl = chosen.url
+                )
+            )
             else -> listOf(
                 KaggleQueryExample(
                     title = "1. ${chosen.domain} Veri Yükleme & EDA (kagglehub + IQR)",
@@ -820,11 +970,12 @@ class KaggleReferenceEngine(private val context: Context) {
         domains: List<String>,
         imageCount: Int
     ): String {
-        val primarySlug = referencedSlugs.firstOrNull() ?: "openfoodfacts/world-food-facts"
-        val slugListMarkdown = if (referencedSlugs.isEmpty()) {
+        val realSlugs = referencedSlugs.filter { it.contains('/') && it != "kaggle/search" }
+        val primarySlug = realSlugs.firstOrNull() ?: "openfoodfacts/world-food-facts"
+        val slugListMarkdown = if (realSlugs.isEmpty()) {
             "- `openfoodfacts/world-food-facts` (varsayılan referans / default reference)"
         } else {
-            referencedSlugs.joinToString("\n") { "- `$it` (https://www.kaggle.com/datasets/$it)" }
+            realSlugs.joinToString("\n") { "- `$it` (https://www.kaggle.com/datasets/$it)" }
         }
         val domainSummary = if (domains.isEmpty()) "Henüz kayıt yok / Empty" else domains.joinToString(", ")
 
@@ -1045,10 +1196,11 @@ class KaggleReferenceEngine(private val context: Context) {
         imageCount: Int
     ): String {
         val exportedAt = SimpleDateFormat("yyyy-MM-dd HH:mm 'UTC'", Locale.US).format(Date())
-        val slugsBlock = if (referencedSlugs.isEmpty()) {
+        val realSlugs = referencedSlugs.filter { it.contains('/') && it != "kaggle/search" }
+        val slugsBlock = if (realSlugs.isEmpty()) {
             "- `openfoodfacts/world-food-facts`"
         } else {
-            referencedSlugs.joinToString("\n") { "- `$it` — https://www.kaggle.com/datasets/$it" }
+            realSlugs.joinToString("\n") { "- `$it` — https://www.kaggle.com/datasets/$it" }
         }
         val domainText = if (domains.isEmpty()) "Genel / General" else domains.joinToString(", ")
 

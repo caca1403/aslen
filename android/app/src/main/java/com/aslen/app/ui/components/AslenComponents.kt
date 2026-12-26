@@ -88,6 +88,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -114,6 +115,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.aslen.app.model.AppSettings
 import com.aslen.app.model.DetectedPin
@@ -183,6 +185,7 @@ private fun Modifier.spatialPress3D(
     enabled: Boolean = true,
     pressedScale: Float = 0.96f,
     pressedRotationX: Float = 4f,
+    pressedTranslationYDp: Float = 2.5f,
     onClick: () -> Unit
 ): Modifier = composed {
     val haptic = LocalHapticFeedback.current
@@ -204,10 +207,19 @@ private fun Modifier.spatialPress3D(
         ),
         label = "spatial_press_tilt"
     )
+    val pressOffsetDp by animateFloatAsState(
+        targetValue = if (enabled && isPressed) pressedTranslationYDp else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "spatial_press_z_travel"
+    )
     this
         .graphicsLayer {
             cameraDistance = 14f * density
             rotationX = tiltX
+            translationY = pressOffsetDp * density
             scaleX = scale
             scaleY = scale
         }
@@ -248,8 +260,8 @@ private fun Modifier.topSpecularSheen(
 }
 
 /**
- * Crisp editorial 3D primary CTA with top specular sheen, subtle depth gradient,
- * and `graphicsLayer` perspective press-tilt (`rotationX = 4f`, `scale = 0.96f`).
+ * Crisp editorial 3D primary CTA with cast shadow, top specular sheen, volumetric depth gradient,
+ * 1.5dp beveled rim border, and `graphicsLayer` perspective press-down (`translationY`, `rotationX = 4f`, `scale = 0.96f`).
  */
 @Composable
 fun AslenPrimaryButton(
@@ -270,9 +282,9 @@ fun AslenPrimaryButton(
     val fillBrush = if (enabled) {
         val base = MaterialTheme.colorScheme.primary
         if (isDark) {
-            Brush.verticalGradient(listOf(Color(0xFFFFFFFF), base, lerp(base, Color(0xFFD4D4D8), 0.72f)))
+            Brush.verticalGradient(listOf(Color(0xFFFFFFFF), base, lerp(base, Color(0xFFC8CBD4), 0.76f)))
         } else {
-            Brush.verticalGradient(listOf(lerp(base, Color.White, 0.14f), base))
+            Brush.verticalGradient(listOf(lerp(base, Color.White, 0.16f), base, lerp(base, Color.Black, 0.12f)))
         }
     } else {
         val disabled = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -280,10 +292,10 @@ fun AslenPrimaryButton(
     }
     val rimBrush = if (enabled) {
         Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = if (isDark) 0.78f else 0.28f),
-                Color.White.copy(alpha = if (isDark) 0.18f else 0.08f),
-                Color.Black.copy(alpha = if (isDark) 0.14f else 0.18f)
+            colorStops = arrayOf(
+                0.0f to Color.White.copy(alpha = if (isDark) 0.88f else 0.34f),
+                0.48f to Color.White.copy(alpha = if (isDark) 0.20f else 0.08f),
+                1.0f to Color.Black.copy(alpha = if (isDark) 0.45f else 0.28f)
             )
         )
     } else {
@@ -303,11 +315,23 @@ fun AslenPrimaryButton(
                 enabled = enabled,
                 pressedScale = 0.96f,
                 pressedRotationX = 4f,
+                pressedTranslationYDp = 2.5f,
                 onClick = onClick
+            )
+            .then(
+                if (enabled) {
+                    Modifier.shadow(
+                        elevation = 12.dp,
+                        shape = shape,
+                        ambientColor = Color.Black,
+                        spotColor = Color(0xCC000000),
+                        clip = false
+                    )
+                } else Modifier
             ),
         shape = shape,
         color = Color.Transparent,
-        border = BorderStroke(1.dp, rimBrush),
+        border = BorderStroke(1.5.dp, rimBrush),
         shadowElevation = 0.dp,
         tonalElevation = 0.dp
     ) {
@@ -317,7 +341,7 @@ fun AslenPrimaryButton(
                 .then(
                     if (enabled) {
                         Modifier.topSpecularSheen(
-                            color = Color.White.copy(alpha = if (isDark) 0.92f else 0.36f),
+                            color = Color.White.copy(alpha = if (isDark) 0.95f else 0.42f),
                             inset = 16.dp
                         )
                     } else Modifier
@@ -346,8 +370,8 @@ fun AslenPrimaryButton(
 }
 
 /**
- * Spatial 3D secondary button with subtle depth gradient, top specular rim highlight,
- * and `graphicsLayer` perspective press-tilt (`rotationX = 4f`, `scale = 0.96f`).
+ * Spatial 3D secondary button with cast shadow, 3-stop sculpted volumetric gradient,
+ * 1.5dp beveled rim highlight, and `graphicsLayer` perspective press-down (`translationY`, `rotationX = 4f`, `scale = 0.96f`).
  */
 @Composable
 fun AslenSecondaryButton(
@@ -365,23 +389,24 @@ fun AslenSecondaryButton(
         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
     }
     val fillBrush = if (isDark) {
-        Brush.verticalGradient(listOf(Color(0xFF232530), Color(0xFF15161D)))
+        Brush.verticalGradient(listOf(Color(0xFF282C3C), Color(0xFF171923), Color(0xFF101219)))
     } else {
-        Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF0F1F5)))
+        Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF5F6FA), Color(0xFFE9EBF2)))
     }
     val rimBrush = if (isDark) {
         Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = 0.26f),
-                Color.White.copy(alpha = 0.08f),
-                Color.White.copy(alpha = 0.03f)
+            colorStops = arrayOf(
+                0.0f to Color.White.copy(alpha = 0.28f),
+                0.48f to Color.White.copy(alpha = 0.08f),
+                1.0f to Color.Black.copy(alpha = 0.50f)
             )
         )
     } else {
         Brush.verticalGradient(
-            listOf(
-                Color.Black.copy(alpha = 0.14f),
-                Color.Black.copy(alpha = 0.06f)
+            colorStops = arrayOf(
+                0.0f to Color.Black.copy(alpha = 0.14f),
+                0.5f to Color.Black.copy(alpha = 0.06f),
+                1.0f to Color.Black.copy(alpha = 0.16f)
             )
         )
     }
@@ -393,11 +418,23 @@ fun AslenSecondaryButton(
                 enabled = enabled,
                 pressedScale = 0.96f,
                 pressedRotationX = 4f,
+                pressedTranslationYDp = 2.5f,
                 onClick = onClick
+            )
+            .then(
+                if (enabled) {
+                    Modifier.shadow(
+                        elevation = 10.dp,
+                        shape = shape,
+                        ambientColor = Color.Black,
+                        spotColor = Color(0xCC000000),
+                        clip = false
+                    )
+                } else Modifier
             ),
         shape = shape,
         color = Color.Transparent,
-        border = BorderStroke(1.dp, rimBrush),
+        border = BorderStroke(1.5.dp, rimBrush),
         shadowElevation = 0.dp,
         tonalElevation = 0.dp
     ) {
@@ -407,7 +444,7 @@ fun AslenSecondaryButton(
                 .then(
                     if (isDark && enabled) {
                         Modifier.topSpecularSheen(
-                            color = Color.White.copy(alpha = 0.34f),
+                            color = Color.White.copy(alpha = 0.36f),
                             inset = 14.dp
                         )
                     } else Modifier
@@ -494,8 +531,8 @@ fun AslenIconPillButton(
 // ---------------------------------------------------------------------------
 
 /**
- * Signature 3D spatial Bento card with vertical luminance depth gradient,
- * top-to-bottom specular rim border, and optional tactile 3D press-tilt when [onClick] is set.
+ * Signature 3D sculpted Bento card with ambient drop shadow, 3-stop top-lit volumetric gradient,
+ * 1.5dp beveled rim border, and optional tactile 3D press-down when [onClick] is set.
  */
 @Composable
 fun EditorialCard(
@@ -512,24 +549,35 @@ fun EditorialCard(
     val shape = RoundedCornerShape(cornerRadius)
     val depthBrush = when {
         containerColor != null -> {
-            val topColor = if (isDark) {
-                lerp(containerColor, Color.White, 0.045f)
+            if (isDark) {
+                Brush.verticalGradient(
+                    listOf(
+                        lerp(containerColor, Color.White, 0.10f),
+                        containerColor,
+                        lerp(containerColor, Color.Black, 0.28f)
+                    )
+                )
             } else {
-                lerp(containerColor, Color.White, 0.25f)
+                Brush.verticalGradient(
+                    listOf(
+                        lerp(containerColor, Color.White, 0.30f),
+                        containerColor,
+                        lerp(containerColor, Color.Black, 0.04f)
+                    )
+                )
             }
-            Brush.verticalGradient(listOf(topColor, containerColor))
         }
         isDark && elevated -> Brush.verticalGradient(
-            listOf(Color(0xFF22242E), Color(0xFF171820))
+            listOf(Color(0xFF2B2F40), Color(0xFF1A1D28), Color(0xFF12141D))
         )
         isDark -> Brush.verticalGradient(
-            listOf(Color(0xFF191A22), Color(0xFF111217))
+            listOf(Color(0xFF232634), Color(0xFF14161F), Color(0xFF0E1017))
         )
         elevated -> Brush.verticalGradient(
-            listOf(Color(0xFFFFFFFF), Color(0xFFF1F2F6))
+            listOf(Color(0xFFFFFFFF), Color(0xFFF6F7FA), Color(0xFFEBEDF3))
         )
         else -> Brush.verticalGradient(
-            listOf(Color(0xFFFFFFFF), Color(0xFFF7F7FA))
+            listOf(Color(0xFFFFFFFF), Color(0xFFF9F9FC), Color(0xFFF1F2F6))
         )
     }
 
@@ -539,26 +587,27 @@ fun EditorialCard(
         )
         borderColor == HairlineBorder -> if (isDark) {
             Brush.verticalGradient(
-                listOf(
-                    Color.White.copy(alpha = 0.22f),
-                    Color.White.copy(alpha = 0.06f),
-                    Color.White.copy(alpha = 0.02f)
+                colorStops = arrayOf(
+                    0.0f to Color.White.copy(alpha = 0.28f),
+                    0.48f to Color.White.copy(alpha = 0.08f),
+                    1.0f to Color.Black.copy(alpha = 0.50f)
                 )
             )
         } else {
             Brush.verticalGradient(
-                listOf(
-                    Color.Black.copy(alpha = 0.11f),
-                    Color.Black.copy(alpha = 0.05f),
-                    Color.Black.copy(alpha = 0.03f)
+                colorStops = arrayOf(
+                    0.0f to Color.Black.copy(alpha = 0.12f),
+                    0.5f to Color.Black.copy(alpha = 0.05f),
+                    1.0f to Color.Black.copy(alpha = 0.14f)
                 )
             )
         }
         else -> Brush.verticalGradient(
-            listOf(
-                lerp(borderColor, Color.White, if (isDark) 0.28f else 0.18f),
-                borderColor,
-                borderColor.copy(alpha = (borderColor.alpha * 0.45f).coerceAtLeast(0.04f))
+            colorStops = arrayOf(
+                0.0f to lerp(borderColor, Color.White, if (isDark) 0.36f else 0.20f)
+                    .copy(alpha = (borderColor.alpha * 1.15f).coerceIn(0.26f, 0.78f)),
+                0.48f to borderColor.copy(alpha = (borderColor.alpha * 0.72f).coerceAtLeast(0.08f)),
+                1.0f to if (isDark) Color.Black.copy(alpha = 0.50f) else borderColor.copy(alpha = 0.14f)
             )
         )
     }
@@ -567,6 +616,7 @@ fun EditorialCard(
         modifier.spatialPress3D(
             pressedScale = 0.97f,
             pressedRotationX = 3.5f,
+            pressedTranslationYDp = 2f,
             onClick = onClick
         )
     } else {
@@ -574,10 +624,16 @@ fun EditorialCard(
     }
 
     Surface(
-        modifier = interactiveModifier,
+        modifier = interactiveModifier.shadow(
+            elevation = if (isDark) (if (elevated) 16.dp else 14.dp) else 8.dp,
+            shape = shape,
+            ambientColor = if (isDark) Color.Black else Color.Black.copy(alpha = 0.22f),
+            spotColor = if (isDark) Color(0xCC000000) else Color.Black.copy(alpha = 0.28f),
+            clip = false
+        ),
         shape = shape,
         color = Color.Transparent,
-        border = BorderStroke(1.dp, specularBorderBrush),
+        border = if (borderColor == Color.Transparent) null else BorderStroke(1.5.dp, specularBorderBrush),
         shadowElevation = 0.dp,
         tonalElevation = 0.dp
     ) {
@@ -587,7 +643,7 @@ fun EditorialCard(
                 .then(
                     if (isDark && borderColor != Color.Transparent) {
                         Modifier.topSpecularSheen(
-                            color = Color.White.copy(alpha = if (elevated) 0.28f else 0.18f),
+                            color = Color.White.copy(alpha = if (elevated) 0.34f else 0.24f),
                             inset = cornerRadius * 0.85f
                         )
                     } else Modifier
@@ -886,10 +942,13 @@ fun ProfilePillSelector(
             }
             val pillBrush = when {
                 selected && isDark -> Brush.verticalGradient(
-                    listOf(Color(0xFF282B38), Color(0xFF171820))
+                    listOf(Color(0xFF2B2F40), Color(0xFF1A1D28), Color(0xFF12141D))
                 )
                 selected -> Brush.verticalGradient(
-                    listOf(Color(0xFFFFFFFF), Color(0xFFEFF0F5))
+                    listOf(Color(0xFFFFFFFF), Color(0xFFF5F6FA), Color(0xFFEAEBF2))
+                )
+                isDark -> Brush.verticalGradient(
+                    listOf(Color(0xFF191B24), Color(0xFF12141B))
                 )
                 else -> Brush.verticalGradient(
                     listOf(Color.Transparent, Color.Transparent)
@@ -897,16 +956,24 @@ fun ProfilePillSelector(
             }
             val pillRim = when {
                 selected && isDark -> Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.30f),
-                        dotColor.copy(alpha = 0.30f),
-                        Color.White.copy(alpha = 0.08f)
+                    colorStops = arrayOf(
+                        0.0f to Color.White.copy(alpha = 0.32f),
+                        0.48f to dotColor.copy(alpha = 0.34f),
+                        1.0f to Color.Black.copy(alpha = 0.50f)
                     )
                 )
                 selected -> Brush.verticalGradient(
-                    listOf(
-                        Color.Black.copy(alpha = 0.16f),
-                        dotColor.copy(alpha = 0.25f)
+                    colorStops = arrayOf(
+                        0.0f to Color.Black.copy(alpha = 0.16f),
+                        0.5f to dotColor.copy(alpha = 0.25f),
+                        1.0f to Color.Black.copy(alpha = 0.16f)
+                    )
+                )
+                isDark -> Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color.White.copy(alpha = 0.14f),
+                        0.5f to borderCol,
+                        1.0f to Color.Black.copy(alpha = 0.40f)
                     )
                 )
                 else -> Brush.verticalGradient(listOf(borderCol, borderCol))
@@ -918,11 +985,23 @@ fun ProfilePillSelector(
                     .spatialPress3D(
                         pressedScale = 0.95f,
                         pressedRotationX = 3.5f,
+                        pressedTranslationYDp = 2f,
                         onClick = { onSelect(profile) }
+                    )
+                    .then(
+                        if (selected) {
+                            Modifier.shadow(
+                                elevation = if (isDark) 10.dp else 5.dp,
+                                shape = CircleShape,
+                                ambientColor = Color.Black,
+                                spotColor = Color(0xCC000000),
+                                clip = false
+                            )
+                        } else Modifier
                     ),
                 shape = CircleShape,
                 color = Color.Transparent,
-                border = BorderStroke(1.dp, pillRim),
+                border = BorderStroke(if (selected) 1.5.dp else 1.dp, pillRim),
                 shadowElevation = 0.dp,
                 tonalElevation = 0.dp
             ) {
@@ -1272,9 +1351,15 @@ fun VerificationConfidenceBar(
 // Kaggle Data Science Card
 // ---------------------------------------------------------------------------
 
+internal fun formatCompactRecordCount(count: Int): String = when {
+    count >= 1_000_000 -> String.format(Locale.US, "%.1fM", count / 1_000_000.0)
+    count >= 1_000 -> String.format(Locale.US, "%.1fK", count / 1_000.0)
+    else -> count.toString()
+}
+
 /**
- * Bento card showcasing a [KaggleInsight] with Ice Blue `#38BDF8` highlight bar
- * and tabular numeric readouts.
+ * Bento card showcasing a [KaggleInsight] distribution with Ice Blue `#38BDF8` highlight bar
+ * and single-line compact tabular numeric readouts.
  */
 @Composable
 fun KaggleHistogramCard(
@@ -1288,12 +1373,15 @@ fun KaggleHistogramCard(
             String.format(Locale.US, "%.1f", insight.observedValue)
         }
     }
+    val compactRecordLabel = remember(insight.recordCount) {
+        "${formatCompactRecordCount(insight.recordCount)} kayıt"
+    }
 
     EditorialCard(
         modifier = modifier.fillMaxWidth(),
         cornerRadius = 22.dp,
         elevated = false,
-        borderColor = KaggleIceBlue.copy(alpha = 0.22f),
+        borderColor = KaggleIceBlue.copy(alpha = 0.24f),
         contentPadding = PaddingValues(18.dp)
     ) {
         Row(
@@ -1302,6 +1390,7 @@ fun KaggleHistogramCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
+                modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -1319,14 +1408,14 @@ fun KaggleHistogramCard(
                         modifier = Modifier.size(16.dp)
                     )
                 }
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "KAGGLE REFERANS",
+                        text = "CANLI DAĞILIM",
                         style = MaterialTheme.typography.labelSmall,
                         color = KaggleIceBlue
                     )
                     Text(
-                        text = insight.domain,
+                        text = insight.metricName.ifBlank { insight.domain },
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -1334,6 +1423,7 @@ fun KaggleHistogramCard(
                     )
                 }
             }
+            Spacer(Modifier.width(8.dp))
             Surface(
                 shape = CircleShape,
                 color = KaggleIceBlue.copy(alpha = 0.12f),
@@ -1343,6 +1433,8 @@ fun KaggleHistogramCard(
                     text = "%${insight.percentile} dilim",
                     style = MaterialTheme.typography.labelSmall.tabular(),
                     color = KaggleIceBlue,
+                    maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
@@ -1355,36 +1447,45 @@ fun KaggleHistogramCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Bottom
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
                 Text(
-                    text = insight.metricName,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = formattedValue,
+                    style = MaterialTheme.typography.headlineMedium.tabular(),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.alignByBaseline()
                 )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
+                if (insight.unit.isNotBlank()) {
                     Text(
-                        text = formattedValue,
-                        style = MaterialTheme.typography.headlineMedium.tabular(),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        text = insight.unit,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.alignByBaseline()
                     )
-                    if (insight.unit.isNotBlank()) {
-                        Text(
-                            text = insight.unit,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.alignByBaseline()
-                        )
-                    }
                 }
             }
-            Text(
-                text = "n=${insight.recordCount}",
-                style = MaterialTheme.typography.labelSmall.tabular(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Spacer(Modifier.width(8.dp))
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, AslenThemeTokens.semantic.hairlineBorder)
+            ) {
+                Text(
+                    text = compactRecordLabel,
+                    style = MaterialTheme.typography.labelSmall.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
         }
 
         if (insight.histogramBins.isNotEmpty()) {
@@ -1409,6 +1510,7 @@ fun KaggleHistogramCard(
 
 /**
  * Spotify / Apple Music style floating translucent glass TTS mini-player with
+ * ambient 3D drop shadow, 3-stop sculpted glass gradient, 1.5dp beveled rim, and
  * a 5-bar minimal animated waveform when [isSpeaking] is true.
  */
 @Composable
@@ -1427,39 +1529,42 @@ fun FloatingGlassTtsBar(
     val glassBrush = if (isDark) {
         Brush.verticalGradient(
             listOf(
-                Color(0xE81F212C),
-                Color(0xE0111218)
+                Color(0xF0252838),
+                Color(0xEA151721),
+                Color(0xE80E1017)
             )
         )
     } else {
         Brush.verticalGradient(
             listOf(
-                Color(0xF5FFFFFF),
-                Color(0xEBEEEEF4)
+                Color(0xF7FFFFFF),
+                Color(0xF0F4F5F9),
+                Color(0xEBE8EAF2)
             )
         )
     }
     val rimBrush = if (isSpeaking) {
         Brush.verticalGradient(
-            listOf(
-                lerp(ScienceEmerald, Color.White, if (isDark) 0.35f else 0.15f).copy(alpha = 0.52f),
-                ScienceEmerald.copy(alpha = 0.24f),
-                Color.White.copy(alpha = if (isDark) 0.06f else 0.04f)
+            colorStops = arrayOf(
+                0.0f to lerp(ScienceEmerald, Color.White, if (isDark) 0.35f else 0.15f).copy(alpha = 0.58f),
+                0.48f to ScienceEmerald.copy(alpha = 0.24f),
+                1.0f to Color.Black.copy(alpha = if (isDark) 0.50f else 0.16f)
             )
         )
     } else if (isDark) {
         Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = 0.24f),
-                Color.White.copy(alpha = 0.09f),
-                Color.White.copy(alpha = 0.05f)
+            colorStops = arrayOf(
+                0.0f to Color.White.copy(alpha = 0.28f),
+                0.48f to Color.White.copy(alpha = 0.08f),
+                1.0f to Color.Black.copy(alpha = 0.50f)
             )
         )
     } else {
         Brush.verticalGradient(
-            listOf(
-                Color.Black.copy(alpha = 0.14f),
-                Color.Black.copy(alpha = 0.05f)
+            colorStops = arrayOf(
+                0.0f to Color.Black.copy(alpha = 0.14f),
+                0.5f to Color.Black.copy(alpha = 0.05f),
+                1.0f to Color.Black.copy(alpha = 0.16f)
             )
         )
     }
@@ -1467,10 +1572,17 @@ fun FloatingGlassTtsBar(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+            .shadow(
+                elevation = if (isDark) 16.dp else 10.dp,
+                shape = glassShape,
+                ambientColor = if (isDark) Color.Black else Color.Black.copy(alpha = 0.24f),
+                spotColor = if (isDark) Color(0xCC000000) else Color.Black.copy(alpha = 0.32f),
+                clip = false
+            ),
         shape = glassShape,
         color = Color.Transparent,
-        border = BorderStroke(1.dp, rimBrush),
+        border = BorderStroke(1.5.dp, rimBrush),
         shadowElevation = 0.dp,
         tonalElevation = 0.dp
     ) {
@@ -2318,19 +2430,38 @@ fun AslenHistogramChart(
                 )
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            insight.binLabels.take(bins.size).forEachIndexed { idx, label ->
-                val isUser = idx == insight.highlightBinIndex
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall.tabular(),
-                    fontWeight = if (isUser) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isUser) activeBar else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
-                )
+        val labels = insight.binLabels.take(bins.size)
+        if (labels.isNotEmpty()) {
+            val labelIndices = remember(labels.size) {
+                val size = labels.size
+                if (size <= 5) {
+                    labels.indices.toList()
+                } else {
+                    listOf(
+                        0,
+                        size / 4,
+                        size / 2,
+                        (3 * size) / 4,
+                        size - 1
+                    ).distinct().sorted()
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                labelIndices.forEach { idx ->
+                    val isUser = idx == insight.highlightBinIndex
+                    Text(
+                        text = labels[idx],
+                        style = MaterialTheme.typography.labelSmall.tabular().copy(fontSize = 10.sp),
+                        fontWeight = if (isUser) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isUser) activeBar else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip
+                    )
+                }
             }
         }
     }

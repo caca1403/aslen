@@ -75,6 +75,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -108,7 +109,6 @@ import com.aslen.app.ui.theme.TextSecondary
 import com.aslen.app.ui.theme.TextTertiary
 import com.aslen.app.ui.theme.WarningAmber
 import com.aslen.app.ui.theme.tabular
-import java.text.NumberFormat
 import java.util.Locale
 import kotlinx.coroutines.delay
 
@@ -183,8 +183,10 @@ fun KaggleWorkbenchSection(
         }
     }
     val formattedCount = remember(insight.recordCount) {
-        NumberFormat.getIntegerInstance(Locale.forLanguageTag("tr-TR"))
-            .format(insight.recordCount)
+        formatCompactRecordCount(insight.recordCount)
+    }
+    val datasetLogicText = remember(insight.datasetOverview, insight.interpretation) {
+        insight.datasetOverview.ifBlank { insight.interpretation }
     }
 
     Column(
@@ -192,20 +194,20 @@ fun KaggleWorkbenchSection(
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         // -------------------------------------------------------------------
-        // 1. Veri Seti & Canlı Dağılım Kartı (Spatial3DCard)
+        // 1. Unified Dataset Overview & General Logic Card (Spatial3DCard)
         // -------------------------------------------------------------------
         Spatial3DCard(
             modifier = Modifier.fillMaxWidth(),
             containerColor = SurfaceCard,
-            borderColor = KaggleIceBlue.copy(alpha = 0.28f),
-            specularAlpha = 0.22f,
+            borderColor = KaggleIceBlue.copy(alpha = 0.30f),
+            specularAlpha = 0.28f,
             maxTiltDegrees = 4.5f,
             contentPadding = PaddingValues(18.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
                     modifier = Modifier.weight(1f),
@@ -227,7 +229,10 @@ fun KaggleWorkbenchSection(
                             modifier = Modifier.size(19.dp)
                         )
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
                         Text(
                             text = "KAGGLE VERİ STÜDYOSU",
                             style = MaterialTheme.typography.labelSmall,
@@ -240,18 +245,6 @@ fun KaggleWorkbenchSection(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (insight.slug.isNotBlank()) {
-                            Text(
-                                text = insight.slug,
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 11.5.sp
-                                ),
-                                color = TextTertiary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
                     }
                 }
 
@@ -275,7 +268,8 @@ fun KaggleWorkbenchSection(
                                 text = "Kaggle'da Aç",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = KaggleIceBlue,
-                                maxLines = 1
+                                maxLines = 1,
+                                softWrap = false
                             )
                             Icon(
                                 imageVector = Icons.Rounded.OpenInNew,
@@ -288,7 +282,84 @@ fun KaggleWorkbenchSection(
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            // Full readable dataset slug (never truncated to openfoodfacts/w...)
+            if (insight.slug.isNotBlank()) {
+                Spacer(Modifier.height(10.dp))
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    color = CodeCanvasBg,
+                    border = BorderStroke(1.dp, HairlineBorder)
+                ) {
+                    Text(
+                        text = insight.slug,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.5.sp
+                        ),
+                        color = KaggleIceBlue.copy(alpha = 0.92f),
+                        maxLines = 2,
+                        softWrap = true,
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                    )
+                }
+            }
+
+            // Veri Seti Mantığı (datasetOverview with fallback to interpretation)
+            if (datasetLogicText.isNotBlank()) {
+                Spacer(Modifier.height(14.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(
+                        text = "VERİ SETİ MANTIĞI",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        color = ScienceEmerald
+                    )
+                    Text(
+                        text = datasetLogicText,
+                        style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+                        color = TextSecondary
+                    )
+                }
+            }
+
+            // Monospace keyColumns feature chips
+            if (insight.keyColumns.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text(
+                        text = "ANA SÜTUNLAR",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        color = TextTertiary
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        insight.keyColumns.forEach { col ->
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = CodeCanvasBg,
+                                border = BorderStroke(1.dp, HairlineBorderStrong)
+                            ) {
+                                Text(
+                                    text = col,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = FontFamily.Monospace,
+                                        letterSpacing = 0.sp,
+                                        fontSize = 10.5.sp
+                                    ),
+                                    color = CodeTextDefault,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
 
             // 3-column tabular metric strip
             Row(
@@ -308,7 +379,7 @@ fun KaggleWorkbenchSection(
                     modifier = Modifier.weight(1f)
                 )
                 WorkbenchMetricCell(
-                    label = "KAYIT SAYISI",
+                    label = "KAYIT",
                     value = formattedCount,
                     accentColor = ScienceEmerald,
                     modifier = Modifier.weight(1f)
@@ -316,7 +387,7 @@ fun KaggleWorkbenchSection(
             }
         }
 
-        // Distribution histogram card (reuses exact shared helper + interpretation)
+        // Distribution histogram card (zero duplicate headers, 5-label X-axis, compact count badge)
         KaggleHistogramCard(insight = insight)
 
         // -------------------------------------------------------------------
@@ -991,17 +1062,44 @@ private fun MlBlueprintDeckCard(
 ) {
     val taskColor = remember(card.taskType) { taskTypeAccent(card.taskType) }
 
+    val cardShape = RoundedCornerShape(24.dp)
+    val rimBrush = remember(isFront, isActiveProject) {
+        val topColor = when {
+            isFront && isActiveProject -> ScienceEmerald.copy(alpha = 0.65f)
+            isFront -> KaggleIceBlue.copy(alpha = 0.52f)
+            else -> Color.White.copy(alpha = 0.18f)
+        }
+        val midColor = when {
+            isFront && isActiveProject -> ScienceEmerald.copy(alpha = 0.24f)
+            isFront -> KaggleIceBlue.copy(alpha = 0.18f)
+            else -> Color.White.copy(alpha = 0.06f)
+        }
+        Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to topColor,
+                0.48f to midColor,
+                1.0f to Color.Black.copy(alpha = 0.50f)
+            )
+        )
+    }
+
     Box(
         modifier = modifier
-            .background(SurfaceCard)
+            .background(
+                if (isFront) {
+                    Brush.verticalGradient(
+                        listOf(Color(0xFF2B2F40), Color(0xFF1A1D28), Color(0xFF12141D))
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        listOf(Color(0xFF232634), Color(0xFF14161F), Color(0xFF0E1017))
+                    )
+                }
+            )
             .border(
-                width = 1.dp,
-                color = when {
-                    isFront && isActiveProject -> ScienceEmerald.copy(alpha = 0.55f)
-                    isFront -> KaggleIceBlue.copy(alpha = 0.44f)
-                    else -> HairlineBorder
-                },
-                shape = RoundedCornerShape(24.dp)
+                width = 1.5.dp,
+                brush = rimBrush,
+                shape = cardShape
             )
     ) {
         // Subtle ambient corner tint to differentiate blueprint cards from prose cards.
@@ -1059,7 +1157,7 @@ private fun MlBlueprintDeckCard(
                     Text(
                         text = when {
                             isActiveProject && isFront -> "AKTİF PROJE"
-                            isFront -> "DOKUN · SEÇ"
+                            isFront -> "DETAY"
                             else -> "BLUEPRINT"
                         },
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
@@ -1621,12 +1719,28 @@ private fun KaggleCodeEditorCard(
     )
 
     val outerShape = RoundedCornerShape(20.dp)
+    val codeRimBrush = remember {
+        Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to Color.White.copy(alpha = 0.26f),
+                0.48f to Color.White.copy(alpha = 0.08f),
+                1.0f to Color.Black.copy(alpha = 0.50f)
+            )
+        )
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .shadow(
+                elevation = 14.dp,
+                shape = outerShape,
+                ambientColor = Color.Black,
+                spotColor = Color(0xCC000000),
+                clip = false
+            )
             .clip(outerShape)
             .background(CodeCanvasBg)
-            .border(1.dp, HairlineBorderStrong, outerShape)
+            .border(1.5.dp, codeRimBrush, outerShape)
     ) {
         // Editor Header Bar (#161822)
         Row(

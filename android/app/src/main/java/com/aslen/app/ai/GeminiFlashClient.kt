@@ -42,7 +42,12 @@ private data class GeminiStructuredPayload(
     val mythCheck: RawMythCheck = RawMythCheck(),
     val dataScienceProjectTitle: String = "",
     val dataScienceRoadmap: List<DataScienceStep> = emptyList(),
-    val kaggleQueries: List<KaggleQueryExample> = emptyList()
+    val kaggleQueries: List<KaggleQueryExample> = emptyList(),
+    val kaggleDomain: String = "",
+    val kaggleDatasetSlug: String = "",
+    val kaggleDatasetOverview: String = "",
+    val kaggleKeyColumns: List<String> = emptyList(),
+    val kaggleMetricName: String = ""
 )
 
 /**
@@ -108,13 +113,55 @@ class GeminiFlashClient {
 
         if (parsed != null) {
             val engineTag = if (effectiveWorker.isNotBlank()) "Gemini Flash (Edge Worker)" else "Gemini Flash ($effectiveModel)"
+            val cleanSlug = parsed.kaggleDatasetSlug
+                .trim()
+                .removePrefix("https://www.kaggle.com/datasets/")
+                .removePrefix("http://www.kaggle.com/datasets/")
+                .removePrefix("kaggle.com/datasets/")
+                .trim('/')
+            val resolvedDomain = parsed.kaggleDomain.trim().ifBlank { kaggle.domain }
+            val resolvedSlug = cleanSlug.ifBlank { kaggle.slug }
+            val resolvedUrl = if (cleanSlug.isNotBlank()) {
+                if (cleanSlug.contains('/') && cleanSlug != "kaggle/search") {
+                    "https://www.kaggle.com/datasets/$cleanSlug"
+                } else {
+                    "https://www.kaggle.com/search?q=" +
+                        java.net.URLEncoder.encode(cleanSlug.ifBlank { resolvedDomain }, "UTF-8") +
+                        "+in%3Adatasets"
+                }
+            } else {
+                kaggle.url
+            }
+            val resolvedOverview = parsed.kaggleDatasetOverview.trim().ifBlank { kaggle.datasetOverview }
+            val resolvedKeyColumns = parsed.kaggleKeyColumns
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .take(8)
+                .ifEmpty { kaggle.keyColumns }
+            val resolvedMetricName = parsed.kaggleMetricName.trim().ifBlank { kaggle.metricName }
+            val resolvedInterpretation = if (cleanSlug.isNotBlank() && cleanSlug != kaggle.slug) {
+                "$resolvedDomain konusu '$resolvedSlug' Kaggle veri setiyle eşleştirildi; gözlem ($resolvedMetricName) %${kaggle.percentile}. persentil bandında değerlendiriliyor."
+            } else {
+                kaggle.interpretation
+            }
+
             val dynamicKaggle = kaggle.copy(
-                projectTitle = parsed.dataScienceProjectTitle.ifBlank { kaggle.projectTitle },
+                domain = resolvedDomain,
+                slug = resolvedSlug,
+                url = resolvedUrl,
+                metricName = resolvedMetricName,
+                interpretation = resolvedInterpretation,
+                datasetOverview = resolvedOverview,
+                keyColumns = resolvedKeyColumns,
+                projectTitle = parsed.dataScienceProjectTitle.ifBlank { "$resolvedDomain — Uçtan Uca Veri Bilimi Projesi" },
                 projectRoadmap = parsed.dataScienceRoadmap.take(4).ifEmpty { kaggle.projectRoadmap },
                 kaggleQueries = parsed.kaggleQueries.take(3).map { q ->
                     val safeUrl = if (q.kaggleSearchUrl.startsWith("https://www.kaggle.com/")) q.kaggleSearchUrl
-                    else "https://www.kaggle.com/search?q=" + java.net.URLEncoder.encode(q.datasetSlug.ifBlank { parsed.title }, "UTF-8")
-                    q.copy(kaggleSearchUrl = safeUrl)
+                    else resolvedUrl
+                    q.copy(
+                        datasetSlug = q.datasetSlug.ifBlank { resolvedSlug },
+                        kaggleSearchUrl = safeUrl
+                    )
                 }.ifEmpty { kaggle.kaggleQueries }
             )
             AnalysisResult(
@@ -344,12 +391,41 @@ class GeminiFlashClient {
         profile: UserProfile,
         vision: VisionSummary,
         kaggle: KaggleInsight
-    ): String = """
+    ): String {
+        val profileDirective = when (profile) {
+            UserProfile.CHILD -> """
+                PROFİL DİLİ — ÇOCUKLAR İÇİN (7–12 YAŞ, ÇOK KATI KURAL):
+                - Bu yanıtı meraklı bir 7–12 yaş çocuğuna yazıyorsun.
+                - TÜM "title", "oneLineSummary", "questions" (question, shortAnswer30s, mediumAnswer, deepAnswer, whatIfNot), "solution.steps", "solution.avoidMistake" ve "mythCheck" alanlarını tamamen çocuğun seveceği sıcak, eğlenceli, günlük somut benzetmeli ve sade bir dille yaz.
+                - "solution.steps" içinde güvenli, eğlenceli mini gözlemler veya küçük deneyler öner.
+                - Akademik/teknik jargon, İngilizce veri bilimi terimleri (persentil, korelasyon, regresyon, CV, ML, SHAP vb.) ve korkutucu tıbbi/felaket uyarıları KESİNLİKLE YASAK.
+            """.trimIndent()
+            UserProfile.ELDER_60 -> """
+                PROFİL DİLİ — BÜYÜK YAZI / 60+ YAŞ (ÇOK KATI KURAL):
+                - Bu yanıtı 60 yaş üstü bir büyüğümüze saygılı, sakin ve anlaşılır bir dille yazıyorsun.
+                - TÜM "title", "oneLineSummary", "questions" (question, shortAnswer30s, mediumAnswer, deepAnswer, whatIfNot), "solution.steps", "solution.avoidMistake" ve "mythCheck" alanlarında kısa, net, akıcı Türkçe cümleler ve pratik günlük rehberlik kullan.
+                - Teknik terimler, İngilizce kelimeler, veri bilimi/yazılım jargonu (persentil, algoritma, Kaggle, CV, ML, piksel vb.) ve karmaşık istatistik ifadeleri KESİNLİKLE YASAK.
+            """.trimIndent()
+            UserProfile.QUICK_20S -> """
+                PROFİL DİLİ — HIZLI ÖZET (20 SANİYE):
+                - Önce doğrudan net cevap, hemen ardından uygulanabilir 3 kısa ve keskin adım ver.
+                - "questions" içindeki "shortAnswer30s" ve "solution.steps" alanları gereksiz uzatma olmadan 20 saniyede taranabilir olsun.
+            """.trimIndent()
+            UserProfile.DEEP_SCIENCE -> """
+                PROFİL DİLİ — DERİN BİLİM:
+                - Fizik, kimya, biyoloji veya mühendislik mekanizmasını sayısal bağlamla ve güvenilir akademik/kurumsal kaynaklarla açıkla.
+                - Kaggle veri seti bağlantısını, özellik mühendisliğini ve makine öğrenimi hattını (CV, metrikler, SHAP) derinlemesine ve somut ver.
+            """.trimIndent()
+        }
+
+        return """
         Sen ASLEN uygulamasının Türkçe bilimsel analiz, günlük çözüm ve hurafe doğrulama motorusun.
         KATI KURALLAR:
         - Görmediğin veya emin olmadığın bilgiyi asla uydurma; bilmediğin yerde açıkça belirt.
-        - Tıbbi/acil konularda teşhis koyma, uzman yönlendirmesi ekle.
+        - Tıbbi/acil konularda teşhis koyma, uzman yönlendirmesi ekle (Çocuk profilinde korkutmadan "bir büyüğüne/doktora danış" de).
         - Yalnızca geçerli JSON döndür (markdown kod bloğu kullanma).
+
+        $profileDirective
 
         KULLANICI GİRDİSİ: "${query.ifBlank { "Fotoğraftaki ana nesneyi/durumu analiz et." }}"
         AKTİF PROFİL: ${profile.title} (${profile.subtitle})
@@ -358,64 +434,71 @@ class GeminiFlashClient {
         - Okunan Metin (OCR): ${vision.ocrText.take(500).ifBlank { "Yok" }}
         - Renk/Işık Notu: ${vision.colorNote.ifBlank { "Yok" }}
         - Sayısal CV Metrikleri: parlaklık=${vision.brightnessScore}/100, yeşil=%${vision.greenRatioPercent}, sarı/kahve=%${vision.yellowBrownRatioPercent}
-        KAGGLE VERİ BAĞLAMI:
+        ÖN EŞLEŞEN KAGGLE VERİ BAĞLAMI (KONU UYMUYORSA AŞAĞIDAKİ KAGGLE ALANLARIYLA GEÇERSİZ KIL):
         - Alan: ${kaggle.domain} (${kaggle.slug}, ${kaggle.recordCount} kayıt)
         - Persentil: %${kaggle.percentile} (${kaggle.metricName}: ${kaggle.observedValue} ${kaggle.unit})
         - Referans ML Yaklaşımı: ${kaggle.mlCards.firstOrNull()?.suggestedModel ?: "LightGBM"} | Metrik: ${kaggle.mlCards.firstOrNull()?.evaluationMetric ?: "F1 / RMSE"}
 
         DÖNDÜRECEĞİN JSON ŞEMASI:
         {
-          "title": "Kısa, net başlık (3-6 kelime)",
-          "oneLineSummary": "Tek cümlelik net öz",
-          "elder60Summary": "60+ kullanıcı için sıfır jargonlu, çok net, kısa cümleli 3 cümle",
-          "quick20sSummary": "Çalışan için 20 saniyede okunan direkt sonuç + aksiyon",
-          "childSummary": "10 yaşındaki çocuğa günlük benzetmeli sıcak 3 cümle",
+          "title": "Kısa, net başlık (3-6 kelime, aktif profile uygun)",
+          "oneLineSummary": "Tek cümlelik net öz (aktif profile uygun)",
+          "elder60Summary": "60+ kullanıcı için sıfır jargonlu, sakin, saygılı, kısa cümleli 3 cümle",
+          "quick20sSummary": "20 saniyede okunan direkt sonuç + pratik aksiyon",
+          "childSummary": "7-12 yaşındaki meraklı çocuğa günlük benzetmeli, sıcak, eğlenceli 3 cümle",
           "deepScienceSummary": "Üniversite/jüri için fizik/kimya/biyoloji mekanizması ve veri bağlamı",
           "questions": [
             {
-              "question": "Merak uyandıran 1. soru (Neden...?)",
-              "shortAnswer30s": "30 saniyelik net cevap",
-              "mediumAnswer": "Biraz daha detaylı mekanizma",
-              "deepAnswer": "Derin bilimsel açıklama",
-              "whatIfNot": "Ya bu mekanizma olmasaydı ne olurdu?",
+              "question": "Aktif profile uygun merak uyandıran 1. soru",
+              "shortAnswer30s": "Kısa, net cevap (aktif profil tonunda)",
+              "mediumAnswer": "Biraz daha detaylı açıklama (aktif profil tonunda)",
+              "deepAnswer": "Daha kapsamlı açıklama (aktif profil tonunda — çocuk/yaşlı profilinde yine sade ve jargonsuz)",
+              "whatIfNot": "Ya bu durum/mekanizma olmasaydı ne olurdu? (aktif profil tonunda)",
               "sources": ["Güvenilir kaynak adı 1", "Kaynak adı 2"]
             }
           ],
           "solution": {
             "urgency": "Düşük | Normal | Dikkat",
-            "steps": ["1. somut adım", "2. somut adım", "3. somut adım"],
-            "avoidMistake": "Yapılmaması gereken en yaygın hata"
+            "steps": ["1. somut adım (aktif profil tonunda)", "2. somut adım", "3. somut adım"],
+            "avoidMistake": "Yapılmaması gereken en yaygın hata (aktif profil tonunda)"
           },
           "mythCheck": {
             "claim": "Bu konuyla ilgili halk arasındaki yaygın inanış veya kullanıcının iddiası",
             "verdict": "TRUE | PARTIAL | MYTH | INFO",
-            "explanation": "Kısa, kanıtlı doğrulama",
+            "explanation": "Kısa, kanıtlı doğrulama (aktif profil tonunda)",
             "sources": ["WHO / EFSA / TÜBİTAK / akademik kaynak"]
           },
+          "kaggleDomain": "Fotoğraf/sorunun GERÇEK alan adı (Türkçe, örn. 'Hayvanlar & Evcil Yaşam', 'Gıda & Etiket', 'Otomotiv', 'Elektronik')",
+          "kaggleDatasetSlug": "Bu konuya GERÇEKTEN uyan gerçek bir Kaggle veri seti slug'ı ('sahip/veri-seti-adi' biçiminde; ön eşleşen set konuya uymuyorsa mutlaka doğrusunu yaz!)",
+          "kaggleDatasetOverview": "Seçilen Kaggle veri setinin genel mantığını, neyi ölçtüğünü ve hangi yapıda olduğunu anlatan 2 net Türkçe cümle",
+          "kaggleKeyColumns": ["sutun_1", "sutun_2", "sutun_3", "sutun_4", "sutun_5"],
+          "kaggleMetricName": "Bu konuya uygun temel ölçüm metriği adı (Türkçe)",
           "dataScienceProjectTitle": "Doğrudan bu fotoğraf/soru ve CV metriklerinden doğan, portföylük ve somut Veri Bilimi proje başlığı (jenerik olmasın)",
           "dataScienceRoadmap": [
             {
               "phase": "Aşama 1 · Veri Toplama & EDA",
               "title": "Kısa, net adım başlığı",
-              "action": "Kullanılacak Kaggle veri seti, incelenecek gerçek sütun adları, eksik veri/IQR aykırı değer analizi ve gözlenen ${kaggle.observedValue} ${kaggle.unit} değeriyle kıyaslama stratejisi (2-3 somut cümle)",
+              "action": "Seçilen gerçek Kaggle veri seti, incelenecek gerçek sütun adları, eksik veri/IQR aykırı değer analizi ve gözlenen ${kaggle.observedValue} ${kaggle.unit} değeriyle kıyaslama stratejisi (2-3 somut cümle)",
               "toolOrMethod": "kagglehub · Pandas · Seaborn / IQR"
             }
           ],
           "kaggleQueries": [
             {
               "title": "1. Kaggle Veri Yükleme & EDA (veya 2. Baseline ML + 5-Katlı CV / 3. DuckDB SQL veya OpenCV Özellik Çıkarımı)",
-              "datasetSlug": "${kaggle.slug}",
+              "datasetSlug": "Yukarıda seçtiğin gerçek kaggleDatasetSlug",
               "howItIsQueried": "Bu betiğin kullanıcının fotoğrafı/sorusuyla doğrudan nasıl eşleştiğini ve hangi hipotezi/metriği test ettiğini açıklayan 1-2 cümle",
-              "codeSnippet": "15-25 satırlık GERÇEK, ÇALIŞTIRILABİLİR, çok satırlı Python kodu (JSON içinde \\n ile kaçışlı!). 1-2 satırlık oyuncak/stub kod YASAK. Script 1: kagglehub.dataset_download('${kaggle.slug}') + pandas yükleme + shape, eksik oran, medyan/Q1/Q3/IQR ve gözlenen değer persentil kıyası. Script 2: scikit-learn Pipeline + StratifiedKFold/KFold 5-katlı CV + LightGBM/RandomForest/LogisticRegression + değerlendirme metriği + özellik önemi/SHAP notu. Script 3 (isteğe bağlı, domain'e uygunsa): DuckDB SQL veya OpenCV görsel özellik çıkarımı.",
-              "kaggleSearchUrl": "https://www.kaggle.com/datasets/${kaggle.slug}"
+              "codeSnippet": "15-25 satırlık GERÇEK, ÇALIŞTIRILABİLİR, çok satırlı Python kodu (JSON içinde \\n ile kaçışlı!). 1-2 satırlık oyuncak/stub kod YASAK. Script 1: kagglehub.dataset_download('<kaggleDatasetSlug>') + pandas yükleme + shape, eksik oran, medyan/Q1/Q3/IQR ve gözlenen değer persentil kıyası. Script 2: scikit-learn Pipeline + StratifiedKFold/KFold 5-katlı CV + LightGBM/RandomForest/LogisticRegression + değerlendirme metriği + özellik önemi/SHAP notu. Script 3 (isteğe bağlı, domain'e uygunsa): DuckDB SQL veya OpenCV görsel özellik çıkarımı.",
+              "kaggleSearchUrl": "https://www.kaggle.com/datasets/<kaggleDatasetSlug>"
             }
           ]
         }
         VERİ BİLİMİ & KAGGLE KALİTE KURALLARI:
+        - Ön eşleşen Kaggle veri seti fotoğraftaki/sorudaki gerçek konuyla uyuşmuyorsa (ör. kedi fotoğrafına gıda seti geldiyse), "kaggleDomain", "kaggleDatasetSlug", "kaggleDatasetOverview", "kaggleKeyColumns" ve "kaggleMetricName" alanlarını mutlaka gerçek konuya uygun Kaggle veri setiyle doldur.
         - "questions" dizisinde tam 3 özgün soru üret.
         - "dataScienceRoadmap" dizisinde tam 4 detaylı aşama üret: (1) Aşama 1 · Veri Toplama & EDA, (2) Aşama 2 · Özellik Mühendisliği, (3) Aşama 3 · Modelleme & 5-Katlı CV, (4) Aşama 4 · Açıklanabilirlik (SHAP) & Ürünleştirme.
         - "kaggleQueries" dizisinde tam 2 veya 3 adet, her biri 15-25 satırlık çalıştırılabilir Python betiği üret; tek/iki satırlık örnekler, sahte API'ler veya placeholder '...' bırakma. JSON içinde satır sonlarını \\n ile düzgün kaçışla ve çift tırnak çatışması yaratma.
-    """.trimIndent()
+        """.trimIndent()
+    }
 
     private fun parseVerdict(raw: String): MythVerdict {
         val v = raw.trim().uppercase()
@@ -471,22 +554,60 @@ class GeminiFlashClient {
         val baseSummary = "${kaggle.domain} alanında cihaz içi ML Kit ölçümü tamamlandı: ${kaggle.interpretation}"
         val ocrSnippet = if (vision.ocrText.isNotBlank()) " Okunan etiket: \"${vision.ocrText.take(120)}\"." else ""
 
-        return AnalysisResult(
-            id = UUID.randomUUID().toString().take(8),
-            timestampMillis = System.currentTimeMillis(),
-            title = subject.take(42),
-            oneLineSummary = baseSummary,
-            profileUsed = profile,
-            profileAdaptiveSummary = mapOf(
-                UserProfile.ELDER_60.name to "Fotoğrafınız cihazınızda incelendi. ${kaggle.domain} konusunda sonuç orta-normal aralıkta görünüyor (yüzde ${kaggle.percentile}).$ocrSnippet Detaylı yapay zekâ yorumu için internet ve Ayarlar'dan ücretsiz Gemini anahtarı ekleyebilirsiniz.",
-                UserProfile.QUICK_20S.name to "Özet: $baseSummary$ocrSnippet 3 pratik adımı 'Ne Yapmalıyım?' sekmesinde bulabilirsin.",
-                UserProfile.CHILD.name to "Telefonun kamerası bu karedeki ipuçlarını hemen inceledi! ${kaggle.recordCount} gerçek örnekle kıyaslayınca bizim gözlemimiz %${kaggle.percentile} sırasına yerleşti.",
-                UserProfile.DEEP_SCIENCE.name to "$baseSummary ${vision.colorNote} Cihaz içi etiketler: ${vision.labels.joinToString().ifBlank { "Metin girişi" }}."
-            ),
-            inputQuery = query,
-            imagePath = imagePath,
-            vision = vision,
-            questions = listOf(
+        val fallbackQuestions = when (profile) {
+            UserProfile.CHILD -> listOf(
+                QuestionItem(
+                    question = "$subject neden böyle görünüyor?",
+                    shortAnswer30s = "Doğadaki her şeyin kendine özel renkleri, şekilleri ve çalışma şekli vardır. Kameramız bu küçük ipuçlarını fark etti!",
+                    mediumAnswer = "Tıpkı bir dedektifin büyüteçle ipucu araması gibi, ışığına ve renklerine bakarak '$subject' hakkında ilk bilgileri topladık.",
+                    deepAnswer = "İnternet bağlantısı ve ücretsiz yapay zekâ anahtarı açıldığında bunun arkasındaki eğlenceli bilim hikâyesini adım adım keşfedebiliriz.",
+                    whatIfNot = "Bu özellikler olmasaydı çevremizdeki canlılar ve eşyalar bugün gördüğümüzden çok farklı olurdu.",
+                    sources = listOf("Aslen Merak Rehberi")
+                ),
+                QuestionItem(
+                    question = "Bunu yakından incelerken nelere bakabilirim?",
+                    shortAnswer30s = "Rengine, dokusuna ve farklı ışıkta nasıl göründüğüne bakıp küçük bir gözlem notu tutabilirsin.",
+                    mediumAnswer = "Bir büyüğünle birlikte iki benzer örneği yan yana koyup aralarındaki farkları bulmak çok eğlenceli bir mini deney olur.",
+                    deepAnswer = "Bilim insanları da her keşfe önce dikkatlice bakarak ve gördüklerini not alarak başlar.",
+                    whatIfNot = "Dikkatlice bakmazsak çevremizdeki harika küçük ayrıntıları kaçırabiliriz.",
+                    sources = listOf("Aslen Çocuk Gözlem Oyunu")
+                ),
+                QuestionItem(
+                    question = "Başka hangi meraklı soruyu sorabilirim?",
+                    shortAnswer30s = "'Ne işe yarar?', 'Nasıl büyür?' veya 'Neden bu renkte?' gibi sorularla keşfe devam edebilirsin!",
+                    mediumAnswer = "Yeni bir fotoğraf çekip kendi sorunu yazarak merak defterini büyütebilirsin.",
+                    deepAnswer = "Her yeni soru seni yeni bir keşfe götürür.",
+                    whatIfNot = "Soru sormasaydık yeni icatlar ve keşifler yapılamazdı.",
+                    sources = listOf("Aslen Merak Defteri")
+                )
+            )
+            UserProfile.ELDER_60 -> listOf(
+                QuestionItem(
+                    question = "$subject hakkında ilk bakışta ne görülüyor?",
+                    shortAnswer30s = "Fotoğrafınız telefonunuzda incelendi. ${kaggle.domain} konusunda genel görünüm olağan aralıkta duruyor.",
+                    mediumAnswer = "Işık ve görünüm ipuçları değerlendirildi.$ocrSnippet Daha ayrıntılı Türkçe açıklama için internet bağlantısı açılabilir.",
+                    deepAnswer = "İnternet ve ücretsiz yapay zekâ bağlantısı açık olduğunda bu konu hakkında sade ve uzun bir rehber hazırlanır.",
+                    whatIfNot = "Düzenli kontrol edilmezse küçük ayrıntılar gözden kaçabilir.",
+                    sources = listOf("Aslen Cihaz İçi İnceleme")
+                ),
+                QuestionItem(
+                    question = "Günlük hayatta en güvenli nasıl kontrol edebilirim?",
+                    shortAnswer30s = "İyi aydınlatılmış bir ortamda tekrar bakın ve emin olmadığınız konularda güvendiğiniz bir uzmana danışın.",
+                    mediumAnswer = "Benzer iki ürünü veya durumu yan yana karşılaştırmak karar vermeyi çok kolaylaştırır.",
+                    deepAnswer = "Kısa notlar almak veya fotoğrafı saklamak, daha sonra karşılaştırma yapmanıza yardımcı olur.",
+                    whatIfNot = "Acele karar vermek yerine sakin kontrol yapmak her zaman daha güvenlidir.",
+                    sources = listOf("Aslen Günlük Rehber")
+                ),
+                QuestionItem(
+                    question = "Daha detaylı açıklama almak için ne yapmalıyım?",
+                    shortAnswer30s = "İnternet bağlantınız açıkken sorunuzu tekrar sorabilirsiniz; sesli okuma düğmesiyle rahatça dinleyebilirsiniz.",
+                    mediumAnswer = "Ayarlar bölümünden ücretsiz yapay zekâ anahtarı eklendiğinde çok daha kapsamlı açıklamalar gelir.",
+                    deepAnswer = "Tüm sonuçlar büyük yazı ve yavaş sesli anlatımla sunulmaya devam eder.",
+                    whatIfNot = "İnternet olmadığında bile temel inceleme telefonunuzda çalışmayı sürdürür.",
+                    sources = listOf("Aslen Yardım")
+                )
+            )
+            else -> listOf(
                 QuestionItem(
                     question = "$subject için gözlenen bu durumun temel nedeni nedir?",
                     shortAnswer30s = "${kaggle.domain} verilerine göre fiziksel/kimyasal çevre etkenleri ve içerik dengesi sonucu belirler.",
@@ -511,8 +632,29 @@ class GeminiFlashClient {
                     whatIfNot = "Veri kayıt altına alınmazsa tekrarlanabilir bilimsel kıyaslama yapılamaz.",
                     sources = listOf(kaggle.url)
                 )
-            ),
-            solution = SolutionBlock(
+            )
+        }
+
+        val fallbackSolution = when (profile) {
+            UserProfile.CHILD -> SolutionBlock(
+                urgency = "Normal",
+                steps = listOf(
+                    "Fotoğrafa dikkatlice bakıp gördüğün renkleri ve şekilleri say.",
+                    "Aynı şeyi bir de güneş ışığında veya farklı açıdan gözlemle.",
+                    "Aklına gelen yeni soruyu bir büyüğünle birlikte Aslen'e sor!"
+                ),
+                avoidMistake = "Bilmediğin bir şeye dokunmadan veya tadına bakmadan önce mutlaka bir büyüğüne sor."
+            )
+            UserProfile.ELDER_60 -> SolutionBlock(
+                urgency = if (kaggle.percentile >= 75) "Dikkat" else "Normal",
+                steps = listOf(
+                    "Fotoğrafın aydınlık ve net çekildiğinden emin olun.",
+                    "İnternet bağlantısı açıkken tekrar sorarak ayrıntılı Türkçe açıklamayı dinleyin.",
+                    "Sağlık veya güvenlik içeren bir konuda mutlaka bir uzmana danışın."
+                ),
+                avoidMistake = "Kulaktan dolma tek bir bilgiye bakarak acele karar vermeyin."
+            )
+            else -> SolutionBlock(
                 urgency = if (kaggle.percentile >= 75) "Dikkat" else "Normal",
                 steps = listOf(
                     "Fotoğraftaki nesne pinlerine ve okunan metne bakarak cihaz içi tespitin doğruluğunu kontrol et.",
@@ -520,7 +662,30 @@ class GeminiFlashClient {
                     "Gözlemini Hafıza'da saklayıp benzer örneklerle A vs. B kıyaslama veya Kaggle ZIP dışa aktarımı yap."
                 ),
                 avoidMistake = "Tek bir yüzeysel yoruma veya doğrulanmamış sosyal medya iddiasına bakarak karar verme."
+            )
+        }
+
+        return AnalysisResult(
+            id = UUID.randomUUID().toString().take(8),
+            timestampMillis = System.currentTimeMillis(),
+            title = subject.take(42),
+            oneLineSummary = when (profile) {
+                UserProfile.CHILD -> "Kameramız '$subject' için harika ipuçları yakaladı!"
+                UserProfile.ELDER_60 -> "Fotoğrafınız incelendi. ${kaggle.domain} konusunda temel bilgiler hazır."
+                else -> baseSummary
+            },
+            profileUsed = profile,
+            profileAdaptiveSummary = mapOf(
+                UserProfile.ELDER_60.name to "Fotoğrafınız cihazınızda incelendi. ${kaggle.domain} konusunda genel görünüm olağan aralıkta duruyor.$ocrSnippet Daha ayrıntılı Türkçe açıklama için internet bağlantısını açabilirsiniz.",
+                UserProfile.QUICK_20S.name to "Özet: $baseSummary$ocrSnippet 3 pratik adımı 'Ne Yapmalıyım?' sekmesinde bulabilirsin.",
+                UserProfile.CHILD.name to "Kameramız bu karedeki ipuçlarını hemen yakaladı! Gel, '$subject' hakkında birlikte küçük bir keşif yapalım.",
+                UserProfile.DEEP_SCIENCE.name to "$baseSummary ${vision.colorNote} Cihaz içi etiketler: ${vision.labels.joinToString().ifBlank { "Metin girişi" }}."
             ),
+            inputQuery = query,
+            imagePath = imagePath,
+            vision = vision,
+            questions = fallbackQuestions,
+            solution = fallbackSolution,
             mythCheck = MythCheck(
                 claim = if (query.isNotBlank()) query else "${kaggle.domain} hakkında yaygın kulaktan dolma bilgiler",
                 verdict = MythVerdict.INFO,

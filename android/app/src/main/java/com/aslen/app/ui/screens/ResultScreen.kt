@@ -57,6 +57,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -101,6 +102,7 @@ import com.aslen.app.ui.theme.AslenSpacing
 import com.aslen.app.ui.theme.AslenThemeTokens
 import com.aslen.app.ui.theme.KaggleIceBlue
 import com.aslen.app.ui.theme.MythCoral
+import com.aslen.app.ui.theme.ObsidianBg
 import com.aslen.app.ui.theme.ScienceEmerald
 import com.aslen.app.ui.theme.SurfaceCard
 import com.aslen.app.ui.theme.WarningAmber
@@ -108,6 +110,13 @@ import com.aslen.app.ui.theme.parseHexColorSafe
 import com.aslen.app.ui.theme.tabular
 import kotlinx.coroutines.launch
 import java.io.File
+
+private data class ResultTabSpec(
+    val id: Int,
+    val label: String,
+    val weight: Float,
+    val isKaggle: Boolean = false
+)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -133,9 +142,38 @@ fun ResultScreen(
     var isGeneratingPoster by remember { mutableStateOf(false) }
     var posterFile by remember(result.id) { mutableStateOf<File?>(null) }
 
+    LaunchedEffect(activeProfile) {
+        activeModuleTab = 0
+    }
+
+    val isChild = activeProfile == UserProfile.CHILD
+    val isElder = activeProfile == UserProfile.ELDER_60
+    val showKaggle = activeProfile == UserProfile.QUICK_20S || activeProfile == UserProfile.DEEP_SCIENCE
+
+    val visibleTabs = remember(activeProfile) {
+        when (activeProfile) {
+            UserProfile.CHILD -> listOf(
+                ResultTabSpec(id = 0, label = "Merak Ettim", weight = 1f),
+                ResultTabSpec(id = 1, label = "Ne Yapalım?", weight = 1f)
+            )
+            UserProfile.ELDER_60 -> listOf(
+                ResultTabSpec(id = 0, label = "Nedir?", weight = 0.95f),
+                ResultTabSpec(id = 1, label = "Ne Yapmalı?", weight = 1.15f),
+                ResultTabSpec(id = 2, label = "Doğru mu?", weight = 1.05f)
+            )
+            UserProfile.QUICK_20S, UserProfile.DEEP_SCIENCE -> listOf(
+                ResultTabSpec(id = 0, label = "Neden?", weight = 0.90f),
+                ResultTabSpec(id = 1, label = "Çözüm", weight = 0.88f),
+                ResultTabSpec(id = 2, label = "Hurafe", weight = 0.88f),
+                ResultTabSpec(id = 3, label = "Veri & Kaggle", weight = 1.48f, isKaggle = true)
+            )
+        }
+    }
+    val effectiveTab = if (visibleTabs.any { it.id == activeModuleTab }) activeModuleTab else 0
+
     val density = LocalDensity.current
     val floatingHeaderOffsetPx = WindowInsets.statusBars.getTop(density) +
-        with(density) { 68.dp.roundToPx() }
+        with(density) { 72.dp.roundToPx() }
 
     val dominantColor = remember(result.vision.dominantHex) {
         parseHexColorSafe(result.vision.dominantHex, fallback = ScienceEmerald)
@@ -169,15 +207,15 @@ fun ResultScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 112.dp),
+            contentPadding = PaddingValues(bottom = 132.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Clearance for floating translucent header
+            // Clearance for floating translucent header (statusBarsPadding + 64dp)
             item {
                 Spacer(
                     modifier = Modifier
                         .statusBarsPadding()
-                        .height(62.dp)
+                        .height(64.dp)
                 )
             }
 
@@ -217,12 +255,14 @@ fun ResultScreen(
                                 onSelectPin = { selectedPinId = it.id },
                                 height = 272.dp
                             )
-                            VerdictPill(
-                                verdict = result.mythCheck.verdict,
-                                modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .padding(12.dp)
-                            )
+                            if (!isChild) {
+                                VerdictPill(
+                                    verdict = result.mythCheck.verdict,
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .padding(12.dp)
+                                )
+                            }
                         }
                     }
 
@@ -238,7 +278,7 @@ fun ResultScreen(
                         borderColor = Color.Transparent,
                         contentPadding = PaddingValues(18.dp)
                     ) {
-                        if (bitmap == null) {
+                        if (bitmap == null && !isChild) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -272,250 +312,253 @@ fun ResultScreen(
                             )
                         }
 
-                        Spacer(Modifier.height(12.dp))
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            MetaChip("~${result.estimatedMinutesSaved} dk kazanç")
-                            MetaChip("${result.questions.size} soru")
-                            if (bitmap != null) {
-                                MetaChip(result.aiEngineLabel)
+                        if (!isChild) {
+                            Spacer(Modifier.height(12.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                MetaChip("~${result.estimatedMinutesSaved} dk kazanç")
+                                MetaChip("${result.questions.size} soru")
+                                if (bitmap != null) {
+                                    MetaChip(result.aiEngineLabel)
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // 2. 2-Column Bento Row: Confidence Score + ML Kit Visual Palette
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Max)
-                        .padding(horizontal = AslenSpacing.screenHorizontal),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    // Left: Hurafe / Doğrulama Güven Skoru
-                    EditorialCard(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .spatialDepthRim(
-                                cornerRadius = 22.dp,
-                                rotationY = 2.4f,
-                                topHighlightAlpha = 0.20f
-                            ),
-                        cornerRadius = 22.dp,
-                        borderColor = Color.Transparent,
-                        contentPadding = PaddingValues(16.dp)
-                    ) {
-                        VerificationConfidenceBar(
-                            verdict = result.mythCheck.verdict,
-                            confidencePercent = confidencePercent
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = result.mythCheck.verdict.label,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = result.mythCheck.claim.ifBlank {
-                                "Kaynaklarla çapraz kontrol edildi."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    // Right: ML Kit Renk Paleti & Görsel Bulgu
-                    EditorialCard(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .spatialDepthRim(
-                                cornerRadius = 22.dp,
-                                rotationY = -2.4f,
-                                topHighlightAlpha = 0.20f
-                            ),
-                        cornerRadius = 22.dp,
-                        borderColor = Color.Transparent,
-                        contentPadding = PaddingValues(16.dp)
-                    ) {
-                        Text(
-                            text = "GÖRSEL BULGU",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .clip(CircleShape)
-                                    .background(dominantColor)
-                                    .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .clip(CircleShape)
-                                    .background(secondaryColor)
-                                    .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
-                            )
-                            Text(
-                                text = result.vision.dominantHex.uppercase(),
-                                style = MaterialTheme.typography.labelSmall.tabular(),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1
-                            )
-                        }
-                        Spacer(Modifier.weight(1f))
-                        Spacer(Modifier.height(12.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column {
-                                Text(
-                                    text = "%${result.vision.brightnessScore}",
-                                    style = MaterialTheme.typography.titleMedium.tabular(),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "IŞIK",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(
-                                    text = "${result.vision.labels.size}",
-                                    style = MaterialTheme.typography.titleMedium.tabular(),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "ETİKET",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 2.5) 1-Tap Ice Blue Discovery Strip for Data Science & Kaggle Studio
-            item {
-                AnimatedVisibility(
-                    visible = activeModuleTab != 3,
-                    enter = fadeIn(tween(200)) + expandVertically(tween(220)),
-                    exit = fadeOut(tween(140)) + shrinkVertically(tween(180))
-                ) {
-                    val studioSubtitle = result.kaggleInsight?.let { insight ->
-                        "${insight.domain} · %${insight.percentile} persentil · Kod + .ipynb ZIP"
-                    } ?: "Notebook (.ipynb), CSV ve dataset metadata tek tıkla hazır"
-
-                    Surface(
+            // 2. 2-Column Bento Row: Confidence Score + ML Kit Visual Palette (Hidden for CHILD)
+            if (!isChild) {
+                item {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = AslenSpacing.screenHorizontal)
-                            .spatialDepthRim(
-                                cornerRadius = 18.dp,
-                                rotationX = 1.2f,
-                                topHighlightAlpha = 0.24f,
-                                accentTint = KaggleIceBlue.copy(alpha = 0.44f)
+                            .height(IntrinsicSize.Max)
+                            .padding(horizontal = AslenSpacing.screenHorizontal),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        // Left: Hurafe / Doğrulama Güven Skoru
+                        EditorialCard(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .spatialDepthRim(
+                                    cornerRadius = 22.dp,
+                                    rotationY = 2.4f,
+                                    topHighlightAlpha = 0.20f
+                                ),
+                            cornerRadius = 22.dp,
+                            borderColor = Color.Transparent,
+                            contentPadding = PaddingValues(16.dp)
+                        ) {
+                            VerificationConfidenceBar(
+                                verdict = result.mythCheck.verdict,
+                                confidencePercent = confidencePercent
                             )
-                            .clip(RoundedCornerShape(18.dp))
-                            .pressScaleHaptic {
-                                activeModuleTab = 3
-                                scope.launch {
-                                    listState.animateScrollToItem(
-                                        index = 5,
-                                        scrollOffset = -floatingHeaderOffsetPx
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = result.mythCheck.verdict.label,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = result.mythCheck.claim.ifBlank {
+                                    "Kaynaklarla çapraz kontrol edildi."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        // Right: ML Kit Renk Paleti & Görsel Bulgu
+                        EditorialCard(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .spatialDepthRim(
+                                    cornerRadius = 22.dp,
+                                    rotationY = -2.4f,
+                                    topHighlightAlpha = 0.20f
+                                ),
+                            cornerRadius = 22.dp,
+                            borderColor = Color.Transparent,
+                            contentPadding = PaddingValues(16.dp)
+                        ) {
+                            Text(
+                                text = "GÖRSEL BULGU",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .clip(CircleShape)
+                                        .background(dominantColor)
+                                        .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .clip(CircleShape)
+                                        .background(secondaryColor)
+                                        .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                                )
+                                Text(
+                                    text = result.vision.dominantHex.uppercase(),
+                                    style = MaterialTheme.typography.labelSmall.tabular(),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1
+                                )
+                            }
+                            Spacer(Modifier.weight(1f))
+                            Spacer(Modifier.height(12.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column {
+                                    Text(
+                                        text = "%${result.vision.brightnessScore}",
+                                        style = MaterialTheme.typography.titleMedium.tabular(),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "IŞIK",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                            },
-                        shape = RoundedCornerShape(18.dp),
-                        color = KaggleIceBlue.copy(alpha = 0.11f),
-                        shadowElevation = 0.dp,
-                        tonalElevation = 0.dp
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        text = "${result.vision.labels.size}",
+                                        style = MaterialTheme.typography.titleMedium.tabular(),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "ETİKET",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2.5) 1-Tap Ice Blue Discovery Strip for Data Science & Kaggle Studio (QUICK_20S & DEEP_SCIENCE only)
+            if (showKaggle) {
+                item {
+                    AnimatedVisibility(
+                        visible = effectiveTab != 3,
+                        enter = fadeIn(tween(200)) + expandVertically(tween(220)),
+                        exit = fadeOut(tween(140)) + shrinkVertically(tween(180))
                     ) {
-                        Row(
+                        val studioSubtitle = result.kaggleInsight?.let { insight ->
+                            "${insight.domain} · %${insight.percentile} persentil · Kod + .ipynb ZIP"
+                        } ?: "Notebook (.ipynb), CSV ve dataset metadata tek tıkla hazır"
+
+                        Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                .padding(horizontal = AslenSpacing.screenHorizontal)
+                                .spatialDepthRim(
+                                    cornerRadius = 18.dp,
+                                    rotationX = 1.2f,
+                                    topHighlightAlpha = 0.24f,
+                                    accentTint = KaggleIceBlue.copy(alpha = 0.44f)
+                                )
+                                .clip(RoundedCornerShape(18.dp))
+                                .pressScaleHaptic {
+                                    activeModuleTab = 3
+                                    scope.launch {
+                                        listState.animateScrollToItem(
+                                            index = 5,
+                                            scrollOffset = -floatingHeaderOffsetPx
+                                        )
+                                    }
+                                },
+                            shape = RoundedCornerShape(18.dp),
+                            color = KaggleIceBlue.copy(alpha = 0.11f),
+                            shadowElevation = 0.dp,
+                            tonalElevation = 0.dp
                         ) {
-                            Box(
+                            Row(
                                 modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(11.dp))
-                                    .background(KaggleIceBlue.copy(alpha = 0.18f))
-                                    .border(1.dp, KaggleIceBlue.copy(alpha = 0.35f), RoundedCornerShape(11.dp)),
-                                contentAlignment = Alignment.Center
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(KaggleIceBlue.copy(alpha = 0.18f))
+                                        .border(1.dp, KaggleIceBlue.copy(alpha = 0.35f), RoundedCornerShape(11.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DataObject,
+                                        contentDescription = null,
+                                        tint = KaggleIceBlue,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                                ) {
+                                    Text(
+                                        text = "Veri & Kaggle Stüdyosunu Aç",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = KaggleIceBlue,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = studioSubtitle,
+                                        style = MaterialTheme.typography.bodySmall.tabular(),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                                 Icon(
-                                    imageVector = Icons.Rounded.DataObject,
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                                     contentDescription = null,
                                     tint = KaggleIceBlue,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(1.dp)
-                            ) {
-                                Text(
-                                    text = "Veri & Kaggle Stüdyosunu Aç",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = KaggleIceBlue,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = studioSubtitle,
-                                    style = MaterialTheme.typography.bodySmall.tabular(),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                contentDescription = null,
-                                tint = KaggleIceBlue,
-                                modifier = Modifier.size(18.dp)
-                            )
                         }
                     }
                 }
             }
 
-            // 3. 4 Sleek Editorial Pill Tabs (ALWAYS visible on EVERY profile)
+            // 3. Profile-Appropriate Editorial Pill Tabs
             item {
-                val tabs = listOf("Neden?", "Çözüm", "Hurafe", "Veri & Kaggle")
-                val weights = listOf(0.90f, 0.88f, 0.88f, 1.48f)
-
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = AslenSpacing.screenHorizontal),
                     horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    tabs.forEachIndexed { idx, label ->
-                        val selected = activeModuleTab == idx
-                        val isKaggleTab = idx == 3
+                    visibleTabs.forEach { tabSpec ->
+                        val selected = effectiveTab == tabSpec.id
+                        val isKaggleTab = tabSpec.isKaggle
 
                         val bg by animateColorAsState(
                             targetValue = when {
@@ -549,9 +592,9 @@ fun ResultScreen(
 
                         Surface(
                             modifier = Modifier
-                                .weight(weights[idx])
+                                .weight(tabSpec.weight)
                                 .clip(RoundedCornerShape(14.dp))
-                                .pressScaleHaptic { activeModuleTab = idx },
+                                .pressScaleHaptic { activeModuleTab = tabSpec.id },
                             shape = RoundedCornerShape(14.dp),
                             color = bg,
                             border = BorderStroke(1.dp, border),
@@ -563,7 +606,7 @@ fun ResultScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = label,
+                                    text = tabSpec.label,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                     color = textCol,
@@ -580,7 +623,7 @@ fun ResultScreen(
             // Tab Body with spring AnimatedContent
             item {
                 AnimatedContent(
-                    targetState = activeModuleTab,
+                    targetState = effectiveTab,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = AslenSpacing.screenHorizontal),
@@ -599,7 +642,8 @@ fun ResultScreen(
                         0 -> WhyQuestionsDeckModule(
                             resultId = result.id,
                             questions = result.questions,
-                            isElder = activeProfile == UserProfile.ELDER_60,
+                            isElder = isElder,
+                            showMlProjectButton = showKaggle,
                             onStartMlProject = { qIndex ->
                                 selectedMlProjectIndex = qIndex
                                 activeModuleTab = 3
@@ -613,7 +657,7 @@ fun ResultScreen(
                         )
                         1 -> ActionPlanModule(
                             result = result,
-                            isElder = activeProfile == UserProfile.ELDER_60
+                            isElder = isElder
                         )
                         2 -> MythAndSourcesModule(
                             result = result,
@@ -642,8 +686,8 @@ fun ResultScreen(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            MaterialTheme.colorScheme.background.copy(alpha = 0.88f),
-                            MaterialTheme.colorScheme.background.copy(alpha = 0.5f),
+                            ObsidianBg.copy(alpha = 0.95f),
+                            ObsidianBg.copy(alpha = 0.75f),
                             Color.Transparent
                         )
                     )
@@ -653,7 +697,7 @@ fun ResultScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(horizontal = AslenSpacing.screenHorizontal, vertical = 10.dp),
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -717,6 +761,7 @@ private fun WhyQuestionsDeckModule(
     resultId: String,
     questions: List<QuestionItem>,
     isElder: Boolean,
+    showMlProjectButton: Boolean,
     onStartMlProject: (Int) -> Unit
 ) {
     val depthByQuestion = remember(resultId) { mutableStateMapOf<String, Int>() }
@@ -731,7 +776,7 @@ private fun WhyQuestionsDeckModule(
             contentPadding = PaddingValues(18.dp)
         ) {
             Text(
-                text = "MERAK DESTESİ",
+                text = "MERAK SORULARI",
                 style = MaterialTheme.typography.labelSmall,
                 color = ScienceEmerald
             )
@@ -765,6 +810,7 @@ private fun WhyQuestionsDeckModule(
                 isFront = isFront,
                 dragProgress = dragProgress,
                 isElder = isElder,
+                showMlProjectButton = showMlProjectButton,
                 onSelectDepth = { newDepth -> depthByQuestion[q.question] = newDepth },
                 onStartMlProject = { onStartMlProject(qIndex) }
             )
@@ -781,6 +827,7 @@ private fun Question3DDeckCardFace(
     isFront: Boolean,
     dragProgress: Float,
     isElder: Boolean,
+    showMlProjectButton: Boolean,
     onSelectDepth: (Int) -> Unit,
     onStartMlProject: () -> Unit
 ) {
@@ -978,52 +1025,54 @@ private fun Question3DDeckCardFace(
                 }
             }
 
-            // 1-tap ML Project launcher jumping straight to Veri & Kaggle tab
-            Spacer(Modifier.height(10.dp))
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(13.dp))
-                    .pressScaleHaptic(onClick = onStartMlProject),
-                shape = RoundedCornerShape(13.dp),
-                color = KaggleIceBlue.copy(alpha = 0.13f),
-                border = BorderStroke(1.dp, KaggleIceBlue.copy(alpha = 0.38f)),
-                shadowElevation = 0.dp,
-                tonalElevation = 0.dp
-            ) {
-                Row(
+            // 1-tap ML Project launcher jumping straight to Veri & Kaggle tab (QUICK_20S & DEEP_SCIENCE only)
+            if (showMlProjectButton) {
+                Spacer(Modifier.height(10.dp))
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .clip(RoundedCornerShape(13.dp))
+                        .pressScaleHaptic(onClick = onStartMlProject),
+                    shape = RoundedCornerShape(13.dp),
+                    color = KaggleIceBlue.copy(alpha = 0.13f),
+                    border = BorderStroke(1.dp, KaggleIceBlue.copy(alpha = 0.38f)),
+                    shadowElevation = 0.dp,
+                    tonalElevation = 0.dp
                 ) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DataObject,
+                                contentDescription = null,
+                                tint = KaggleIceBlue,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "Bu Sorudan ML Projesi Başlat",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = KaggleIceBlue,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                         Icon(
-                            imageVector = Icons.Rounded.DataObject,
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                             contentDescription = null,
                             tint = KaggleIceBlue,
                             modifier = Modifier.size(15.dp)
                         )
-                        Text(
-                            text = "Bu Sorudan ML Projesi Başlat",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            color = KaggleIceBlue,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                        contentDescription = null,
-                        tint = KaggleIceBlue,
-                        modifier = Modifier.size(15.dp)
-                    )
                 }
             }
         }
