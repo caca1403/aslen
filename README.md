@@ -9,19 +9,19 @@
     <img src="https://img.shields.io/badge/Canl%C4%B1%20Site%20%26%20%C3%96nizleme-a%C3%A7-7CC4E8?style=flat-square&labelColor=101216" alt="Canlı Site & Etkileşimli Önizleme" />
   </a>
   <a href="https://github.com/caca1403/aslen/releases/latest">
-    <img src="https://img.shields.io/badge/Android%20APK-v2.3.4-C8D6CB?style=flat-square&labelColor=101216" alt="Android APK İndir v2.3.4" />
+    <img src="https://img.shields.io/badge/Android%20APK-v2.3.5-C8D6CB?style=flat-square&labelColor=101216" alt="Android APK İndir v2.3.5" />
   </a>
-  <a href="https://github.com/caca1403/aslen/releases/tag/v2.3.4">
-    <img src="https://img.shields.io/badge/Release%20Notlar%C4%B1-v2.3.4-F2C96B?style=flat-square&labelColor=101216" alt="Release Notları v2.3.4" />
+  <a href="https://github.com/caca1403/aslen/releases/tag/v2.3.5">
+    <img src="https://img.shields.io/badge/Release%20Notlar%C4%B1-v2.3.5-F2C96B?style=flat-square&labelColor=101216" alt="Release Notları v2.3.5" />
   </a>
 </p>
 
 <p align="center">
   <a href="https://caca1403.github.io/aslen/"><strong>Canlı Site &amp; Etkileşimli Önizleme</strong></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/caca1403/aslen/releases/latest"><strong>Android APK İndir (v2.3.4)</strong></a>
+  <a href="https://github.com/caca1403/aslen/releases/latest"><strong>Android APK İndir (v2.3.5)</strong></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/caca1403/aslen/releases/tag/v2.3.4"><strong>Release Notları</strong></a>
+  <a href="https://github.com/caca1403/aslen/releases/tag/v2.3.5"><strong>Release Notları</strong></a>
 </p>
 
 ---
@@ -33,7 +33,7 @@ Aslen; etiket, bitki, ürün fotoğrafını veya doğrudan yazdığınız bir so
 ### Temel yetenekler
 
 - **4 anlatım profili:** Aynı konu tek dokunuşla **Hızlı Özet**, **Çocuk (8–12)**, **Büyük Yazı (60+)** ve **Derin Bilim** modlarına döner; anlatım dili, derinliği ve yazı ölçeği hedef kişiye göre uyarlanır.
-- **Canlı Kaggle 3-Rota veri bilimi rehberi:** Her soru için gerçek Kaggle metadata'sına dayanan 5 adımlı rehber verir: Veri seti (genel özellikler: dosya/klasör, sütun, temsil, varsa satır sayısı) → Bu soru için al → Hedef → Ne yapmalı (önce ön işleme, sonra uygunluk, ardından modelleme) → Sonuç ve geliştirme. Tek veri setine bağlı kalmaz; adaylar soruyu yanıtlamıyorsa canlı Kaggle aramasını genişletip soruyu gerçekten yanıtlayan veri setini arar. Soruyla örtüşmeyen veri setini açıkça reddeder; kalıp adımlar, uydurma satır/sütun sayıları ve veri setinde olmayan veri toplama önerileri üretmez. Doğrulanmış benzer Kaggle notebook'ları varsa son adımda adlarıyla anar; yoksa "benzer çalışmalar doğrulanamadı" der, sahte çalışma/çıktı üretmez.
+- **Canlı Kaggle 3-Rota veri bilimi rehberi:** Her soru için gerçek Kaggle metadata'sına dayanan 5 adımlı rehber verir: Veri seti (genel özellikler: dosya/klasör, sütun, temsil, varsa satır sayısı) → Bu soru için al → Hedef → Ne yapmalı (önce ön işleme, sonra uygunluk, ardından modelleme) → Sonuç ve geliştirme. Tek veri setine bağlı kalmaz; adaylar soruyu yanıtlamıyorsa canlı Kaggle aramasını genişletip soruyu gerçekten yanıtlayan veri setini arar. Soruyla örtüşmeyen veri setini açıkça reddeder; kalıp adımlar, uydurma satır/sütun sayıları ve veri setinde olmayan veri toplama önerileri üretmez. Doğrulanmış benzer Kaggle notebook'ları varsa son adımda adlarıyla anar; yoksa "benzer çalışmalar doğrulanamadı" der, sahte çalışma/çıktı üretmez. **Görsel Veri Seti Profili:** Veri Seti sekmesinde genel bilgiler (sütun sayısı, dosya, boyut, lisans, oy/indirme, temsil), sütun/klasör rozetleri ve gerçek örnek satır tablosu gösterilir. Tablo veri setlerinde CSV'nin ilk 16 KB'ı aralık isteğiyle çekilip ilk 5 gerçek satır gösterilir; görüntü veri setlerinde dosya yolu + klasör/sınıf + tür listelenir. **İsteğe bağlı Kaggle API Token:** Kaggle `kernels/list` anonim istekte 401 verdiği için Ayarlar'a opsiyonel `KGAT_...` token alanı eklendi; girilirse benzer notebook taraması bu token ile yapılır, girilmezse sahte çalışma üretilmez.
 - **Cihaz içi ML Kit, Türkçe TTS ve çevrimdışı mod:** Nesne tespiti, OCR metin okuma, baskın renk analizi, doğal Türkçe sesli okuma ve kayıtlı arşiv internet bağlantısı olmadan çalışır.
 - **Konuya özel 3B stüdyo görselleri (`Topic3DRenderEngine`):** Her yeni konu için canlı 3B stüdyo görsel üretimi yapar ve cihaz içinde önbellekler; bağlantı yokken yerel görsel havuzu yedeğine otomatik düşer.
 - **Kanıta dayalı A/B Karşılaştırma:** İki fotoğrafı veya seçeneği aynı kriterlerde ve seçili hedefe göre yan yana puanlar.

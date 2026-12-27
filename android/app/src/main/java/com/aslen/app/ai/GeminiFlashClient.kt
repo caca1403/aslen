@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.util.Base64
 import android.util.Log
 import com.aslen.app.BuildConfig
+import com.aslen.app.data.KaggleDatasetPreview
 import com.aslen.app.data.KaggleEndpointStatus
 import com.aslen.app.data.KaggleLiveDataset
 import com.aslen.app.data.KaggleReferenceEngine
@@ -539,12 +540,17 @@ class GeminiFlashClient {
 
         val defaultAngles = listOf("01 · MEKANİZMA", "02 · ETKİ & PRATİK", "03 · VERİ & MODEL")
         val resolvedSelectionMeta = mutableListOf<Triple<String, String, QuestionKaggleLink>>()
+        val previewCache = mutableMapOf<String, KaggleDatasetPreview>()
         val resolvedLinks = payload.selections
             .take(3)
             .mapIndexedNotNull { idx, item ->
                 val live = candidateMap[KaggleReferenceEngine.normalizeSlug(item.ref).lowercase(Locale.ROOT)]
                     ?: pool.getOrNull(idx)
                     ?: return@mapIndexedNotNull null
+                val previewKey = live.ref.lowercase(Locale.ROOT)
+                val preview = previewCache[previewKey] ?: kaggleEngine
+                    .fetchDatasetPreview(live.ref, live.files)
+                    .also { previewCache[previewKey] = it }
                 val angleIdx = item.angleIndex.coerceIn(0, 2)
                 val questionText = questions.getOrNull(idx)?.question.orEmpty()
                 val goDeeperLine = ensureGoDeeperPrefix(
@@ -614,6 +620,9 @@ class GeminiFlashClient {
                     totalBytes = live.totalBytes,
                     licenseName = live.licenseName,
                     files = live.files,
+                    previewColumns = preview.columns,
+                    previewRows = preview.rows,
+                    previewNote = preview.note,
                     isLiveVerified = true
                 )
                 resolvedSelectionMeta.add(Triple(resolvedTask, resolvedTarget, link))

@@ -97,7 +97,94 @@ data class KaggleFileDigest(
     val summary: String = ""
 )
 
+/** Görsel "Veri Seti Profili" kartı için gerçek önizleme: sütun adları + birkaç gerçek satır. */
+data class KaggleDatasetPreview(
+    val columns: List<String> = emptyList(),
+    val rows: List<List<String>> = emptyList(),
+    val note: String = ""
+)
+
+internal data class CsvPreview(
+    val columns: List<String>,
+    val rows: List<List<String>>
+)
+
 private const val MAX_DIGEST_FILES = 120
+
+/**
+ * İndirilen ilk 16 KB'lık CSV/TSV parçasından başlık + ilk satırları çıkarır. Saf fonksiyon:
+ * tırnak içi virgül, çift tırnak kaçışı ve satır sonlarını dikkate alır; yarım kalan son satırı almaz.
+ */
+internal fun parseCsvPreview(raw: String, maxRows: Int = 5, maxColumns: Int = 8): CsvPreview {
+    val text = raw.removePrefix("\uFEFF")
+    if (text.isBlank()) return CsvPreview(emptyList(), emptyList())
+    val headerLine = text.lineSequence().firstOrNull().orEmpty().trimEnd('\r')
+    val delimiter = when {
+        headerLine.count { it == '\t' } > headerLine.count { it == ',' } -> '\t'
+        headerLine.count { it == ';' } > headerLine.count { it == ',' } -> ';'
+        else -> ','
+    }
+    val rows = mutableListOf<List<String>>()
+    var row = mutableListOf<String>()
+    var field = StringBuilder()
+    var inQuotes = false
+    var i = 0
+    val limit = maxRows + 1
+    while (i < text.length && rows.size < limit) {
+        val c = text[i]
+        when {
+            inQuotes -> {
+                if (c == '"') {
+                    if (i + 1 < text.length && text[i + 1] == '"') {
+                        field.append('"')
+                        i++
+                    } else {
+                        inQuotes = false
+                    }
+                } else {
+                    field.append(c)
+                }
+            }
+            c == '"' && field.isEmpty() -> inQuotes = true
+            c == delimiter -> {
+                row.add(field.toString())
+                field = StringBuilder()
+            }
+            c == '\r' || c == '\n' -> {
+                if (c == '\r' && i + 1 < text.length && text[i + 1] == '\n') i++
+                row.add(field.toString())
+                field = StringBuilder()
+                rows.add(row)
+                row = mutableListOf()
+            }
+            else -> field.append(c)
+        }
+        i++
+    }
+    if (rows.isEmpty()) return CsvPreview(emptyList(), emptyList())
+    val clean: (String) -> String = { s -> s.trim().replace(Regex("\\s+"), " ").take(48) }
+    val columns = rows.first().take(maxColumns).map(clean).filter { it.isNotEmpty() }
+    if (columns.isEmpty()) return CsvPreview(emptyList(), emptyList())
+    val dataRows = rows.drop(1).take(maxRows).map { r ->
+        columns.indices.map { idx -> clean(r.getOrElse(idx) { "" }) }
+    }
+    return CsvPreview(columns, dataRows)
+}
+
+/** CSV önizlemesi alınamayan veri setlerinde gerçek dosya listesinden "yol + sınıf + tür" tablosu üretir. */
+internal fun buildFileRowsPreview(files: List<String>, maxRows: Int = 5): KaggleDatasetPreview {
+    if (files.isEmpty()) return KaggleDatasetPreview()
+    val rows = files.take(maxRows).map { path ->
+        val ext = path.substringAfterLast('.', "").uppercase(Locale.ROOT).ifBlank { "—" }
+        val parent = path.substringBeforeLast('/', "").substringAfterLast('/').ifBlank { "—" }
+        listOf(path, parent, ext)
+    }
+    return KaggleDatasetPreview(
+        columns = listOf("Dosya", "Klasör / Sınıf", "Tür"),
+        rows = rows,
+        note = "Dosya listesi (Kaggle API); sınıf, klasör adından türetildi."
+    )
+}
 
 /**
  * Kaggle `/datasets/list` yanıtındaki dosya adlarından modelin anlayacağı klasör/uzantı/sütun özeti üretir.
@@ -158,6 +245,27 @@ private val TEXT_EXTENSIONS = setOf("txt", "md", "pdf", "docx", "html")
  * doğrudan herkese açık Kaggle API üzerinden gerçek zamanlı arama ve doğrulama yapar.
  */
 class KaggleReferenceEngine(private val context: Context) {
+
+    /**
+     * İsteğe bağlı Kaggle API kimliği. `kernels/list` anonim istekte HTTP 401 döndürdüğü için
+     * kullanıcı Ayarlar'da `KGAT_...` token'ı (Bearer) veya `kullanici:anahtar` (Basic) girerse
+     * yalnızca kaggle.com API isteklerine eklenir. Boşsa istek anonim kalır ve sonuç dürüstçe 401 olur.
+     */
+    @Volatile
+    var authToken: String = ""
+
+    private fun applyKaggleAuth(builder: Request.Builder, url: String): Request.Builder {
+        val token = authToken.trim()
+        if (token.isNotEmpty() && url.startsWith("https://www.kaggle.com/api/")) {
+            if (token.startsWith("KGAT_", ignoreCase = true) || !token.contains(':')) {
+                builder.header("Authorization", "Bearer $token")
+            } else {
+                val basic = android.util.Base64.encodeToString(token.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
+                builder.header("Authorization", "Basic $basic")
+            }
+        }
+        return builder
+    }
 
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
@@ -558,6 +666,62 @@ class KaggleReferenceEngine(private val context: Context) {
         }.getOrDefault(KaggleFileDigest())
     }
 
+    /**
+     * Görsel profil için gerçek önizleme: tablo (CSV/TSV) veri setinde Kaggle indirme uç noktasından
+     * yalnızca ilk 16 KB'ı aralık isteğiyle çeker (tüm dosyayı indirmez), başlık + ilk 5 satırı döndürür.
+     * Görüntü/diğer veri setlerinde dosya listesinden yol + klasör/sınıf + tür tablosu üretir.
+     */
+    suspend fun fetchDatasetPreview(rawSlug: String, files: List<String>, maxRows: Int = 5): KaggleDatasetPreview =
+        withContext(Dispatchers.IO) {
+            val slug = normalizeSlug(rawSlug)
+            if (!isSlugShape(slug)) return@withContext KaggleDatasetPreview()
+            val tabular = files.firstOrNull { f ->
+                f.substringAfterLast('.', "").lowercase(Locale.ROOT) in setOf("csv", "tsv")
+            }
+            if (tabular != null) {
+                val encodedPath = tabular.split('/').joinToString("/") { seg ->
+                    URLEncoder.encode(seg, "UTF-8").replace("+", "%20")
+                }
+                val url = "https://www.kaggle.com/api/v1/datasets/download/$slug/$encodedPath"
+                val preview = fetchRangePreview(url, maxRows)
+                if (preview.columns.isNotEmpty() && preview.rows.isNotEmpty()) {
+                    return@withContext preview.copy(note = "İlk ${preview.rows.size} satır · $tabular (Kaggle indirme uç noktası)")
+                }
+            }
+            val structural = buildFileRowsPreview(files, maxRows)
+            if (structural.rows.isNotEmpty()) structural else KaggleDatasetPreview(note = "Bu veri seti için örnek satır önizlemesi alınamadı.")
+        }
+
+    private fun fetchRangePreview(url: String, maxRows: Int): KaggleDatasetPreview {
+        val request = applyKaggleAuth(
+            Request.Builder()
+                .url(url)
+                .header("Accept", "*/*")
+                .header("Range", "bytes=0-16383")
+                .header("Accept-Encoding", "identity")
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android) Aslen")
+                .get(),
+            url
+        ).build()
+        return runCatching {
+            httpClient.newCall(request).execute().use { resp ->
+                if (!resp.isSuccessful) return@use KaggleDatasetPreview()
+                val stream = resp.body?.byteStream() ?: return@use KaggleDatasetPreview()
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(4096)
+                var total = 0
+                while (total < 16384) {
+                    val n = stream.read(buf, 0, minOf(buf.size, 16384 - total))
+                    if (n <= 0) break
+                    out.write(buf, 0, n)
+                    total += n
+                }
+                val parsed = parseCsvPreview(out.toByteArray().toString(Charsets.UTF_8), maxRows)
+                KaggleDatasetPreview(parsed.columns, parsed.rows)
+            }
+        }.getOrDefault(KaggleDatasetPreview())
+    }
+
     private fun parseDatasetList(body: String): List<KaggleLiveDataset> = runCatching {
         val trimmed = body.trim()
         val arr = when {
@@ -767,13 +931,15 @@ class KaggleReferenceEngine(private val context: Context) {
     }
 
     private suspend fun executeSingleGet(url: String): HttpApiResponse {
-        val request = Request.Builder()
-            .url(url)
-            .header("Accept", "application/json")
-            .header("Accept-Language", "en-US,en;q=0.9,tr;q=0.8")
-            .header("User-Agent", "AslenAndroid/2.2 (OkHttp)")
-            .get()
-            .build()
+        val request = applyKaggleAuth(
+            Request.Builder()
+                .url(url)
+                .header("Accept", "application/json")
+                .header("Accept-Language", "en-US,en;q=0.9,tr;q=0.8")
+                .header("User-Agent", "AslenAndroid/2.2 (OkHttp)")
+                .get(),
+            url
+        ).build()
         val call = httpClient.newCall(request)
         return suspendCancellableCoroutine { cont ->
             cont.invokeOnCancellation { call.cancel() }

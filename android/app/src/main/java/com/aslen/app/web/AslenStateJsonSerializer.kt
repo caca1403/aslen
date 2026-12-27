@@ -120,6 +120,7 @@ object AslenStateJsonSerializer {
                     put("hasCompletedOnboarding", settings.hasCompletedOnboarding)
                     put("offlineOnly", settings.offlineOnly)
                     put("hasApiKey", hasApiKey)
+                    put("hasKaggleToken", settings.kaggleApiToken.isNotBlank())
                     put("isTestingApiKey", isTestingApiKey)
                     if (apiKeyTestOk != null) put("apiKeyTestOk", apiKeyTestOk) else put("apiKeyTestOk", JsonNull)
                     putNullableString("apiKeyTestMessage", apiKeyTestMessage)
@@ -340,6 +341,25 @@ object AslenStateJsonSerializer {
                 put("matchedDatasetSlug", link?.datasetSlug?.ifBlank { insight.slug } ?: insight.slug)
                 put("matchedDatasetTitle", link?.datasetTitle?.ifBlank { humanizeSlug(insight.slug) } ?: humanizeSlug(insight.slug))
                 put("matchedDatasetUrl", link?.datasetUrl?.ifBlank { insight.url } ?: insight.url)
+                put("datasetOverview", link?.datasetOverview.orEmpty())
+                put("keyColumns", buildJsonArray { (link?.keyColumns ?: emptyList()).forEach { add(it) } })
+                put("files", buildJsonArray { (link?.files?.takeIf { it.isNotEmpty() } ?: insight.files).take(12).forEach { add(it) } })
+                put("totalBytes", link?.totalBytes?.takeIf { it > 0L } ?: insight.totalBytes)
+                put("licenseName", link?.licenseName?.takeIf { it.isNotBlank() } ?: insight.licenseName)
+                put("voteCount", link?.voteCount?.takeIf { it > 0 } ?: insight.voteCount)
+                put("downloadCount", link?.downloadCount?.takeIf { it > 0 } ?: insight.downloadCount)
+                put("kernelCount", link?.kernelCount?.takeIf { it > 0 } ?: insight.kernelCount)
+                put("usabilityRating", (link?.usabilityRating?.takeIf { it > 0f } ?: insight.usabilityRating).toDouble())
+                put("previewColumns", buildJsonArray { (link?.previewColumns ?: emptyList()).forEach { add(it) } })
+                put(
+                    "previewRows",
+                    buildJsonArray {
+                        (link?.previewRows ?: emptyList()).forEach { row ->
+                            add(buildJsonArray { row.forEach { add(it) } })
+                        }
+                    }
+                )
+                put("previewNote", link?.previewNote.orEmpty())
             }
         }
 

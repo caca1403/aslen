@@ -104,7 +104,7 @@ class LocalHistoryStore(private val context: Context) {
             }.getOrDefault(AppSettings())
         }
         // Trim + eski sürümlerden kalan bozuk/placeholder anahtarı temizle (ör. "AIza...", kısa değer).
-        val migrated = GeminiApiKey.sanitizeSettings(loaded)
+        val migrated = GeminiApiKey.sanitizeSettings(loaded).let { it.copy(kaggleApiToken = normalizeKaggleToken(it.kaggleApiToken)) }
         if (migrated != loaded) {
             runCatching { writeAtomicText(settingsFile, json.encodeToString(migrated)) }
         }
@@ -112,7 +112,13 @@ class LocalHistoryStore(private val context: Context) {
     }
 
     fun saveSettings(settings: AppSettings) = synchronized(ioLock) {
-        writeAtomicText(settingsFile, json.encodeToString(GeminiApiKey.sanitizeSettings(settings)))
+        writeAtomicText(settingsFile, json.encodeToString(GeminiApiKey.sanitizeSettings(settings).let { it.copy(kaggleApiToken = normalizeKaggleToken(it.kaggleApiToken)) }))
+    }
+
+    /** Kaggle API token'ı (KGAT_... bearer) veya "kullanici:anahtar" biçimindeki eski anahtarı temizler. */
+    private fun normalizeKaggleToken(raw: String): String {
+        val trimmed = raw.trim()
+        return if (trimmed.length < 12 || trimmed.contains("...") || trimmed.contains(' ')) "" else trimmed
     }
 
     fun cleanupTempCache() {

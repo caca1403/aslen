@@ -170,10 +170,11 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
 
                 val settings = _uiState.value.settings
                 val effectiveSettings = if (settings.offlineOnly) {
-                    settings.copy(geminiApiKey = "", workerUrl = "")
+                    settings.copy(geminiApiKey = "", workerUrl = "", kaggleApiToken = "")
                 } else {
                     settings
                 }
+                kaggleEngine.authToken = effectiveSettings.kaggleApiToken
                 // Ana analizle aynı canlı keşif + soruya özel rehber hattı; eski genel "indir, böl, model kur" adımları yok.
                 val insight = geminiClient.rebuildKaggleInsight(
                     title = target.title,
@@ -224,9 +225,11 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
                 keyRejected -> current.geminiApiKey
                 else -> normalizedKey
             },
+            kaggleApiToken = normalizeKaggleTokenInput(settings.kaggleApiToken),
             workerUrl = settings.workerUrl.trim(),
             geminiModel = normalizeGeminiModel(settings.geminiModel)
         )
+        kaggleEngine.authToken = sanitized.kaggleApiToken
         // Ayar değişince önceki anahtara ait test sonucu/isteği geçersiz olur.
         apiKeyTestGeneration += 1
         viewModelScope.launch(Dispatchers.IO) {
@@ -359,9 +362,17 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
         workerUrl: String?,
         offlineOnly: Boolean?,
         selectedProfile: UserProfile?,
-        geminiModel: String? = null
+        geminiModel: String? = null,
+        kaggleToken: String? = null,
+        clearKaggleToken: Boolean = false
     ) {
         val current = _uiState.value.settings
+        val rawKaggleToken = when {
+            clearKaggleToken -> ""
+            kaggleToken != null -> normalizeKaggleTokenInput(kaggleToken)
+            else -> current.kaggleApiToken
+        }
+        val nextKaggleToken = if (rawKaggleToken.isEmpty()) "" else rawKaggleToken
         val rawKey = when {
             clearApiKey -> ""
             apiKey != null -> GeminiApiKey.normalize(apiKey)
@@ -384,7 +395,8 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
                 workerUrl = nextWorker,
                 offlineOnly = nextOffline,
                 selectedProfile = nextProfile,
-                geminiModel = nextModel
+                geminiModel = nextModel,
+                kaggleApiToken = nextKaggleToken
             )
             viewModelScope.launch(Dispatchers.IO) {
                 historyStore.saveSettings(updated)
@@ -407,9 +419,15 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
                 workerUrl = nextWorker,
                 offlineOnly = nextOffline,
                 selectedProfile = nextProfile,
-                geminiModel = nextModel
+                geminiModel = nextModel,
+                kaggleApiToken = nextKaggleToken
             )
         )
+    }
+
+    private fun normalizeKaggleTokenInput(raw: String): String {
+        val trimmed = raw.trim()
+        return if (trimmed.length < 12 || trimmed.contains("...") || trimmed.contains(' ')) "" else trimmed
     }
 
     fun clearCurrentResult() {
@@ -627,7 +645,7 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             val effectiveSettings = if (settings.offlineOnly) {
-                settings.copy(geminiApiKey = "", workerUrl = "")
+                settings.copy(geminiApiKey = "", workerUrl = "", kaggleApiToken = "")
             } else {
                 settings
             }
@@ -648,6 +666,7 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
                 null
             }
 
+            kaggleEngine.authToken = effectiveSettings.kaggleApiToken
             val result = try {
                 AnalysisTextSanitizer.sanitizeResult(
                     geminiClient.analyze(

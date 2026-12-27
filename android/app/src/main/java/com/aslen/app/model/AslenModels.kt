@@ -142,6 +142,9 @@ data class QuestionKaggleLink(
     val totalBytes: Long = 0L,
     val licenseName: String = "",
     val files: List<String> = emptyList(),
+    val previewColumns: List<String> = emptyList(),
+    val previewRows: List<List<String>> = emptyList(),
+    val previewNote: String = "",
     val isLiveVerified: Boolean = false
 )
 
@@ -261,6 +264,7 @@ fun normalizeGeminiModel(raw: String?): String {
 @Serializable
 data class AppSettings(
     val geminiApiKey: String = "",
+    val kaggleApiToken: String = "",
     val workerUrl: String = "",
     val geminiModel: String = DEFAULT_GEMINI_MODEL,
     val darkTheme: Boolean = true,

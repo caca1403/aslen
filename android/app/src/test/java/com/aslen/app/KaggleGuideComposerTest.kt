@@ -5,6 +5,8 @@ import com.aslen.app.ai.KaggleGuideFields
 import com.aslen.app.data.KaggleEndpointStatus
 import com.aslen.app.data.KaggleLiveDataset
 import com.aslen.app.data.KaggleLiveKernel
+import com.aslen.app.data.buildFileRowsPreview
+import com.aslen.app.data.parseCsvPreview
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -334,5 +336,30 @@ class KaggleGuideComposerTest {
         val withK = KaggleGuideComposer.compose(fields, withKernel, question)
         assertTrue(withK.steps[4].contains("Benzer yaklaşımlar: 'Aloe Leaf Disease Baseline'"))
         assertTrue(withK.expectedOutput.contains("Benzer yaklaşımlar:"))
+    }
+
+    @Test
+    fun csvPreviewParsesQuotedFieldsAndIgnoresTruncatedTailRow() {
+        val raw = "id,name,score\n1,\"Aloe, Vera\",0.91\n2,\"He said \"\"hi\"\"\",0.82\n3,trunc"
+        val preview = parseCsvPreview(raw, maxRows = 5)
+        assertEquals(listOf("id", "name", "score"), preview.columns)
+        assertEquals(2, preview.rows.size)
+        assertEquals(listOf("1", "Aloe, Vera", "0.91"), preview.rows[0])
+        assertEquals("He said \"hi\"", preview.rows[1][1])
+
+        val semicolon = parseCsvPreview("a;b\r\n1;2\r\n3;4\r\n", maxRows = 5)
+        assertEquals(listOf("a", "b"), semicolon.columns)
+        assertEquals(2, semicolon.rows.size)
+        assertTrue(parseCsvPreview("").columns.isEmpty())
+        assertTrue(parseCsvPreview("onlyheader").rows.isEmpty())
+    }
+
+    @Test
+    fun filePreviewListsPathFolderAndType() {
+        val p = buildFileRowsPreview(listOf("Tulsi/Diseased/td1.JPG", "Tulsi/Healthy/th1.JPG", "labels.csv"))
+        assertEquals(listOf("Dosya", "Klasör / Sınıf", "Tür"), p.columns)
+        assertEquals(listOf("Tulsi/Diseased/td1.JPG", "Diseased", "JPG"), p.rows[0])
+        assertEquals(listOf("labels.csv", "—", "CSV"), p.rows[2])
+        assertTrue(p.note.contains("klasör adından"))
     }
 }

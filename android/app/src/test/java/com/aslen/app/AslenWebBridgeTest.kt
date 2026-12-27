@@ -75,6 +75,7 @@ class AslenWebBridgeTest {
             compareError = null,
             settings = AppSettings(
                 geminiApiKey = "SECRET_SHOULD_NOT_LEAK",
+                kaggleApiToken = "SECRET_KAGGLE_TOKEN_SHOULD_NOT_LEAK",
                 workerUrl = "https://worker.example",
                 selectedProfile = UserProfile.DEEP_SCIENCE,
                 hasCompletedOnboarding = true,
@@ -85,6 +86,7 @@ class AslenWebBridgeTest {
         )
 
         assertFalse(raw.contains("SECRET_SHOULD_NOT_LEAK"))
+        assertFalse(raw.contains("SECRET_KAGGLE_TOKEN_SHOULD_NOT_LEAK"))
         val root = Json.parseToJsonElement(raw).jsonObject
         assertEquals("DEEP_SCIENCE", root["activeProfile"]!!.jsonPrimitive.content)
         assertEquals(false, root["showOnboarding"]!!.jsonPrimitive.boolean)
@@ -104,9 +106,15 @@ class AslenWebBridgeTest {
         val journeys = kaggle["datasetJourneys"]!!.jsonArray
         assertEquals(3, journeys.size)
         assertEquals(5, journeys[0].jsonObject["stepByStepGuide"]!!.jsonArray.size)
+        assertTrue(journeys[0].jsonObject.containsKey("previewColumns"))
+        assertTrue(journeys[0].jsonObject.containsKey("previewRows"))
+        assertTrue(journeys[0].jsonObject.containsKey("keyColumns"))
 
         val settings = root["settings"]!!.jsonObject
         assertEquals(true, settings["hasApiKey"]!!.jsonPrimitive.boolean)
+        assertEquals(true, settings["hasKaggleToken"]!!.jsonPrimitive.boolean)
+        assertFalse(settings.containsKey("geminiApiKey"))
+        assertFalse(settings.containsKey("kaggleApiToken"))
         assertEquals("2.2.0", settings["versionName"]!!.jsonPrimitive.content)
         assertFalse(settings.containsKey("geminiApiKey"))
         assertFalse(settings.containsKey("apiKey"))

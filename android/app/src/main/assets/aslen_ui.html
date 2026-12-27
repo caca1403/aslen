@@ -1328,6 +1328,34 @@
       color: var(--text-muted);
     }
 
+    /* Visual Dataset Profile (Veri Seti sekmesi) */
+    .ds-profile { display: flex; flex-direction: column; gap: 10px; }
+    .ds-profile-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    .ds-kicker { font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0.12em; color: var(--route-accent, var(--secondary)); margin-bottom: 3px; }
+    .ds-title { font-size: 15px; font-weight: 800; color: var(--text-primary); line-height: 1.25; }
+    .ds-slug { font-family: var(--font-mono); font-size: 10px; color: var(--text-muted); margin-top: 2px; word-break: break-all; }
+    .ds-open { flex-shrink: 0; font-size: 11px; font-weight: 700; color: var(--route-accent, var(--secondary)); text-decoration: none; border: 1px solid currentColor; border-radius: 999px; padding: 5px 9px; white-space: nowrap; }
+    .ds-stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+    .ds-stat { background: rgba(255,255,255,0.035); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 8px 6px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .ds-stat-val { font-family: var(--font-mono); font-size: 13px; font-weight: 700; color: var(--text-primary); line-height: 1.15; overflow-wrap: anywhere; }
+    .ds-stat-lbl { font-size: 9.5px; color: var(--text-muted); line-height: 1.25; }
+    .ds-meta-line { font-size: 10.5px; color: var(--text-muted); line-height: 1.45; }
+    .ds-overview { margin: 0; font-size: 12.5px; line-height: 1.5; color: #C9D0DC; }
+    .ds-block { border-top: 1px solid var(--hairline); padding-top: 9px; }
+    .ds-block-title { font-size: 11.5px; font-weight: 800; color: var(--text-primary); margin-bottom: 6px; display: flex; gap: 4px; align-items: baseline; }
+    .ds-block-title span { font-family: var(--font-mono); font-size: 9.5px; color: var(--text-muted); font-weight: 500; }
+    .ds-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+    .ds-chip { font-family: var(--font-mono); font-size: 10px; padding: 4px 7px; border-radius: 7px; background: rgba(124,196,232,0.12); border: 1px solid rgba(124,196,232,0.28); color: #BFE2F7; }
+    .ds-table-wrap { overflow-x: auto; border: 1px solid rgba(255,255,255,0.08); border-radius: 9px; background: rgba(255,255,255,0.025); }
+    .ds-table { width: 100%; border-collapse: collapse; font-size: 10.5px; line-height: 1.35; }
+    .ds-table th { text-align: left; font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,0.1); white-space: nowrap; }
+    .ds-table td { padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,0.05); color: #D2D7E2; vertical-align: top; max-width: 170px; overflow-wrap: anywhere; }
+    .ds-table tr:last-child td { border-bottom: none; }
+    .ds-table td:first-child { color: var(--text-primary); font-weight: 600; }
+    .ds-note, .ds-empty { margin-top: 6px; font-size: 10.5px; line-height: 1.45; color: var(--text-muted); }
+    .ds-empty { margin-top: 0; padding: 8px 9px; border: 1px dashed rgba(255,255,255,0.14); border-radius: 9px; }
+    .ds-empty code { font-family: var(--font-mono); color: #BFE2F7; font-size: 10px; }
+
     /* Collapsible Route Comparison Matrix */
     .matrix-toggle-btn {
       width: 100%;
@@ -2709,7 +2737,7 @@
       historyItems: [...SAMPLES],
       historyQuery: '',
       pendingDeleteId: null,
-      settings: { apiKey: '', workerUrl: 'https://aslen-worker.example.workers.dev', model: 'gemini-3.8-flash', draftApiKey: '', draftWorkerUrl: 'https://aslen-worker.example.workers.dev', draftModel: 'gemini-3.8-flash', autoSpeakElder: true },
+      settings: { apiKey: '', workerUrl: 'https://aslen-worker.example.workers.dev', model: 'gemini-3.8-flash', draftApiKey: '', draftKaggleToken: '', draftWorkerUrl: 'https://aslen-worker.example.workers.dev', draftModel: 'gemini-3.8-flash', autoSpeakElder: true },
       onbStep: 0,
       toastTimer: null
     };
@@ -3245,6 +3273,88 @@
       return { modelKey: 'science_3d', sceneKey: 'science_3d', img: ASSETS.modelDataPrism, stageHit: 2, title: 'Genel', rule: 'Genel bilim kategorisi.' };
     }
 
+    function formatBytesShort(bytes) {
+      const n = Number(bytes || 0);
+      if (!n || n <= 0) return '—';
+      if (n >= 1073741824) return (n / 1073741824).toFixed(2) + ' GB';
+      if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
+      if (n >= 1024) return (n / 1024).toFixed(1) + ' KB';
+      return n + ' B';
+    }
+
+    function deriveRepresentation(files) {
+      const exts = (files || []).map(f => (String(f).split('.').pop() || '').toLowerCase());
+      const has = set => exts.some(e => set.includes(e));
+      const out = [];
+      if (has(['jpg','jpeg','png','bmp','gif','webp','tif','tiff'])) out.push('Görüntü');
+      if (has(['csv','tsv','xlsx','xls','parquet','json','jsonl'])) out.push('Tablo');
+      if (has(['txt','md','pdf','docx','html'])) out.push('Metin / belge');
+      return out.join(', ');
+    }
+
+    // Veri Seti sekmesi: genel bilgiler + sütun rozetleri + gerçek örnek satır tablosu.
+    function buildDatasetProfileHtml(p) {
+      const cols = (Array.isArray(p.keyColumns) ? p.keyColumns : []).map(c => String(c || '').trim()).filter(Boolean);
+      const files = (Array.isArray(p.files) ? p.files : []).map(f => String(f || '').trim()).filter(Boolean);
+      let previewCols = (Array.isArray(p.previewColumns) ? p.previewColumns : []).map(c => String(c || ''));
+      let previewRows = Array.isArray(p.previewRows) ? p.previewRows : [];
+      let previewNote = p.previewNote || '';
+      // CSV önizlemesi yoksa gerçek dosya listesinden "dosya + klasör/sınıf + tür" satırları üret.
+      if (!previewRows.length && files.length) {
+        previewCols = ['Dosya', 'Klasör / Sınıf', 'Tür'];
+        previewRows = files.slice(0, 5).map(f => {
+          const parts = f.split('/');
+          const ext = (parts[parts.length - 1].split('.').pop() || '—').toUpperCase();
+          const cls = parts.length > 1 ? parts[parts.length - 2] : '—';
+          return [f, cls, ext];
+        });
+        previewNote = previewNote || 'Dosya listesi (Kaggle API); sınıf, klasör adından türetildi.';
+      }
+      const repr = p.representation || deriveRepresentation(files);
+      const statTiles = [
+        { v: cols.length ? String(cols.length) : '—', l: 'Sütun' },
+        { v: files.length ? String(files.length) : '—', l: 'Listelenen dosya' },
+        { v: formatBytesShort(p.totalBytes), l: 'Boyut' },
+        { v: (Number(p.votes) || Number(p.downloads)) ? (Number(p.votes) || 0) + ' / ' + (Number(p.downloads) || 0) : '—', l: 'Oy / İndirme' }
+      ];
+      const metaBits = [];
+      if (repr) metaBits.push('Temsil: ' + repr);
+      if (p.licenseName) metaBits.push('Lisans: ' + p.licenseName);
+      if (Number(p.kernelCount) > 0) metaBits.push(Number(p.kernelCount) + ' notebook');
+      if (Number(p.usabilityRating) > 0) metaBits.push('Kullanılabilirlik: ' + (Number(p.usabilityRating) * 10).toFixed(1) + '/10');
+      const url = safeExternalUrl(p.url || '');
+      const fullOverview = String(p.overview || '').trim();
+      const overview = fullOverview.slice(0, 320);
+      return `<div class="ds-profile">
+        <div class="ds-profile-head">
+          <div>
+            <div class="ds-kicker">VERİ SETİ PROFİLİ</div>
+            <div class="ds-title">${esc(p.title || p.slug || 'Veri seti')}</div>
+            <div class="ds-slug">${esc(p.slug || '')}</div>
+          </div>
+          ${url ? `<a class="ds-open" href="${esc(url)}" target="_blank" rel="noopener">Kaggle'da aç ↗</a>` : ''}
+        </div>
+        <div class="ds-stat-grid">
+          ${statTiles.map(t => `<div class="ds-stat"><span class="ds-stat-val">${esc(t.v)}</span><span class="ds-stat-lbl">${esc(t.l)}</span></div>`).join('')}
+        </div>
+        ${metaBits.length ? `<div class="ds-meta-line">${metaBits.map(esc).join(' · ')}</div>` : ''}
+        ${overview ? `<p class="ds-overview">${esc(overview)}${fullOverview.length > 320 ? '…' : ''}</p>` : ''}
+        <div class="ds-block">
+          <div class="ds-block-title">Sütunlar <span>${cols.length ? '(' + cols.length + ')' : ''}</span></div>
+          ${cols.length
+            ? `<div class="ds-chips">${cols.slice(0, 12).map(c => `<span class="ds-chip">${esc(c)}</span>`).join('')}</div>`
+            : `<div class="ds-empty">Kaggle API bu veri seti için sütun listesi vermedi. Sütun adları uydurulmadı; indirince <code>df.columns</code> ile doğrulanır.</div>`}
+        </div>
+        <div class="ds-block">
+          <div class="ds-block-title">Örnek satırlar <span>${previewRows.length ? '(' + previewRows.length + ')' : ''}</span></div>
+          ${previewRows.length
+            ? `<div class="ds-table-wrap"><table class="ds-table" aria-label="Örnek veri satırları"><thead><tr>${previewCols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${previewRows.map(r => `<tr>${previewCols.map((_, i) => `<td>${esc(r[i] == null ? '' : r[i])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+               ${previewNote ? `<div class="ds-note">${esc(previewNote)}</div>` : ''}`
+            : `<div class="ds-empty">Bu veri seti için gerçek örnek satır bulunamadı. Sahte satır gösterilmiyor; indirince <code>df.head()</code> veya klasör listesiyle bakılır.</div>`}
+        </div>
+      </div>`;
+    }
+
     function renderKaggleSection(sample) {
       const k = sample.kaggle;
       const routes = k.routes || [];
@@ -3726,7 +3836,7 @@
 
     function renderSettings() {
       const s = appState.settings;
-      const isDirty = s.draftApiKey.trim() !== s.apiKey.trim() || s.draftWorkerUrl.trim() !== s.workerUrl.trim() || s.draftModel !== s.model;
+      const isDirty = s.draftApiKey.trim() !== s.apiKey.trim() || s.draftKaggleToken.trim() !== '' || s.draftWorkerUrl.trim() !== s.workerUrl.trim() || s.draftModel !== s.model;
       const presets = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.6-flash'];
 
       return `
@@ -3753,6 +3863,14 @@
               <button type="button" class="text-action clean" id="set-api-key-clear-btn" style="color:var(--text-secondary);" data-action="clear-api-key">Temizle</button>
             </div>
             <div id="set-api-key-status" role="status" aria-live="polite" style="margin-top:6px; font-size:11.5px; line-height:1.4; color:${nativeApiKeyTestOk === true ? 'var(--verdict-true)' : nativeApiKeyTestOk === false ? 'var(--verdict-partial)' : 'var(--text-muted)'};">${esc(apiKeyStatusText())}</div>` : ''}
+          </div>
+          <div style="margin-bottom:14px;">
+            <label for="set-kaggle-token" style="display:block; font-size:11.5px; color:var(--text-muted);">Kaggle API Token <span style="font-weight:400;">(opsiyonel)</span></label>
+            <div class="line-input-wrap"><input id="set-kaggle-token" class="line-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(s.draftKaggleToken || '')}" placeholder="KGAT_... (benzer Kaggle notebook'ları için)"></div>
+            <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-top:6px;">
+              <span style="font-size:11px; line-height:1.4; color:${nativeHasKaggleToken ? 'var(--verdict-true)' : 'var(--text-muted)'};">${nativeHasKaggleToken ? 'Kayıtlı · benzer notebook taraması bu token ile yapılır.' : 'Kayıtlı değil · Kaggle notebook listesi anonim istekte 401 veriyor; benzer çalışmalar token olmadan doğrulanamıyor.'}</span>
+              ${HAS_NATIVE && nativeHasKaggleToken ? `<button type="button" class="text-action clean" id="set-kaggle-token-clear-btn" style="color:var(--text-secondary);" data-action="clear-kaggle-token">Temizle</button>` : ''}
+            </div>
           </div>
           <div style="margin-bottom:14px;">
             <label for="set-worker-url" style="display:block; font-size:11.5px; color:var(--text-muted);">Cloudflare Worker URL</label>
@@ -3909,6 +4027,8 @@
           updateApiKeyStatusUI();
         }
       });
+      const skg = document.getElementById('set-kaggle-token');
+      if (skg) skg.addEventListener('input', e => { appState.settings.draftKaggleToken = e.target.value; });
       const sw = document.getElementById('set-worker-url');
       if (sw) sw.addEventListener('input', e => appState.settings.draftWorkerUrl = e.target.value);
       const rb = document.getElementById('replay-onb-btn');
@@ -4115,6 +4235,7 @@
     let nativeStatusText = '';
     let nativeOfflineOnly = false;
     let nativeHasApiKey = false;
+    let nativeHasKaggleToken = false;
     let nativeTestingApiKey = false;
     let nativeApiKeyTestOk = null;
     let nativeApiKeyTestText = '';
@@ -4338,6 +4459,18 @@
           modelLabel: modelInfo.label,
           datasetContext: dsSlug ? ('Kaggle · ' + dsSlug) : (insight && insight.statusNote ? insight.statusNote : domain),
           datasetUrl: dsUrl,
+          datasetKeyColumns: Array.isArray(j.keyColumns) ? j.keyColumns : [],
+          datasetFiles: Array.isArray(j.files) ? j.files : [],
+          datasetBytes: Number(j.totalBytes || 0),
+          datasetLicense: j.licenseName || '',
+          datasetVotes: Number(j.voteCount || 0),
+          datasetDownloads: Number(j.downloadCount || 0),
+          datasetKernels: Number(j.kernelCount || 0),
+          datasetUsability: Number(j.usabilityRating || 0),
+          datasetPreviewColumns: Array.isArray(j.previewColumns) ? j.previewColumns : [],
+          datasetPreviewRows: Array.isArray(j.previewRows) ? j.previewRows : [],
+          datasetPreviewNote: j.previewNote || '',
+          datasetOverview: j.datasetOverview || '',
           question: j.question || ('Araştırma Sorusu ' + (idx + 1)),
           primaryModel: j.suggestedModel || 'Gradient Boosting / CNN',
           metric: j.evaluationMetric || 'F1 / RMSE',
@@ -4347,8 +4480,24 @@
             {
               key: 'data',
               label: 'Veri Seti',
-              text: dsTitle + (dsSlug ? ' (' + dsSlug + ')' : '') + ' — ' + (j.targetVariable ? ('Hedef değişken: ' + j.targetVariable + '.') : 'Keşifsel analiz ve özellik çıkarımı için hazır.'),
-              meta: insight && insight.liveStatus === 'VERIFIED' ? 'Canlı Kaggle API doğrulandı' : 'Önerilen araştırma kaynağı'
+              text: buildDatasetProfileHtml({
+                title: dsTitle,
+                slug: dsSlug,
+                url: dsUrl,
+                keyColumns: Array.isArray(j.keyColumns) ? j.keyColumns : [],
+                files: Array.isArray(j.files) ? j.files : [],
+                totalBytes: Number(j.totalBytes || 0),
+                licenseName: j.licenseName || '',
+                votes: Number(j.voteCount || 0),
+                downloads: Number(j.downloadCount || 0),
+                kernelCount: Number(j.kernelCount || 0),
+                usabilityRating: Number(j.usabilityRating || 0),
+                previewColumns: Array.isArray(j.previewColumns) ? j.previewColumns : [],
+                previewRows: Array.isArray(j.previewRows) ? j.previewRows : [],
+                previewNote: j.previewNote || '',
+                overview: j.datasetOverview || ((insight && Array.isArray(insight.datasets) && insight.datasets.find(d => d.slug === dsSlug) || {}).description) || ''
+              }) + (j.targetVariable ? `<div class="ds-note">Hedef değişken: ${esc(j.targetVariable)}</div>` : ''),
+              meta: insight && insight.liveStatus === 'VERIFIED' ? 'Canlı Kaggle API doğrulandı · gerçek metadata ve önizleme' : 'Önerilen araştırma kaynağı'
             },
             {
               key: 'method',
@@ -4893,6 +5042,16 @@
         window.AslenNative.testApiKey(typed);
         return;
       }
+      if (btn.dataset.action === 'clear-kaggle-token') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        appState.settings.draftKaggleToken = '';
+        nativeHasKaggleToken = false;
+        window.AslenNative.saveSettings(JSON.stringify({ clearKaggleToken: true }));
+        render(false);
+        showToast('Kaggle tokenı temizlendi');
+        return;
+      }
       if (btn.dataset.action === 'clear-api-key') {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -4919,7 +5078,13 @@
           selectedProfile: appState.profile
         };
         if (draftKey) payload.apiKey = draftKey;
+        const draftKaggleToken = (s.draftKaggleToken || '').trim();
+        if (draftKaggleToken) payload.kaggleToken = draftKaggleToken;
         window.AslenNative.saveSettings(JSON.stringify(payload));
+        if (draftKaggleToken) {
+          s.draftKaggleToken = '';
+          if (window.AslenNative && window.AslenNative.saveSettings) nativeHasKaggleToken = true;
+        }
         s.draftApiKey = draftKey;
         s.workerUrl = s.draftWorkerUrl.trim();
         s.model = s.draftModel;
@@ -5043,6 +5208,7 @@
       if (data.settings) {
         nativeOfflineOnly = Boolean(data.settings.offlineOnly);
         nativeHasApiKey = Boolean(data.settings.hasApiKey);
+        nativeHasKaggleToken = Boolean(data.settings.hasKaggleToken);
         nativeTestingApiKey = Boolean(data.settings.isTestingApiKey);
         nativeApiKeyTestOk = (typeof data.settings.apiKeyTestOk === 'boolean') ? data.settings.apiKeyTestOk : null;
         nativeApiKeyTestText = (typeof data.settings.apiKeyTestMessage === 'string') ? data.settings.apiKeyTestMessage : '';
@@ -5141,7 +5307,7 @@
 
       // Avoid blowing focus while typing in search/settings/query inputs
       const focusedId = document.activeElement ? document.activeElement.id : '';
-      if (focusedId === 'history-search' || focusedId === 'explore-query' || focusedId === 'set-api-key' || focusedId === 'set-worker-url' || focusedId === 'compare-goal' || focusedId === 'followup-input' || focusedId === 'guarantee-input') {
+      if (focusedId === 'history-search' || focusedId === 'explore-query' || focusedId === 'set-api-key' || focusedId === 'set-kaggle-token' || focusedId === 'set-worker-url' || focusedId === 'compare-goal' || focusedId === 'followup-input' || focusedId === 'guarantee-input') {
         const ttsBtn = document.getElementById('tts-toggle-btn');
         if (ttsBtn) ttsBtn.classList.toggle('speaking', appState.isSpeaking);
         return;

@@ -203,13 +203,21 @@ class WebAppBridge(
         } else {
             null
         }
+        val clearKaggleToken = parsed.optBoolean("clearKaggleToken", false)
+        val kaggleToken = if (parsed.has("kaggleToken") && !parsed.isNull("kaggleToken")) {
+            parsed.optString("kaggleToken", "")
+        } else {
+            null
+        }
         vm.updateSettingsFromBridge(
             apiKey = apiKey,
             clearApiKey = clearKey,
             workerUrl = workerUrl,
             offlineOnly = offlineOnly,
             selectedProfile = selectedProfile,
-            geminiModel = geminiModel
+            geminiModel = geminiModel,
+            kaggleToken = kaggleToken,
+            clearKaggleToken = clearKaggleToken
         )
     }
 
