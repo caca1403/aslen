@@ -3965,9 +3965,9 @@
           </div>
           <div style="margin-bottom:14px;">
             <label for="set-kaggle-token" style="display:block; font-size:11.5px; color:var(--text-muted);">Kaggle API Token <span style="font-weight:400;">(opsiyonel)</span></label>
-            <div class="line-input-wrap"><input id="set-kaggle-token" class="line-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(s.draftKaggleToken || '')}" placeholder="KGAT_... (benzer Kaggle notebook'ları için)"></div>
+            <div class="line-input-wrap"><input id="set-kaggle-token" class="line-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(s.draftKaggleToken || '')}" placeholder="KGAT_... (opsiyonel)"></div>
             <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-top:6px;">
-              <span style="font-size:11px; line-height:1.4; color:${nativeHasKaggleToken ? 'var(--verdict-true)' : 'var(--text-muted)'};">${nativeHasKaggleToken ? 'Kayıtlı · benzer notebook taraması bu token ile yapılır.' : 'Kayıtlı değil · Kaggle notebook listesi anonim istekte 401 veriyor; benzer çalışmalar token olmadan doğrulanamıyor.'}</span>
+              <span style="font-size:11px; line-height:1.4; color:${nativeHasKaggleToken ? 'var(--verdict-true)' : 'var(--text-muted)'};">${nativeHasKaggleToken ? 'Kayıtlı · Kaggle API isteklerinde kullanılıyor.' : 'Kayıtlı değil (opsiyonel) · Kaggle API istekleri token olmadan da denenir.'}</span>
               ${HAS_NATIVE && nativeHasKaggleToken ? `<button type="button" class="text-action clean" id="set-kaggle-token-clear-btn" style="color:var(--text-secondary);" data-action="clear-kaggle-token">Temizle</button>` : ''}
             </div>
           </div>
@@ -4120,10 +4120,11 @@
       const sk = document.getElementById('set-api-key');
       if (sk) sk.addEventListener('input', e => {
         appState.settings.draftApiKey = e.target.value;
-        // Kullanıcı anahtarı değiştirdiyse önceki test sonucu artık bu taslak için geçerli değildir.
+        // Kullanıcı anahtarı değiştirdiyse önceki test sonucu/sunucu mesajı bu taslak için artık geçerli değildir.
         if (HAS_NATIVE) {
           nativeApiKeyTestOk = null;
           nativeApiKeyTestText = '';
+          localApiKeyMessage = '';
           updateApiKeyStatusUI();
         }
       });
@@ -4339,7 +4340,9 @@
     let nativeTestingApiKey = false;
     let nativeApiKeyTestOk = null;
     let nativeApiKeyTestText = '';
-    let nativeVersionName = '2.3.6';
+    // WebView tarafında yakalanan biçim hatasının kendi açıklayıcı mesajı (yerel, native'e gitmez).
+    let localApiKeyMessage = '';
+    let nativeVersionName = '2.3.7';
     let nativeUpdate = { status: 'IDLE', currentVersion: '', latestVersion: '', notes: '', releaseUrl: '', progress: 0, message: '', apkSize: 0, checkedAt: 0 };
     let lastOnboardingShownFlag = null;
 
@@ -4357,9 +4360,12 @@
     }
 
     // Kotlin tarafındaki GeminiApiKey.normalize ile aynı kopyala-yapıştır temizliği.
+    // Sıfır genişlikli boşluk, kelime birleştirici (U+2060), yön işaretleri ve yumuşak tire gibi
+    // görünmez karakterler ekranda görünmez ama anahtarı geçersiz kılar; anahtarın her yerinden silinir.
+    const INVISIBLE_KEY_CHARS_RE = /[\u00AD\u034F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g;
     function normalizeGeminiDraftKey(raw) {
       let s = String(raw == null ? '' : raw)
-        .replace(/[\uFEFF\u200B\u200C\u200D]/g, '')
+        .replace(INVISIBLE_KEY_CHARS_RE, '')
         .replace(/[\r\n\t]/g, '')
         .trim();
       s = trimKeyWrapping(s);
@@ -4375,21 +4381,45 @@
     }
 
     // Kotlin GeminiApiKey.validate ile aynı biçim kuralları; sunucu doğrulaması "Test et" ile yapılır.
-    function isPlausibleGeminiKey(raw) {
+    // Dönen değer: null (biçim uygun) veya 'missing' | 'placeholder' | 'too_short' | 'too_long' | 'invalid_chars'.
+    function geminiKeyProblem(raw) {
       const s = normalizeGeminiDraftKey(raw);
-      if (!s) return false;
+      if (!s) return 'missing';
       const lower = s.toLowerCase();
-      if (s.includes('...') || s.includes('…')) return false;
+      if (s.includes('...') || s.includes('…')) return 'placeholder';
       const placeholders = ['your','placeholder','change_me','changeme','change-me','buraya','anahtar','api_key','apikey','api-key','example','dummy','fake','test','xxx','paste','girin'];
-      if (placeholders.some(p => lower.startsWith(p))) return false;
-      if (s.length > 256 || s.length < 20) return false;
-      if (!/^[A-Za-z0-9._-]+$/.test(s)) return false;
-      if (lower.startsWith('aiza') && s.length < 30) return false;
-      return true;
+      if (placeholders.some(p => lower.startsWith(p))) return 'placeholder';
+      if (s.length > 256) return 'too_long';
+      if (s.length < 20) return 'too_short';
+      if (!/^[A-Za-z0-9._-]+$/.test(s)) return 'invalid_chars';
+      if (lower.startsWith('aiza') && s.length < 30) return 'too_short';
+      return null;
+    }
+
+    function isPlausibleGeminiKey(raw) {
+      return normalizeGeminiDraftKey(raw) !== '' && geminiKeyProblem(raw) === null;
+    }
+
+    function geminiKeyProblemMessage(raw, problem) {
+      const s = normalizeGeminiDraftKey(raw);
+      if (problem === 'placeholder') {
+        return 'Anahtar kısaltılmış ya da örnek metin gibi görünüyor. AI Studio\'da anahtarın detayındaki "Copy key" ile tam anahtarı kopyalayıp yapıştır.';
+      }
+      if (problem === 'too_short') {
+        return 'Anahtar çok kısa görünüyor (' + s.length + ' karakter). AI Studio\'da listedeki kısaltılmış hali değil, "Copy key" ile tam anahtarı kopyala.';
+      }
+      if (problem === 'too_long') {
+        return 'Anahtar çok uzun görünüyor (' + s.length + ' karakter). Anahtar yerine başka bir metin yapıştırılmış olabilir.';
+      }
+      if (problem === 'invalid_chars') {
+        return 'Anahtarın içinde geçersiz bir karakter var (gizli karakter veya boşluk olabilir). AI Studio\'daki "Copy key" ile yeniden kopyalayıp yapıştır.';
+      }
+      return API_KEY_REQUIRED_MSG;
     }
 
     function apiKeyStatusText() {
       if (nativeTestingApiKey) return 'API anahtarı test ediliyor…';
+      if (localApiKeyMessage) return localApiKeyMessage;
       if (nativeApiKeyTestText) return nativeApiKeyTestText;
       if (nativeHasApiKey) {
         return nativeOfflineOnly
@@ -5134,15 +5164,19 @@
         e.preventDefault();
         e.stopImmediatePropagation();
         const typed = normalizeGeminiDraftKey(appState.settings.draftApiKey);
-        if (typed && !isPlausibleGeminiKey(typed)) {
-          // Bariz bozuk/placeholder anahtar için ağ isteği atılmaz; sade Türkçe mesaj gösterilir.
+        const typedProblem = typed ? geminiKeyProblem(typed) : null;
+        if (typed && typedProblem) {
+          // Bariz bozuk/eksik anahtar için ağ isteği atılmaz; sorunun ne olduğunu söyleyen mesaj gösterilir.
+          const msg = geminiKeyProblemMessage(typed, typedProblem);
           nativeTestingApiKey = false;
           nativeApiKeyTestOk = false;
-          nativeApiKeyTestText = API_KEY_REQUIRED_MSG;
+          nativeApiKeyTestText = '';
+          localApiKeyMessage = msg;
           updateApiKeyStatusUI();
-          showToast(API_KEY_REQUIRED_MSG);
+          showToast(msg);
           return;
         }
+        localApiKeyMessage = '';
         nativeTestingApiKey = true;
         nativeApiKeyTestOk = null;
         nativeApiKeyTestText = '';
@@ -5194,6 +5228,7 @@
         nativeHasApiKey = false;
         nativeApiKeyTestOk = null;
         nativeApiKeyTestText = '';
+        localApiKeyMessage = '';
         window.AslenNative.saveSettings(JSON.stringify({ clearApiKey: true }));
         render(false);
         showToast('API anahtarı temizlendi');
@@ -5204,6 +5239,18 @@
         e.stopImmediatePropagation();
         const s = appState.settings;
         const draftKey = normalizeGeminiDraftKey(s.draftApiKey);
+        // Anahtar biçimi bozuksa native'e hiç gönderme: sebebini söyle, alanı taslak olarak koru.
+        const draftProblem = draftKey ? geminiKeyProblem(draftKey) : null;
+        if (draftKey && draftProblem) {
+          const msg = geminiKeyProblemMessage(draftKey, draftProblem);
+          nativeApiKeyTestOk = false;
+          nativeApiKeyTestText = '';
+          localApiKeyMessage = msg;
+          render(false);
+          showToast(msg);
+          return;
+        }
+        localApiKeyMessage = '';
         const payload = {
           workerUrl: s.draftWorkerUrl.trim(),
           model: s.draftModel,
@@ -5226,17 +5273,12 @@
           nativeApiKeyTestOk = null;
           nativeApiKeyTestText = '';
           render(false);
-        } else if (isPlausibleGeminiKey(draftKey)) {
+        } else {
           // Biçim geçerli: kayıt iyimser gösterilir, sunucu doğrulaması "Test et" ile yapılır.
           s.apiKey = draftKey;
           nativeHasApiKey = true;
           nativeApiKeyTestOk = null;
           nativeApiKeyTestText = '';
-          render(false);
-        } else {
-          // Biçim geçersiz: native taraf kaydetmeyi reddeder ve sade mesajı snackbar ile iletir.
-          nativeApiKeyTestOk = false;
-          nativeApiKeyTestText = API_KEY_REQUIRED_MSG;
           render(false);
         }
         return;
@@ -5345,6 +5387,8 @@
         nativeTestingApiKey = Boolean(data.settings.isTestingApiKey);
         nativeApiKeyTestOk = (typeof data.settings.apiKeyTestOk === 'boolean') ? data.settings.apiKeyTestOk : null;
         nativeApiKeyTestText = (typeof data.settings.apiKeyTestMessage === 'string') ? data.settings.apiKeyTestMessage : '';
+        // Yerel biçim uyarısı, yerini native testin canlı durumuna/sonucuna bırakır.
+        if (nativeTestingApiKey || nativeApiKeyTestOk !== null) localApiKeyMessage = '';
         nativeVersionName = String(data.settings.versionName || '2.3.1');
         const activeId = document.activeElement ? document.activeElement.id : '';
         if (activeId !== 'set-worker-url' && typeof data.settings.workerUrl === 'string') {

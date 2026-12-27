@@ -56,18 +56,24 @@ object GeminiApiKey {
     )
 
     /**
+     * Kopyala-yapıştırla anahtarın içine karışabilen görünmez biçim karakterleri:
+     * yumuşak tire, birleştirici eklenti, Arapça harf işareti, Moğolca ayırıcı,
+     * sıfır genişlikli boşluklar, yön işaretleri, kelime birleştirici ve varyasyon seçiciler.
+     * Bunlar ekranda görünmez ama anahtarı geçersiz kılar.
+     */
+    private val INVISIBLE_KEY_CHARS = Regex(
+        "[\\u00AD\\u034F\\u061C\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF]"
+    )
+
+    /**
      * Anahtarı kopyala-yapıştır artıklarından arındırır:
-     * baştaki/sondaki boşluklar, satır sonları, sekme, BOM, görünmez boşluklar,
+     * baştaki/sondaki boşluklar, satır sonları, sekme, BOM, görünmez karakterler,
      * saran tırnak/backtick karakterleri ve `GEMINI_API_KEY=` / `x-goog-api-key:` önekleri.
      * Anahtarın içindeki normal boşluklar bilinçli olarak korunur; böylece düz cümleler anahtar sanılmaz.
      */
     fun normalize(raw: String?): String {
         if (raw == null) return ""
-        var s = raw
-            .replace("\uFEFF", "")
-            .replace("\u200B", "")
-            .replace("\u200C", "")
-            .replace("\u200D", "")
+        var s = INVISIBLE_KEY_CHARS.replace(raw, "")
             .replace("\r", "")
             .replace("\n", "")
             .replace("\t", "")
@@ -100,8 +106,9 @@ object GeminiApiKey {
         if (s.length > MAX_LENGTH) return GeminiKeyProblem.TOO_LONG
         if (s.length < MIN_LENGTH) return GeminiKeyProblem.TOO_SHORT
         if (!ALLOWED_CHARS.matches(s)) return GeminiKeyProblem.INVALID_CHARACTERS
-        // Google AI Studio anahtarları "AIza" ile başlar ve tipik olarak 39 karakterdir;
-        // kesilmiş "AIza..." değerleriyle boşuna ağ isteği atılmaz.
+        // Google AI Studio eski anahtarları "AIza" ile başlar (39 karakter), 28 Mayıs 2026'dan
+        // beri yeni anahtarlar "AQ." ile başlar (~53 karakter). Kesilmiş "AIza..." değerleriyle
+        // boşuna ağ isteği atılmaz.
         if (lower.startsWith("aiza") && s.length < AIZA_MIN_LENGTH) return GeminiKeyProblem.TOO_SHORT
         return null
     }

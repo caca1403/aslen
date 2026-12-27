@@ -129,6 +129,36 @@ class GeminiApiKeyTest {
     }
 
     @Test
+    fun normalizeStripsInvisibleCharactersAndAcceptsNewAqKeys() {
+        // 28 Mayıs 2026'dan beri AI Studio yeni anahtarları "AQ." önekiyle (auth key) üretiyor.
+        val aqKey = "AQ.Ab8RN6" + "Lx9Kp2Qr5St8Uv1Wx4Yz7Ab0Cd3Ef6Gh9Ij2Kl5Mn8"
+        assertNull(GeminiApiKey.validate(aqKey))
+        assertTrue(GeminiApiKey.isValid("  $aqKey \n"))
+
+        // Kopyala-yapıştırla karışan görünmez karakterler anahtarın her yerinden silinir.
+        assertEquals(aqKey, GeminiApiKey.normalize("\u2060$aqKey\u2060"))
+        assertEquals(aqKey, GeminiApiKey.normalize("\u200E$aqKey\u200F"))
+        assertEquals(aqKey, GeminiApiKey.normalize("AQ.Ab8RN6\u200BLx9Kp2Qr5St8Uv1Wx4Yz7Ab0Cd3Ef6Gh9Ij2Kl5Mn8"))
+        assertEquals(aqKey, GeminiApiKey.normalize("AQ.Ab8RN6\u00ADLx9Kp2Qr5St8Uv1Wx4Yz7Ab0Cd3Ef6Gh9Ij2Kl5Mn8"))
+        assertEquals(aqKey, GeminiApiKey.normalize("\u202A$aqKey\u202C"))
+        assertEquals(aqKey, GeminiApiKey.normalize("\u061C$aqKey\u034F"))
+        assertTrue(GeminiApiKey.isValid("\u2060$aqKey\u2060"))
+
+        // Eski "AIza" anahtarı da görünmez karakterlerden arındırılıp kabul edilir.
+        val legacyKey = "AIzaSy" + "Ab3dE5gH7jK9mN1pQ3sT5vW7yZ9bC2dF4g"
+        assertEquals(legacyKey, GeminiApiKey.normalize("\uFEFF$legacyKey\u2060"))
+        assertTrue(GeminiApiKey.isValid("\u2060$legacyKey\u2060"))
+
+        // Temizlik sonrası kısaltılmış, maskeli veya boşluklu anahtar yine reddedilir.
+        assertEquals(GeminiKeyProblem.TOO_SHORT, GeminiApiKey.validate("AQ.Ab8R\u2060"))
+        assertEquals(GeminiKeyProblem.PLACEHOLDER, GeminiApiKey.validate("AQ.Ab8RN6..."))
+        assertEquals(
+            GeminiKeyProblem.INVALID_CHARACTERS,
+            GeminiApiKey.validate("AQ.Ab8RN6Lx9Kp2Qr5St8 Uv1Wx4Yz7Ab0Cd3Ef6Gh9Ij2Kl5")
+        )
+    }
+
+    @Test
     fun hasRemoteEngineRequiresUsableKeyOrWorkerAndRespectsOfflineMode() {
         val validKeySettings = AppSettings(geminiApiKey = validKey)
         assertTrue(validKeySettings.hasRemoteEngine())
