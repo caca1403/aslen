@@ -3319,10 +3319,10 @@
             <div class="step-focus-phase">${step.phase}</div>
             <h4 class="step-focus-title">${step.title}</h4>
             <p class="step-focus-detail">${step.detail}</p>
-            <div class="step-io-row">
-              <div><div class="step-io-lbl">Beklenen Çıktı</div><div class="step-io-val">${step.output}</div></div>
-              <div><div class="step-io-lbl">Kontrol Odağı</div><div class="step-io-val">${step.check}</div></div>
-            </div>
+            ${(step.output || step.check) ? `<div class="step-io-row">
+              ${step.output ? `<div><div class="step-io-lbl">Beklenen Çıktı</div><div class="step-io-val">${step.output}</div></div>` : ''}
+              ${step.check ? `<div><div class="step-io-lbl">Kontrol Odağı</div><div class="step-io-val">${step.check}</div></div>` : ''}
+            </div>` : ''}
           </div>
 
           <div class="step-nav-row">
@@ -4342,8 +4342,8 @@
           question: j.question || ('Araştırma Sorusu ' + (idx + 1)),
           primaryModel: j.suggestedModel || 'Gradient Boosting / CNN',
           metric: j.evaluationMetric || 'F1 / RMSE',
-          split: 'Stratified / Zaman Ayrımı',
-          steps: rawSteps.slice(0, 5).map(parseStepText),
+          split: '—',
+          steps: rawSteps.slice(0, 5).map((raw, sidx) => Object.assign(parseStepText(raw, sidx), { output: '', check: '' })),
           goDeeper: [
             {
               key: 'data',

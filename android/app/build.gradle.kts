@@ -24,8 +24,8 @@ android {
         applicationId = "com.aslen.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 17
-        versionName = "2.3.2"
+        versionCode = 18
+        versionName = "2.3.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }

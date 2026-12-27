@@ -71,6 +71,7 @@ data class KaggleLiveDataset(
     val licenseName: String,
     val tags: List<String> = emptyList(),
     val files: List<String> = emptyList(),
+    val fileSummary: String = "",
     val lastUpdated: String = "",
     val isLiveVerified: Boolean = true,
     val description: String = "",
@@ -89,6 +90,42 @@ private data class HttpApiResponse(
     val body: String?
 ) {
     val isSuccessful: Boolean get() = statusCode in 200..299
+}
+
+data class KaggleFileDigest(
+    val files: List<String> = emptyList(),
+    val summary: String = ""
+)
+
+private const val MAX_DIGEST_FILES = 120
+
+/**
+ * Kaggle `/datasets/list` yanıtındaki dosya adlarından modelin anlayacağı klasör/uzantı/sütun özeti üretir.
+ * Saf fonksiyon: ağ veya Android bağımlılığı yoktur, bu yüzden JVM birim testleriyle doğrulanır.
+ */
+internal fun buildFileDigestSummary(files: List<String>, columnsByFile: Map<String, List<String>> = emptyMap()): String {
+    if (files.isEmpty()) return ""
+    val parts = mutableListOf<String>()
+    parts.add("listelenen dosya: ${files.size}")
+    val byDir = files.filter { it.contains('/') }
+        .groupBy { it.substringBeforeLast('/', missingDelimiterValue = "") }
+        .filterKeys { it.isNotBlank() }
+    byDir.entries.take(12).forEach { (dir, names) ->
+        val exts = names.mapNotNull { n ->
+            n.substringAfterLast('.', "").lowercase(Locale.ROOT).takeIf { it.isNotBlank() && it.length <= 6 }
+        }.distinct().take(3)
+        val extPart = if (exts.isNotEmpty()) " (${exts.joinToString("/")})" else ""
+        val sample = names.take(2).joinToString(", ")
+        parts.add("$dir/ — ${names.size} dosya$extPart; ör: $sample")
+    }
+    val rootFiles = files.filter { !it.contains('/') }
+    if (rootFiles.isNotEmpty()) {
+        parts.add("kök dosyalar: ${rootFiles.take(10).joinToString(", ")}")
+    }
+    columnsByFile.entries.take(3).forEach { (fileName, cols) ->
+        parts.add("$fileName sütunları: ${cols.joinToString(", ")}")
+    }
+    return parts.joinToString(" | ").take(1200)
 }
 
 /**
@@ -228,10 +265,15 @@ class KaggleReferenceEngine(private val context: Context) {
                     val merged = if (detailed != null) {
                         detailed.copy(
                             files = detailed.files.ifEmpty { ds.files },
+                            fileSummary = detailed.fileSummary.ifBlank { ds.fileSummary },
                             tags = detailed.tags.ifEmpty { ds.tags }
                         )
-                    } else if (ds.files.isEmpty()) {
-                        ds.copy(files = fetchDatasetFiles(ds.ref, limit = 6))
+                    } else if (ds.files.isEmpty() || ds.fileSummary.isBlank()) {
+                        val digest = fetchDatasetFileDigest(ds.ref)
+                        ds.copy(
+                            files = ds.files.ifEmpty { digest.files },
+                            fileSummary = ds.fileSummary.ifBlank { digest.summary }
+                        )
                     } else {
                         ds
                     }
@@ -403,7 +445,8 @@ class KaggleReferenceEngine(private val context: Context) {
         } else {
             "https://www.kaggle.com/datasets/$ref"
         }
-        val files = fetchDatasetFiles(ref)
+        val digest = fetchDatasetFileDigest(ref)
+        val files = digest.files
 
         KaggleLiveDataset(
             ref = ref,
@@ -418,6 +461,7 @@ class KaggleReferenceEngine(private val context: Context) {
             licenseName = obj.safeString("licenseName", "licenseNameNullable"),
             tags = parseTags(obj.optJSONArray("tags")),
             files = files,
+            fileSummary = digest.summary,
             lastUpdated = obj.safeString("lastUpdated"),
             isLiveVerified = true,
             description = cleanDescription,
@@ -429,37 +473,65 @@ class KaggleReferenceEngine(private val context: Context) {
         )
     }
 
-    suspend fun fetchDatasetFiles(rawSlug: String, limit: Int = 6): List<String> = withContext(Dispatchers.IO) {
+    suspend fun fetchDatasetFiles(rawSlug: String, limit: Int = 6): List<String> =
+        fetchDatasetFileDigest(rawSlug).files.take(limit.coerceAtLeast(1))
+
+    /**
+     * Kaggle `/datasets/list/{slug}` yalnızca ilk sayfayı döndürür; yine de klasör/uzantı özeti ve
+     * varsa sütun adları modelin veri setini gerçekten tanıması için yeterlidir.
+     * `fileSummary`; klasörleri, örnek dosya adlarını, uzantıları ve API'nin verdiği sütunları içerir.
+     */
+    suspend fun fetchDatasetFileDigest(rawSlug: String): KaggleFileDigest = withContext(Dispatchers.IO) {
         val slug = normalizeSlug(rawSlug)
-        if (!isSlugShape(slug)) return@withContext emptyList()
-        val url = "https://www.kaggle.com/api/v1/datasets/list/$slug"
+        if (!isSlugShape(slug)) return@withContext KaggleFileDigest()
+        val url = "https://www.kaggle.com/api/v1/datasets/list/$slug?pageSize=200"
         val resp = try {
             executeGetDetailed(url)
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
             Log.w(TAG, "Kaggle file list failed for '$slug'", t)
-            return@withContext emptyList()
+            return@withContext KaggleFileDigest()
         }
         if (!resp.isSuccessful || resp.body.isNullOrBlank()) {
             Log.w(TAG, "Kaggle file list returned HTTP ${resp.statusCode} for '$slug'")
-            return@withContext emptyList()
+            return@withContext KaggleFileDigest()
         }
 
         runCatching {
             val root = JSONObject(resp.body)
-            val arr = root.optJSONArray("datasetFiles") ?: return@runCatching emptyList()
-            buildList {
-                for (i in 0 until arr.length()) {
-                    val f = arr.optJSONObject(i) ?: continue
-                    val name = f.safeString("name", "nameNullable")
-                    if (name.isNotBlank()) add(name)
-                    if (size >= limit) break
+            val arr = root.optJSONArray("datasetFiles") ?: return@runCatching KaggleFileDigest()
+            val allFiles = mutableListOf<String>()
+            val columnsByFile = LinkedHashMap<String, List<String>>()
+            for (i in 0 until arr.length()) {
+                val f = arr.optJSONObject(i) ?: continue
+                val name = f.safeString("name", "nameNullable")
+                if (name.isBlank()) continue
+                if (allFiles.size < MAX_DIGEST_FILES) allFiles.add(name)
+                val cols = f.optJSONArray("columns")
+                if (cols != null && cols.length() > 0) {
+                    val names = buildList {
+                        for (j in 0 until cols.length()) {
+                            val raw = cols.opt(j)
+                            val colName = when (raw) {
+                                is String -> raw
+                                is JSONObject -> raw.safeString("name", "columnName")
+                                else -> ""
+                            }.trim()
+                            if (colName.isNotEmpty()) add(colName)
+                            if (size >= 40) break
+                        }
+                    }
+                    if (names.isNotEmpty()) columnsByFile[name] = names
                 }
             }
+            KaggleFileDigest(
+                files = allFiles.take(12),
+                summary = buildFileDigestSummary(allFiles, columnsByFile)
+            )
         }.onFailure { err ->
             Log.w(TAG, "Kaggle file list JSON parse failed for '$slug'", err)
-        }.getOrDefault(emptyList())
+        }.getOrDefault(KaggleFileDigest())
     }
 
     private fun parseDatasetList(body: String): List<KaggleLiveDataset> = runCatching {
@@ -638,7 +710,7 @@ class KaggleReferenceEngine(private val context: Context) {
         return found.take(4)
     }
 
-    private fun cleanDescriptionText(raw: String, maxChars: Int = 900): String {
+    private fun cleanDescriptionText(raw: String, maxChars: Int = 2600): String {
         if (raw.isBlank()) return ""
         return raw
             .replace(Regex("""\[(\d+)\]:\s*https?://\S+"""), "")

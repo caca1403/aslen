@@ -168,83 +168,26 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
                     .distinct()
                     .take(4)
 
-                val hits = kaggleEngine.discoverLiveDatasets(
-                    searchQueries = searchQueries,
-                    maxResults = 6
+                val settings = _uiState.value.settings
+                val effectiveSettings = if (settings.offlineOnly) {
+                    settings.copy(geminiApiKey = "", workerUrl = "")
+                } else {
+                    settings
+                }
+                // Ana analizle aynı canlı keşif + soruya özel rehber hattı; eski genel "indir, böl, model kur" adımları yok.
+                val insight = geminiClient.rebuildKaggleInsight(
+                    title = target.title,
+                    query = target.inputQuery.ifBlank { target.title },
+                    profile = _uiState.value.activeProfile,
+                    vision = target.vision,
+                    questions = target.questions,
+                    settings = effectiveSettings,
+                    kaggleEngine = kaggleEngine,
+                    explicitQueries = searchQueries.ifEmpty { listOf(target.title) }
                 )
                 if (_uiState.value.currentResult?.id != targetId) return@launch
 
-                if (hits.isEmpty()) {
-                    _uiState.update {
-                        it.copy(
-                            isScanningKaggle = false,
-                            snackbarMessage = "Bu sonuç için canlı Kaggle eşleşmesi bulunamadı."
-                        )
-                    }
-                    return@launch
-                }
-
-                val primary = hits.first()
-                val qLinks = hits.take(3).mapIndexed { idx, ds ->
-                    val angle = target.questions.getOrNull(idx)?.question?.take(48).orEmpty()
-                        .ifBlank { "SORU 0${idx + 1}" }
-                    QuestionKaggleLink(
-                        angleLabel = angle,
-                        datasetTitle = ds.title,
-                        datasetSlug = ds.ref,
-                        datasetUrl = ds.url,
-                        datasetOverview = ds.subtitle,
-                        suggestedModel = "Gradient Boosting / Random Forest",
-                        evaluationMetric = "F1-Score / RMSE",
-                        pythonSnippet = buildString {
-                            appendLine("import pandas as pd")
-                            appendLine("# Kaggle veri seti: ${ds.ref}")
-                            appendLine("# İndir: kaggle datasets download -d ${ds.ref}")
-                            appendLine("df = pd.read_csv('data.csv')")
-                            appendLine("print(df.shape, df.columns.tolist())")
-                        }.trimEnd(),
-                        projectNarrative = ds.subtitle.ifBlank {
-                            "${ds.title} veri seti üzerinde keşifsel veri analizi (EDA) ve temel tahmin modeli kurulabilir."
-                        },
-                        stepByStepGuide = listOf(
-                            "Veri setini indir ve sütun tipleri ile eksik değerleri incele.",
-                            "Hedef değişkeni belirleyip eğitim/doğrulama ayrımı yap.",
-                            "Basit bir temel model kurup değerlendirme metriğini ölç."
-                        ),
-                        expectedOutput = "Örnek çıktı:\nSatır/Sütun özeti, eksik değer tablosu ve temel model doğruluk raporu.",
-                        voteCount = ds.voteCount,
-                        downloadCount = ds.downloadCount,
-                        kernelCount = ds.kernelCount,
-                        usabilityRating = ds.usabilityRating,
-                        totalBytes = ds.totalBytes,
-                        licenseName = ds.licenseName,
-                        files = ds.files,
-                        isLiveVerified = ds.isLiveVerified
-                    )
-                }
-
-                val insight = KaggleInsight(
-                    datasetId = primary.ref,
-                    domain = target.title,
-                    slug = primary.ref,
-                    url = primary.url,
-                    interpretation = primary.subtitle.ifBlank {
-                        "Canlı Kaggle API üzerinden doğrulanan eşleşmeler listelendi."
-                    },
-                    datasetOverview = primary.subtitle,
-                    questionDatasets = qLinks,
-                    voteCount = primary.voteCount,
-                    downloadCount = primary.downloadCount,
-                    kernelCount = primary.kernelCount,
-                    usabilityRating = primary.usabilityRating,
-                    totalBytes = primary.totalBytes,
-                    licenseName = primary.licenseName,
-                    files = primary.files,
-                    tags = primary.tags,
-                    isLiveVerified = primary.isLiveVerified
-                )
-
-                val updatedResult = (_uiState.value.currentResult ?: return@launch).copy(kaggleInsight = insight)
+                val updatedResult = target.copy(kaggleInsight = insight)
                 val savedHistory = withContext(Dispatchers.IO) {
                     runCatching { historyStore.saveObservation(updatedResult) }.getOrNull()
                 }
@@ -253,7 +196,7 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
                         isScanningKaggle = false,
                         currentResult = if (state.currentResult?.id == targetId) updatedResult else state.currentResult,
                         history = savedHistory ?: state.history,
-                        snackbarMessage = "Kaggle verileri güncellendi (${hits.size} eşleşme)"
+                        snackbarMessage = "Kaggle verileri güncellendi (${insight.questionDatasets.size} eşleşme)"
                     )
                 }
             } catch (ce: CancellationException) {
