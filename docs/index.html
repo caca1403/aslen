@@ -132,6 +132,12 @@
       border-color: var(--sky);
       color: #FFFFFF;
     }
+    /* While the sticky 4-layer stage is on screen, step aside so it never covers the depth readout */
+    body.layers-in-view .back-to-top {
+      opacity: 0 !important;
+      transform: translateY(12px) scale(0.92) !important;
+      pointer-events: none !important;
+    }
     a { color: inherit; text-decoration: none; }
     button { font: inherit; color: inherit; cursor: pointer; }
     button:focus-visible, a:focus-visible, input:focus-visible, summary:focus-visible {
@@ -1870,6 +1876,18 @@
     .layers-stage.reveal-done .lm-btn:nth-child(2) { animation-delay: 0.36s; }
     .layers-stage.reveal-done .lm-btn:nth-child(3) { animation-delay: 0.44s; }
     .layers-stage.reveal-done .lm-btn:nth-child(4) { animation-delay: 0.52s; }
+    /* Mobile active-layer card: copy glides in each time the scroll-driven layer changes */
+    @keyframes lmSwap {
+      from { opacity: 0.12; transform: translateY(7px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .layers-mobile-card.lm-swap .lc-head,
+    .layers-mobile-card.lm-swap h3,
+    .layers-mobile-card.lm-swap p {
+      animation: lmSwap 0.42s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    }
+    .layers-mobile-card.lm-swap h3 { animation-delay: 0.04s; }
+    .layers-mobile-card.lm-swap p { animation-delay: 0.08s; }
     /* Touch screens: scroll-driven card spotlight and press feedback (desktop keeps its hover-only behaviour) */
     @media (hover: none), (pointer: coarse), (max-width: 820px) {
       .bento-card.in-view::before { opacity: 1; }
@@ -3255,27 +3273,30 @@
 
     /* Responsive */
     @media (max-width: 980px) {
-      .layers-section { height: auto; padding: 14px 12px 24px; }
+      /* Same scroll-explode stage as desktop, with compact geometry that fits a phone screen */
+      .layers-section { height: 300vh; padding: 12px 10px 24px; }
       .layers-stage {
-        position: relative;
-        top: 0;
-        height: auto;
+        position: sticky;
+        top: 76px;
+        height: min(calc(100svh - 94px), 760px);
         min-height: 0;
         border-radius: 26px;
-        padding-bottom: 6px;
+        padding-bottom: 0;
       }
-      .layers-hud-top { padding: 16px 16px 6px; justify-content: space-between; }
+      .layers-hud-top { padding: 14px 16px 4px; justify-content: space-between; }
       .layers-arena {
         grid-template-columns: 1fr;
-        padding: 4px 16px 8px;
+        padding: 2px 16px 4px;
         gap: 6px;
+        min-height: 0;
       }
       .layers-col { display: none; }
-      .iso-viewport { min-height: 320px; height: 320px; }
-      .iso-stack { width: 156px; height: 156px; }
-      .iso-shadow-floor { width: 168px; height: 168px; }
-      .iso-wordmark strong { font-size: 24px; }
-      .iso-top { padding: 12px; }
+      .iso-viewport { min-height: 0; height: 100%; perspective: 1100px; perspective-origin: 50% 46%; }
+      .iso-stack { width: 148px; height: 148px; }
+      .iso-shadow-floor { width: 160px; height: 160px; }
+      .iso-wordmark strong { font-size: 23px; }
+      .iso-wordmark span { font-size: 8.5px; }
+      .iso-top { padding: 11px; }
       .iso-mini-lbl { font-size: 7.4px !important; letter-spacing: 0.06em; white-space: nowrap; }
       .iso-prism-badge { width: 28px; height: 28px; }
       .iso-prism-badge svg { width: 17px; height: 17px; }
@@ -3283,33 +3304,35 @@
         position: relative;
         z-index: 5;
         display: block;
-        margin: 0 14px 8px;
-        padding: 14px 15px;
+        margin: 0 14px 6px;
+        padding: 12px 15px;
         border-radius: 16px;
         background: rgba(16, 18, 22, 0.94);
-        border: 1px solid rgba(200, 214, 203, 0.16);
-        box-shadow: 0 14px 32px rgba(0, 0, 0, 0.48);
+        border: 1px solid var(--lm-accent, rgba(200, 214, 203, 0.16));
+        box-shadow: 0 14px 32px rgba(0, 0, 0, 0.48), 0 0 0 3px var(--lm-ring, transparent);
+        transition: border-color 0.3s ease, box-shadow 0.3s ease;
       }
-      .layers-hud-bottom { padding: 6px 16px 18px; }
+      .layers-hud-bottom { padding: 4px 16px 12px; gap: 6px; }
       .layers-depth-readout { min-width: 0; font-size: 9px; letter-spacing: 0.05em; }
-      .layers-mobile-card h3 { margin: 4px 0 4px; font-size: 15.5px; color: #F4F4F6; }
-      .layers-mobile-card p { margin: 0; font-size: 13px; line-height: 1.5; color: #A9B1BE; }
+      .layers-mobile-card h3 { margin: 3px 0; font-size: 15px; color: #F4F4F6; }
+      .layers-mobile-card p { margin: 0; font-size: 12.4px; line-height: 1.42; color: #A9B1BE; }
       .layers-mobile-list {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 8px;
-        margin-top: 12px;
+        gap: 6px;
+        margin-top: 9px;
       }
       .lm-btn {
         appearance: none;
         border: 1px solid rgba(200, 214, 203, 0.14);
         background: rgba(200, 214, 203, 0.04);
         border-radius: 11px;
-        padding: 8px 10px;
+        padding: 6px 9px;
         text-align: left;
         color: #A9B1BE;
-        font-size: 11.5px;
-        line-height: 1.3;
+        font-size: 11px;
+        line-height: 1.25;
+        transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
       }
       .lm-btn strong { display: block; font-family: var(--font-mono); font-size: 10px; color: #F4F4F6; margin-bottom: 2px; }
       .lm-btn.active {
@@ -3378,10 +3401,35 @@
       .new-badge { font-size: 11.5px; gap: 7px; padding-right: 12px; }
       .badge-extra { display: none; }
     }
+    /* Short phone screens: keep the sticky 4-layer stage inside one screen while it explodes */
+    @media (max-width: 980px) and (max-height: 720px) {
+      .layers-hud-top { padding: 10px 14px 2px; }
+      .layers-eyebrow { font-size: 9.5px; }
+      .layer-pill { font-size: 10px; padding: 4px 9px; }
+      .iso-stack { width: 124px; height: 124px; }
+      .iso-shadow-floor { width: 136px; height: 136px; }
+      .iso-top { padding: 9px; }
+      .iso-wordmark strong { font-size: 19px; }
+      .iso-idx-chip { font-size: 8.5px; padding: 2px 6px; }
+      .iso-prism-badge { width: 24px; height: 24px; }
+      .iso-prism-badge svg { width: 14px; height: 14px; }
+      .layers-mobile-card { padding: 9px 13px; margin-bottom: 4px; }
+      .layers-mobile-card h3 { font-size: 14px; }
+      .layers-mobile-card p { font-size: 11.6px; line-height: 1.38; }
+      .layers-mobile-list { gap: 5px; margin-top: 7px; }
+      .lm-btn { padding: 5px 8px; font-size: 10.4px; }
+      .lm-btn strong { margin-bottom: 1px; }
+      .layers-hud-bottom { padding: 2px 14px 9px; gap: 4px; }
+      .layers-scroll-cue { font-size: 8.5px; letter-spacing: 0.12em; }
+    }
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
       .layers-section { height: auto; }
       .layers-stage { position: relative; top: 0; height: auto; min-height: 580px; }
+      .iso-viewport { height: 320px; min-height: 320px; }
+      .layers-mobile-card.lm-swap .lc-head,
+      .layers-mobile-card.lm-swap h3,
+      .layers-mobile-card.lm-swap p { animation: none !important; opacity: 1 !important; transform: none !important; }
       .layers-scroll-cue svg { animation: none !important; }
       .stage-fade, .tts-btn.playing .tts-waves i, .sc-scan-beam, .sc-flow-pulse, .spk-led.speaking, .flip-digit.flipping, .receipt-paper.feeding { animation: none !important; }
       .bento-card, .hero-app-tile, .deck-card, .dl-card, .reveal, .layer-callout, .iso-top { transition: none !important; }
@@ -5273,6 +5321,20 @@
         cursorLookX = Math.max(-1, Math.min(1, ((e.clientX - (r.left + r.width / 2)) / 360)));
         cursorLookY = Math.max(-1, Math.min(1, ((e.clientY - (r.top + r.height / 2)) / 260)));
       }, { passive: true });
+      // Mobile parity: tilting the phone (gyroscope) or sliding a finger near the display steers the LED eye.
+      window.addEventListener('deviceorientation', e => {
+        if (matrixReduced || e.gamma == null || e.beta == null) return;
+        cursorLookX = Math.max(-1, Math.min(1, e.gamma / 26));
+        cursorLookY = Math.max(-1, Math.min(1, (e.beta - 48) / 32));
+      }, { passive: true });
+      document.addEventListener('touchmove', e => {
+        if (matrixReduced || !matrixCanvas || !e.touches.length) return;
+        const t = e.touches[0];
+        const r = matrixCanvas.getBoundingClientRect();
+        if (t.clientY < r.top - 220 || t.clientY > r.bottom + 220) return;
+        cursorLookX = Math.max(-1, Math.min(1, (t.clientX - (r.left + r.width / 2)) / 140));
+        cursorLookY = Math.max(-1, Math.min(1, (t.clientY - (r.top + r.height / 2)) / 120));
+      }, { passive: true });
 
       function drawMatrix(t) {
         if (!mCtx || !matrixCanvas) return;
@@ -6194,16 +6256,21 @@
 
       let manualLayerIdx = 0;
       let lastAppliedProgress = -1;
+      let lastRenderedLayerIdx = -1;
+      const lmCardEl = document.getElementById('layers-mobile-card');
 
+      // Only reduced-motion users get the static, manually tabbed stack.
+      // Phones and tablets get the same scroll-explode stage as desktop, tuned to compact geometry.
       function isCompactLayersMode() {
-        return reducedMotion || window.innerWidth <= 980;
+        return reducedMotion;
       }
 
       function applyLayersState(progress, activeIdx) {
         const clamped = Math.max(0, Math.min(1, progress));
         const compact = window.innerWidth <= 980;
-        const baseStep = compact ? 52 : 78;
-        const restGap = compact ? 18 : 24;
+        const tight = compact && window.innerHeight < 720;
+        const baseStep = compact ? (tight ? 40 : 50) : 78;
+        const restGap = compact ? (tight ? 12 : 16) : 24;
         const spread = restGap + clamped * (baseStep - restGap);
 
         // Center stack vertically as layers explode
@@ -6212,7 +6279,7 @@
           isoStack.style.setProperty('--stack-y', `${stackOffsetY.toFixed(1)}px`);
         }
         if (isoShadowFloor) {
-          const floorY = (compact ? 58 : 82) + clamped * (compact ? 62 : 96);
+          const floorY = (compact ? (tight ? 44 : 56) : 82) + clamped * (compact ? (tight ? 54 : 62) : 96);
           isoShadowFloor.style.setProperty('--floor-y', `${floorY.toFixed(1)}px`);
           isoShadowFloor.style.setProperty('--floor-sc', (0.95 + clamped * 0.22).toFixed(3));
         }
@@ -6234,7 +6301,7 @@
           const solidifyThreshold = layerIdx === 0 ? -1 : 0.16 + (layerIdx - 1) * 0.14;
           const isSolid = layerIdx === 0 || clamped >= solidifyThreshold;
           el.classList.toggle('solid', isSolid);
-          el.classList.toggle('is-active', layerIdx === activeIdx && (clamped >= 0.08 || isCompactLayersMode()));
+          el.classList.toggle('is-active', layerIdx === activeIdx && (clamped >= 0.02 || isCompactLayersMode()));
           if (layerIdx > 0) {
             const fillOp = Math.min(0.96, Math.max(0.05, (clamped - (solidifyThreshold - 0.16)) * 3.0));
             el.style.setProperty('--fill-op', fillOp.toFixed(2));
@@ -6247,7 +6314,7 @@
           const threshold = idx * 0.22;
           const isRevealed = isCompactLayersMode() ? true : clamped >= Math.max(0.05, threshold);
           card.classList.toggle('revealed', isRevealed && idx !== activeIdx);
-          card.classList.toggle('active', idx === activeIdx && (isCompactLayersMode() || clamped >= 0.04));
+          card.classList.toggle('active', idx === activeIdx && (isCompactLayersMode() || clamped >= 0.02));
         });
 
         // Sync top pills & mobile list buttons
@@ -6275,6 +6342,16 @@
         if (lmTag) lmTag.textContent = meta.tag;
         if (lmTitle) lmTitle.textContent = meta.title;
         if (lmDesc) lmDesc.textContent = meta.desc;
+        if (lmCardEl) {
+          lmCardEl.style.setProperty('--lm-accent', meta.color);
+          lmCardEl.style.setProperty('--lm-ring', meta.ring);
+          if (lastRenderedLayerIdx !== -1 && lastRenderedLayerIdx !== activeIdx && window.innerWidth <= 980) {
+            lmCardEl.classList.remove('lm-swap');
+            void lmCardEl.offsetWidth;
+            lmCardEl.classList.add('lm-swap');
+          }
+        }
+        lastRenderedLayerIdx = activeIdx;
 
         if (layerProgressFill) {
           layerProgressFill.style.transform = `scaleX(${Math.max(0.04, clamped).toFixed(4)})`;
@@ -6294,11 +6371,13 @@
 
       function computeLayersFromScroll() {
         if (!layersSection) return;
+        const rect = layersSection.getBoundingClientRect();
+        document.body.classList.toggle('layers-in-view',
+          rect.top < window.innerHeight * 0.55 && rect.bottom > window.innerHeight * 0.45);
         if (isCompactLayersMode()) {
           applyLayersState(1, manualLayerIdx);
           return;
         }
-        const rect = layersSection.getBoundingClientRect();
         const scrollable = Math.max(1, layersSection.offsetHeight - window.innerHeight);
         const passed = Math.max(0, Math.min(scrollable, -rect.top));
         const p = passed / scrollable;
@@ -6711,15 +6790,40 @@
       }
 
       if (opticCtx && footerEl) {
-        footerEl.addEventListener('pointermove', e => {
-          if (reducedMotion || e.pointerType === 'touch') return;
+        const steerOptic = (clientX, clientY) => {
           const r = footerEl.getBoundingClientRect();
-          const nx = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width) * 2 - 1));
-          const ny = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height) * 2 - 1));
+          const nx = Math.max(-1, Math.min(1, ((clientX - r.left) / r.width) * 2 - 1));
+          const ny = Math.max(-1, Math.min(1, ((clientY - r.top) / r.height) * 2 - 1));
           optic.rotTarget = nx * 0.62;
           optic.openTarget = Math.max(0.14, Math.min(0.92, 0.55 - ny * 0.34));
+        };
+        footerEl.addEventListener('pointermove', e => {
+          if (reducedMotion || e.pointerType === 'touch') return;
+          steerOptic(e.clientX, e.clientY);
         }, { passive: true });
         footerEl.addEventListener('pointerleave', () => {
+          optic.rotTarget = 0;
+          optic.openTarget = 0.55;
+        }, { passive: true });
+        // Mobile parity: touching or sliding a finger over the footer turns the 3C iris just like the desktop cursor,
+        // then it eases back to its resting aperture after the finger lifts.
+        let opticTouchReset = 0;
+        const touchSteer = e => {
+          if (reducedMotion || !e.touches.length) return;
+          clearTimeout(opticTouchReset);
+          steerOptic(e.touches[0].clientX, e.touches[0].clientY);
+        };
+        footerEl.addEventListener('touchstart', touchSteer, { passive: true });
+        footerEl.addEventListener('touchmove', touchSteer, { passive: true });
+        footerEl.addEventListener('touchend', () => {
+          clearTimeout(opticTouchReset);
+          opticTouchReset = setTimeout(() => {
+            optic.rotTarget = 0;
+            optic.openTarget = 0.55;
+          }, 1100);
+        }, { passive: true });
+        footerEl.addEventListener('touchcancel', () => {
+          clearTimeout(opticTouchReset);
           optic.rotTarget = 0;
           optic.openTarget = 0.55;
         }, { passive: true });
