@@ -271,9 +271,8 @@ data class AppSettings(
 ) {
     fun hasRemoteEngine(buildConfigKey: String = "", buildConfigWorker: String = ""): Boolean {
         if (offlineOnly) return false
-        return geminiApiKey.trim().isNotBlank() ||
+        return GeminiApiKey.resolve(geminiApiKey, buildConfigKey).isValid ||
             workerUrl.trim().isNotBlank() ||
-            buildConfigKey.trim().isNotBlank() ||
             buildConfigWorker.trim().isNotBlank()
     }
 }

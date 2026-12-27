@@ -80,7 +80,9 @@ class AslenModelsTest {
         assertEquals("gemini-3.8-flash", normalizeGeminiModel("../../evil"))
 
         assertFalse(AppSettings().hasRemoteEngine())
-        assertTrue(AppSettings(geminiApiKey = "test-key").hasRemoteEngine())
+        assertTrue(AppSettings(geminiApiKey = "aslen-valid-key-0123456789abcdef").hasRemoteEngine())
+        assertFalse(AppSettings(geminiApiKey = "test-key").hasRemoteEngine())
+        assertFalse(AppSettings(geminiApiKey = "AIza...").hasRemoteEngine())
         assertTrue(AppSettings().hasRemoteEngine(buildConfigWorker = "https://worker.example"))
     }
 

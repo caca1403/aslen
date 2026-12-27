@@ -219,8 +219,7 @@ fun AslenWebViewScreen(
         val jsonPayload = withContext(Dispatchers.Default) {
             val imgADataUrl = state.compareBitmapA?.let { encodeBitmapToDataUrl(it) }
             val imgBDataUrl = state.compareBitmapB?.let { encodeBitmapToDataUrl(it) }
-            val hasApiKey = state.settings.geminiApiKey.trim().isNotBlank() ||
-                BuildConfig.GEMINI_API_KEY.trim().isNotBlank()
+            val hasApiKey = WebAppBridge.hasUsableGeminiKey(state.settings)
             AslenStateJsonSerializer.serializeState(
                 activeProfile = state.activeProfile,
                 showOnboarding = !state.settings.hasCompletedOnboarding || state.isReplayingOnboarding,
@@ -247,7 +246,10 @@ fun AslenWebViewScreen(
                 resolveImageDataUrl = { path -> resolveCachedFileThumbnail(path, thumbCache) },
                 resolveTopic3dDataUrl = { path ->
                     resolveCachedFileThumbnail(path, topic3dCache, TOPIC_3D_MAX_PX, TOPIC_3D_JPEG_QUALITY)
-                }
+                },
+                isTestingApiKey = state.isTestingApiKey,
+                apiKeyTestOk = state.apiKeyTestOk,
+                apiKeyTestMessage = state.apiKeyTestMessage
             )
         }
         val quoted = AslenStateJsonSerializer.quoteForJs(jsonPayload)

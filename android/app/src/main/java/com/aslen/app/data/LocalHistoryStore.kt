@@ -4,8 +4,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.util.AtomicFile
 import com.aslen.app.model.AnalysisResult
+import com.aslen.app.model.AnalysisTextSanitizer
 import com.aslen.app.model.AppSettings
-import com.aslen.app.model.normalizeGeminiModel
+import com.aslen.app.model.GeminiApiKey
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -102,12 +103,8 @@ class LocalHistoryStore(private val context: Context) {
                 json.decodeFromString<AppSettings>(settingsFile.readText(Charsets.UTF_8))
             }.getOrDefault(AppSettings())
         }
-        val normalized = normalizeGeminiModel(loaded.geminiModel)
-        val migrated = if (normalized != loaded.geminiModel || !loaded.darkTheme) {
-            loaded.copy(geminiModel = normalized, darkTheme = true)
-        } else {
-            loaded
-        }
+        // Trim + eski sürümlerden kalan bozuk/placeholder anahtarı temizle (ör. "AIza...", kısa değer).
+        val migrated = GeminiApiKey.sanitizeSettings(loaded)
         if (migrated != loaded) {
             runCatching { writeAtomicText(settingsFile, json.encodeToString(migrated)) }
         }
@@ -115,7 +112,7 @@ class LocalHistoryStore(private val context: Context) {
     }
 
     fun saveSettings(settings: AppSettings) = synchronized(ioLock) {
-        writeAtomicText(settingsFile, json.encodeToString(settings.copy(darkTheme = true)))
+        writeAtomicText(settingsFile, json.encodeToString(GeminiApiKey.sanitizeSettings(settings)))
     }
 
     fun cleanupTempCache() {
@@ -140,13 +137,15 @@ class LocalHistoryStore(private val context: Context) {
 
     private fun loadHistoryOrNullLocked(): List<AnalysisResult>? {
         if (!historyFile.exists()) return emptyList()
-        return runCatching {
+        val raw = runCatching {
             json.decodeFromString<List<AnalysisResult>>(AtomicFile(historyFile).readFully().toString(Charsets.UTF_8))
         }.getOrElse {
             runCatching {
                 json.decodeFromString<List<AnalysisResult>>(historyFile.readText(Charsets.UTF_8))
             }.getOrNull()
         }
+        // Eski sürümlerde kaydedilmiş ham HTTP/JSON hata metinlerini kullanıcıya göstermeden önce temizle.
+        return raw?.let { AnalysisTextSanitizer.sanitizeResults(it) }
     }
 
     private fun writeAtomicText(target: File, text: String) {

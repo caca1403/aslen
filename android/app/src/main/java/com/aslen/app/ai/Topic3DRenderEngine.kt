@@ -7,6 +7,8 @@ import android.util.Base64
 import android.util.Log
 import com.aslen.app.BuildConfig
 import com.aslen.app.model.AppSettings
+import com.aslen.app.model.GeminiApiErrorMapper
+import com.aslen.app.model.GeminiApiKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -84,8 +86,10 @@ class Topic3DRenderEngine(context: Context) {
         }
 
         if (settings.offlineOnly) return@withContext null
-        val apiKey = settings.geminiApiKey.trim().ifBlank { buildConfigKey.trim() }
-        if (apiKey.isBlank()) return@withContext null
+        // GeminiFlashClient ile aynı anahtar politikası: kayıtlı anahtar geçersiz/boşsa derleme
+        // anahtarına düşülür; ikisi de kullanılabilir değilse hiç ağ isteği atılmaz.
+        val apiKey = GeminiApiKey.resolve(settings.geminiApiKey, buildConfigKey).key
+        if (apiKey.isEmpty()) return@withContext null
 
         if (inFlightTopics.putIfAbsent(cacheKey, true) != null) {
             return@withContext if (cacheFile.exists() && cacheFile.length() > MIN_VALID_CACHE_BYTES) {
@@ -109,6 +113,7 @@ class Topic3DRenderEngine(context: Context) {
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
+            // Yalnızca istisna sınıfı loglanır; yanıt gövdesi veya anahtar asla yazılmaz.
             Log.w(TAG, "Topic 3D render failed (${t.javaClass.simpleName})")
             null
         } finally {
@@ -124,11 +129,18 @@ class Topic3DRenderEngine(context: Context) {
         if (primaryResp != null) {
             if (primaryResp.first in 200..299) {
                 extractGeminiInlineImageBase64(primaryResp.second)?.let { return it }
+            } else if (isAuthFailureResponse(primaryResp)) {
+                // Geçersiz/eksik anahtar veya yetki reddi: Imagen denemesi de boşuna istek olurdu.
+                throw TopicImageAuthException()
             } else if (primaryResp.first == 400 && primaryResp.second.contains("imageConfig", ignoreCase = true)) {
                 val retryBody = buildGeminiImageBody(prompt, includeImageConfig = false)
                 val retryResp = postJson(url, retryBody, apiKey)
-                if (retryResp != null && retryResp.first in 200..299) {
-                    extractGeminiInlineImageBase64(retryResp.second)?.let { return it }
+                if (retryResp != null) {
+                    if (retryResp.first in 200..299) {
+                        extractGeminiInlineImageBase64(retryResp.second)?.let { return it }
+                    } else if (isAuthFailureResponse(retryResp)) {
+                        throw TopicImageAuthException()
+                    }
                 }
             } else {
                 Log.d(TAG, "$PRIMARY_IMAGE_MODEL returned HTTP ${primaryResp.first}")
@@ -136,6 +148,13 @@ class Topic3DRenderEngine(context: Context) {
         }
         return null
     }
+
+    private fun isAuthFailureResponse(resp: Pair<Int, String>): Boolean {
+        val (code, body) = resp
+        return code == 401 || code == 403 || GeminiApiErrorMapper.isInvalidKeyResponse(code, body)
+    }
+
+    private class TopicImageAuthException : IllegalStateException("Gemini image request rejected (auth)")
 
     private suspend fun requestImagenFallback(prompt: String, apiKey: String): String? {
         val url = "https://generativelanguage.googleapis.com/v1beta/models/$FALLBACK_IMAGE_MODEL:predict"

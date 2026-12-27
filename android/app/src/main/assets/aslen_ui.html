@@ -1803,7 +1803,25 @@
     [hidden] { display: none !important; }
 
     @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { animation: none !important; transition-duration: 0.01ms !important; }
+      body:not(.native-webview-effects) *, body:not(.native-webview-effects) *::before, body:not(.native-webview-effects) *::after { animation: none !important; transition-duration: 0.01ms !important; }
+    }
+    @keyframes ambientPoolBreath {
+      0%, 100% { opacity: 0.72; transform: translate3d(0, 0, 0) scale(1); }
+      50% { opacity: 1; transform: translate3d(-4px, 3px, 0) scale(1.06); }
+    }
+    @keyframes shutterOrbGlow {
+      0%, 100% { box-shadow: 0 0 0 1px rgba(255,255,255,0.08), 0 0 12px color-mix(in srgb, var(--dock-accent) 34%, transparent); }
+      50% { box-shadow: 0 0 0 1px rgba(255,255,255,0.14), 0 0 22px color-mix(in srgb, var(--dock-accent) 58%, transparent); }
+    }
+    .optical-pool {
+      animation: ambientPoolBreath 6.2s ease-in-out infinite;
+      will-change: transform, opacity;
+    }
+    .dock-shutter-orb[aria-current="page"]::before {
+      animation: shutterOrbGlow 3.2s ease-in-out infinite;
+    }
+    .obj-3d-wrap, .floating-magnifier, .result-hero-photo, .atmo-backdrop, .fold-mist-veil {
+      will-change: transform;
     }
     @media (max-width: 780px) {
       .studio-shell { grid-template-columns: 1fr; padding: 16px 12px 28px; gap: 20px; }
@@ -1943,6 +1961,8 @@
       padding-top: 42px;
       position: relative;
       z-index: 2;
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }
     .text-result-hero-art {
       width: 126px;
@@ -2707,7 +2727,13 @@
     // Misty 3D Fold / Flap Transition Manager
     let foldCleanupTimer = null;
     let activeFoldGhost = null;
+    const isTouchOrNative = Boolean(window.AslenNative) ||
+      Boolean(window.matchMedia && window.matchMedia('(hover: none), (pointer: coarse)').matches);
+    if (Boolean(window.AslenNative) && document.body) {
+      document.body.classList.add('native-webview-effects');
+    }
     const prefersReducedMotion = () =>
+      !Boolean(window.AslenNative) &&
       Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
     function clearFoldTransition() {
@@ -2757,11 +2783,11 @@
       return ghost;
     }
 
-    // Live 3D Tilt & Scroll Parallax Engine
+    // Live 3D Tilt & Scroll Parallax Engine (PC pointer + Android touch, gyro & gentle idle sway)
     let targetPx = 0, targetPy = 0, curPx = 0, curPy = 0, rafId = null;
-    function tickTilt() {
-      curPx += (targetPx - curPx) * 0.14;
-      curPy += (targetPy - curPy) * 0.14;
+    let lastUserTiltTs = 0;
+    let gyroActive = false;
+    function applyTiltVars() {
       const rx = (-curPy * 8.5).toFixed(2);
       const ry = (curPx * 9.5).toFixed(2);
       phoneFrame.style.setProperty('--tilt-px', curPx.toFixed(3));
@@ -2769,22 +2795,71 @@
       phoneFrame.style.setProperty('--tilt-rx', `${rx}deg`);
       phoneFrame.style.setProperty('--tilt-ry', `${ry}deg`);
       if (tiltReadout) tiltReadout.textContent = `RX ${rx}° · RY ${ry}°`;
+    }
+    function tickTilt() {
+      curPx += (targetPx - curPx) * 0.14;
+      curPy += (targetPy - curPy) * 0.14;
+      applyTiltVars();
       if (Math.abs(targetPx - curPx) > 0.002 || Math.abs(targetPy - curPy) > 0.002) {
         rafId = requestAnimationFrame(tickTilt);
       } else {
         rafId = null;
       }
     }
-    phoneFrame.addEventListener('pointermove', e => {
-      const r = phoneFrame.getBoundingClientRect();
-      targetPx = ((e.clientX - r.left) / r.width) * 2 - 1;
-      targetPy = ((e.clientY - r.top) / r.height) * 2 - 1;
+    function kickTilt() {
       if (!rafId) rafId = requestAnimationFrame(tickTilt);
+    }
+    phoneFrame.addEventListener('pointermove', e => {
+      if (e.pointerType === 'touch') return;
+      const r = phoneFrame.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      lastUserTiltTs = Date.now();
+      targetPx = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width) * 2 - 1));
+      targetPy = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height) * 2 - 1));
+      kickTilt();
     });
     phoneFrame.addEventListener('pointerleave', () => {
       targetPx = 0; targetPy = 0;
-      if (!rafId) rafId = requestAnimationFrame(tickTilt);
+      kickTilt();
     });
+    phoneFrame.addEventListener('touchmove', e => {
+      const t = e.touches && e.touches[0];
+      if (!t) return;
+      const r = phoneFrame.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      lastUserTiltTs = Date.now();
+      targetPx = Math.max(-0.9, Math.min(0.9, ((t.clientX - r.left) / r.width) * 2 - 1));
+      targetPy = Math.max(-0.9, Math.min(0.9, ((t.clientY - r.top) / r.height) * 2 - 1));
+      kickTilt();
+    }, { passive: true });
+    phoneFrame.addEventListener('touchend', () => {
+      if (!gyroActive) { targetPx = 0; targetPy = 0; kickTilt(); }
+    }, { passive: true });
+    if (isTouchOrNative && window.DeviceOrientationEvent) {
+      window.addEventListener('deviceorientation', e => {
+        if (typeof e.gamma !== 'number' || typeof e.beta !== 'number') return;
+        if (Date.now() - lastUserTiltTs < 600) return;
+        gyroActive = true;
+        targetPx = Math.max(-0.85, Math.min(0.85, e.gamma / 28));
+        targetPy = Math.max(-0.85, Math.min(0.85, (e.beta - 42) / 30));
+        kickTilt();
+      }, { passive: true });
+    }
+    if (isTouchOrNative && !prefersReducedMotion()) {
+      const swayStart = performance.now();
+      const swayTick = now => {
+        if (!document.hidden && !gyroActive && Date.now() - lastUserTiltTs > 1400) {
+          const s = (now - swayStart) * 0.001;
+          targetPx = Math.sin(s * 0.72) * 0.42;
+          targetPy = Math.cos(s * 0.56) * 0.28;
+          curPx += (targetPx - curPx) * 0.06;
+          curPy += (targetPy - curPy) * 0.06;
+          applyTiltVars();
+        }
+        requestAnimationFrame(swayTick);
+      };
+      requestAnimationFrame(swayTick);
+    }
     viewport.addEventListener('scroll', () => {
       phoneFrame.style.setProperty('--scroll-y', `${Math.min(viewport.scrollTop, 260)}px`);
     }, { passive: true });
@@ -3370,7 +3445,7 @@
             </div>
             <div class="text-result-hero-copy copy-layer">
               <div class="eyebrow ${isChild ? 'eyebrow-warm' : 'eyebrow-cool'}" style="margin-bottom:6px;">${isChild ? '8-12 Yaş · Merak Dosyası' : `Metin Analizi · ${esc(sample.domain || 'Bilim')}`}</div>
-              <div style="font-size:12.5px; color:var(--text-secondary); line-height:1.4;">${sample.inputQuery ? `"${esc(sample.inputQuery)}"` : esc(sample.verdictLabel)}</div>
+              <div style="font-size:12.5px; color:var(--text-secondary); line-height:1.45; overflow-wrap:anywhere; word-break:break-word;">${sample.inputQuery ? `"${esc(sample.inputQuery)}"` : esc(sample.verdictLabel)}</div>
             </div>
             <div class="text-result-hero-art obj-layer">
               <div class="obj-3d-wrap drift">
@@ -3423,7 +3498,7 @@
           <div class="copy-layer">
             ${showPinCallout ? `<div class="pin-callout"><span style="font-family:var(--font-mono); font-size:10px; font-weight:700; letter-spacing:0.06em; color:var(--verdict-partial); display:block; margin-bottom:2px;">ODAK #0${activePin.id}</span><strong>${activePin.label}:</strong> ${activePin.detail}</div>` : ''}
             <div class="eyebrow ${isChild ? 'eyebrow-warm' : ''}" style="margin-bottom:6px;">${isChild ? '8-12 Yaş · Merak Dosyası' : (hasPhoto ? `${sample.verdictLabel} · %${sample.lightScore} Işık` : `${sample.verdictLabel} · Metin Analizi`)}</div>
-            <h2 class="display-lg" style="margin-bottom:10px;">${displayTitle}</h2>
+            <h2 class="display-lg" style="margin-bottom:10px; overflow-wrap:anywhere; word-break:break-word;">${displayTitle}</h2>
             <p class="lead-copy" style="color:#E6E8EE; margin-bottom:16px;">${activeSummaryText}</p>
 
             <div style="display:flex; align-items:center; gap:18px; flex-wrap:wrap; margin-bottom:18px;">
@@ -3637,7 +3712,7 @@
                 ? `<div class="hist-topic-thumb">${renderTopicSceneImg(it.topicSceneKey || resolveTopicSceneKey(it.title, it.domain || ''), 50, '', it.topic3dImg || '')}</div>`
                 : `<img class="hist-thumb" src="${it.img}" alt="${it.imgAlt}">`}
               <div style="flex:1; min-width:0;">
-                <div style="font-size:14.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${isChild ? it.childTitle : it.title}</div>
+                <div style="font-size:14.5px; font-weight:700; line-height:1.3; white-space:normal; overflow-wrap:anywhere; word-break:break-word;">${isChild ? it.childTitle : it.title}</div>
                 <div style="font-size:12px; color:var(--text-muted); margin-top:2px;"><span style="color:${it.verdict === 'TRUE' ? 'var(--verdict-true)' : 'var(--verdict-partial)'}; font-weight:600;">${it.verdictLabel}</span> · ${it.date}</div>
               </div>
             </button>
@@ -3672,7 +3747,12 @@
           </div>
           <div style="margin-bottom:14px;">
             <label for="set-api-key" style="display:block; font-size:11.5px; color:var(--text-muted);">API Anahtarı</label>
-            <div class="line-input-wrap"><input id="set-api-key" class="line-input" type="password" value="${s.draftApiKey}" placeholder="AIza..."></div>
+            <div class="line-input-wrap"><input id="set-api-key" class="line-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(s.draftApiKey)}" placeholder="AIza..."></div>
+            ${HAS_NATIVE ? `<div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-top:8px;">
+              <button type="button" class="text-action clean" id="set-api-key-test-btn" style="color:var(--primary);" data-action="test-api-key" ${nativeTestingApiKey ? 'disabled' : ''}>${nativeTestingApiKey ? 'Test ediliyor…' : 'Test et'}</button>
+              <button type="button" class="text-action clean" id="set-api-key-clear-btn" style="color:var(--text-secondary);" data-action="clear-api-key">Temizle</button>
+            </div>
+            <div id="set-api-key-status" role="status" aria-live="polite" style="margin-top:6px; font-size:11.5px; line-height:1.4; color:${nativeApiKeyTestOk === true ? 'var(--verdict-true)' : nativeApiKeyTestOk === false ? 'var(--verdict-partial)' : 'var(--text-muted)'};">${esc(apiKeyStatusText())}</div>` : ''}
           </div>
           <div style="margin-bottom:14px;">
             <label for="set-worker-url" style="display:block; font-size:11.5px; color:var(--text-muted);">Cloudflare Worker URL</label>
@@ -3820,7 +3900,15 @@
         if (el) { el.focus(); el.setSelectionRange(pos, pos); }
       });
       const sk = document.getElementById('set-api-key');
-      if (sk) sk.addEventListener('input', e => appState.settings.draftApiKey = e.target.value);
+      if (sk) sk.addEventListener('input', e => {
+        appState.settings.draftApiKey = e.target.value;
+        // Kullanıcı anahtarı değiştirdiyse önceki test sonucu artık bu taslak için geçerli değildir.
+        if (HAS_NATIVE) {
+          nativeApiKeyTestOk = null;
+          nativeApiKeyTestText = '';
+          updateApiKeyStatusUI();
+        }
+      });
       const sw = document.getElementById('set-worker-url');
       if (sw) sw.addEventListener('input', e => appState.settings.draftWorkerUrl = e.target.value);
       const rb = document.getElementById('replay-onb-btn');
@@ -4027,8 +4115,84 @@
     let nativeStatusText = '';
     let nativeOfflineOnly = false;
     let nativeHasApiKey = false;
+    let nativeTestingApiKey = false;
+    let nativeApiKeyTestOk = null;
+    let nativeApiKeyTestText = '';
     let nativeVersionName = '2.3.1';
     let lastOnboardingShownFlag = null;
+
+    const API_KEY_REQUIRED_MSG = 'Bulut analizi için geçerli bir Gemini API anahtarı gerekli. Ayarlar > API anahtarı';
+
+    function trimKeyWrapping(raw) {
+      let s = String(raw == null ? '' : raw).trim();
+      const wrap = /^["'`“”‘’]+|["'`“”‘’]+$/g;
+      let prev = '';
+      while (prev !== s) {
+        prev = s;
+        s = s.replace(wrap, '').trim();
+      }
+      return s;
+    }
+
+    // Kotlin tarafındaki GeminiApiKey.normalize ile aynı kopyala-yapıştır temizliği.
+    function normalizeGeminiDraftKey(raw) {
+      let s = String(raw == null ? '' : raw)
+        .replace(/[\uFEFF\u200B\u200C\u200D]/g, '')
+        .replace(/[\r\n\t]/g, '')
+        .trim();
+      s = trimKeyWrapping(s);
+      const lower = s.toLowerCase();
+      const prefixes = ['gemini_api_key=', 'gemini-api-key=', 'x-goog-api-key:', 'x-goog-api-key=', 'api_key=', 'apikey='];
+      for (const p of prefixes) {
+        if (lower.startsWith(p)) {
+          s = trimKeyWrapping(s.slice(p.length));
+          break;
+        }
+      }
+      return s;
+    }
+
+    // Kotlin GeminiApiKey.validate ile aynı biçim kuralları; sunucu doğrulaması "Test et" ile yapılır.
+    function isPlausibleGeminiKey(raw) {
+      const s = normalizeGeminiDraftKey(raw);
+      if (!s) return false;
+      const lower = s.toLowerCase();
+      if (s.includes('...') || s.includes('…')) return false;
+      const placeholders = ['your','placeholder','change_me','changeme','change-me','buraya','anahtar','api_key','apikey','api-key','example','dummy','fake','test','xxx','paste','girin'];
+      if (placeholders.some(p => lower.startsWith(p))) return false;
+      if (s.length > 256 || s.length < 20) return false;
+      if (!/^[A-Za-z0-9._-]+$/.test(s)) return false;
+      if (lower.startsWith('aiza') && s.length < 30) return false;
+      return true;
+    }
+
+    function apiKeyStatusText() {
+      if (nativeTestingApiKey) return 'API anahtarı test ediliyor…';
+      if (nativeApiKeyTestText) return nativeApiKeyTestText;
+      if (nativeHasApiKey) {
+        return nativeOfflineOnly
+          ? 'Kayıtlı API anahtarı var; çevrimdışı modda kullanılmaz.'
+          : 'Kayıtlı API anahtarı kullanılabilir görünüyor.';
+      }
+      return 'Kayıtlı API anahtarı yok.';
+    }
+
+    function updateApiKeyStatusUI() {
+      const el = document.getElementById('set-api-key-status');
+      if (el) {
+        el.textContent = apiKeyStatusText();
+        el.style.color = nativeApiKeyTestOk === true
+          ? 'var(--verdict-true)'
+          : nativeApiKeyTestOk === false
+            ? 'var(--verdict-partial)'
+            : 'var(--text-muted)';
+      }
+      const testBtn = document.getElementById('set-api-key-test-btn');
+      if (testBtn) {
+        testBtn.disabled = nativeTestingApiKey;
+        testBtn.textContent = nativeTestingApiKey ? 'Test ediliyor…' : 'Test et';
+      }
+    }
 
     function esc(v) {
       return String(v == null ? '' : v)
@@ -4513,7 +4677,7 @@
             <button type="button" class="text-action clean" style="color:var(--secondary);" data-action="export-zip">Dışa Aktar</button>
           </div>
           <div class="native-meta-strip">
-            <span>API Anahtarı: ${nativeHasApiKey ? 'Kayıtlı' : 'Eksik'}</span>
+            <span>API Anahtarı: ${nativeOfflineOnly ? (nativeHasApiKey ? 'Kayıtlı (çevrimdışı mod)' : 'Eksik') : (nativeHasApiKey ? 'Kayıtlı' : 'Eksik')}</span>
             <span>Aslen v${esc(nativeVersionName)}</span>
           </div>`;
       const target = 'data-action="toggle-autospeak" aria-label="Otomatik oku"><span class="switch-thumb"></span></button>\n          </div>';
@@ -4708,21 +4872,75 @@
         render(false);
         return;
       }
+      if (btn.dataset.action === 'test-api-key') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const typed = normalizeGeminiDraftKey(appState.settings.draftApiKey);
+        if (typed && !isPlausibleGeminiKey(typed)) {
+          // Bariz bozuk/placeholder anahtar için ağ isteği atılmaz; sade Türkçe mesaj gösterilir.
+          nativeTestingApiKey = false;
+          nativeApiKeyTestOk = false;
+          nativeApiKeyTestText = API_KEY_REQUIRED_MSG;
+          updateApiKeyStatusUI();
+          showToast(API_KEY_REQUIRED_MSG);
+          return;
+        }
+        nativeTestingApiKey = true;
+        nativeApiKeyTestOk = null;
+        nativeApiKeyTestText = '';
+        updateApiKeyStatusUI();
+        showToast('API anahtarı test ediliyor…');
+        window.AslenNative.testApiKey(typed);
+        return;
+      }
+      if (btn.dataset.action === 'clear-api-key') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const s = appState.settings;
+        s.draftApiKey = '';
+        s.apiKey = '';
+        nativeHasApiKey = false;
+        nativeApiKeyTestOk = null;
+        nativeApiKeyTestText = '';
+        window.AslenNative.saveSettings(JSON.stringify({ clearApiKey: true }));
+        render(false);
+        showToast('API anahtarı temizlendi');
+        return;
+      }
       if (btn.dataset.action === 'save-settings') {
         e.preventDefault();
         e.stopImmediatePropagation();
         const s = appState.settings;
+        const draftKey = normalizeGeminiDraftKey(s.draftApiKey);
         const payload = {
           workerUrl: s.draftWorkerUrl.trim(),
+          model: s.draftModel,
           offlineOnly: nativeOfflineOnly,
           selectedProfile: appState.profile
         };
-        if (s.draftApiKey.trim()) payload.apiKey = s.draftApiKey.trim();
+        if (draftKey) payload.apiKey = draftKey;
         window.AslenNative.saveSettings(JSON.stringify(payload));
-        s.apiKey = s.draftApiKey.trim();
+        s.draftApiKey = draftKey;
         s.workerUrl = s.draftWorkerUrl.trim();
         s.model = s.draftModel;
-        render(false);
+        if (!draftKey) {
+          // Boş alan kayıtlı anahtarı silmez; yalnızca diğer ayarlar kaydedilir.
+          nativeApiKeyTestOk = null;
+          nativeApiKeyTestText = '';
+          render(false);
+        } else if (isPlausibleGeminiKey(draftKey)) {
+          // Biçim geçerli: kayıt iyimser gösterilir, sunucu doğrulaması "Test et" ile yapılır.
+          s.apiKey = draftKey;
+          nativeHasApiKey = true;
+          nativeApiKeyTestOk = null;
+          nativeApiKeyTestText = '';
+          render(false);
+        } else {
+          // Biçim geçersiz: native taraf kaydetmeyi reddeder ve sade mesajı snackbar ile iletir.
+          nativeApiKeyTestOk = false;
+          nativeApiKeyTestText = API_KEY_REQUIRED_MSG;
+          render(false);
+        }
         return;
       }
       if (btn.id === 'confirm-delete-btn') {
@@ -4825,12 +5043,21 @@
       if (data.settings) {
         nativeOfflineOnly = Boolean(data.settings.offlineOnly);
         nativeHasApiKey = Boolean(data.settings.hasApiKey);
+        nativeTestingApiKey = Boolean(data.settings.isTestingApiKey);
+        nativeApiKeyTestOk = (typeof data.settings.apiKeyTestOk === 'boolean') ? data.settings.apiKeyTestOk : null;
+        nativeApiKeyTestText = (typeof data.settings.apiKeyTestMessage === 'string') ? data.settings.apiKeyTestMessage : '';
         nativeVersionName = String(data.settings.versionName || '2.3.1');
         const activeId = document.activeElement ? document.activeElement.id : '';
         if (activeId !== 'set-worker-url' && typeof data.settings.workerUrl === 'string') {
           appState.settings.workerUrl = data.settings.workerUrl;
           appState.settings.draftWorkerUrl = data.settings.workerUrl;
         }
+        if (typeof data.settings.geminiModel === 'string' && data.settings.geminiModel) {
+          appState.settings.model = data.settings.geminiModel;
+          appState.settings.draftModel = data.settings.geminiModel;
+        }
+        // Test sonucu/buton durumu, odak API alanında olsa bile anında görünsün.
+        updateApiKeyStatusUI();
       }
 
       // Speaking

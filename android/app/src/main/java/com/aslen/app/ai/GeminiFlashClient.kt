@@ -102,15 +102,6 @@ private data class GeminiKaggleSelectionPayload(
     val selections: List<GeminiKaggleSelectionItem> = emptyList()
 )
 
-private class HttpStatusException(val code: Int, message: String) : IllegalStateException(message)
-
-private data class ApiErrorInfo(
-    val httpCode: Int?,
-    val userLabel: String,
-    val userDetail: String,
-    val isAuthError: Boolean = false
-)
-
 /**
  * Tek ana AI motoru: Google Gemini Flash API (veya isteğe bağlı HTTPS Cloudflare Worker URL'i).
  * - Sabit 15-20 veri setlik JSON kataloğu yoktur!
@@ -146,36 +137,47 @@ class GeminiFlashClient {
         val start = System.currentTimeMillis()
         val rawWorker = settings.workerUrl.trim().ifBlank { BuildConfig.WORKER_URL.trim() }
         val effectiveWorker = if (rawWorker.startsWith("https://", ignoreCase = true)) rawWorker else ""
-        val effectiveKey = settings.geminiApiKey.trim().ifBlank { BuildConfig.GEMINI_API_KEY.trim() }
+        val keyResolution = GeminiApiKey.resolve(settings.geminiApiKey, BuildConfig.GEMINI_API_KEY)
+        val effectiveKey = keyResolution.key
         val effectiveModel = normalizeGeminiModel(
             settings.geminiModel.trim().ifBlank { BuildConfig.GEMINI_MODEL }
         )
+        // Eski sürümlerden gelen takip sorusu/geçmiş kayıtlarında ham API hata metni varsa temizle.
+        val cleanQuery = if (AnalysisTextSanitizer.containsRawApiError(query)) {
+            AnalysisTextSanitizer.cleanSubject(query, vision)
+        } else {
+            query
+        }
 
-        if (effectiveWorker.isBlank() && effectiveKey.isBlank()) {
+        if (effectiveWorker.isBlank() && effectiveKey.isEmpty()) {
+            // Anahtar yok ya da biçimi bozuk (ör. "AIza...", kısa/boşluklu): Google'a istek atma.
             onProgress(2, "3/4 · Kaggle'da gerçek veri setleri aranıyor…")
-            val offlineQueries = buildFallbackSearchQueries(query, vision)
+            val offlineQueries = buildFallbackSearchQueries(cleanQuery, vision)
             val liveHits = kaggleEngine.discoverLiveDatasets(offlineQueries, maxResults = 6)
+            val keyError = GeminiApiErrorMapper.invalidKey()
             val offlineInsight = buildLiveOnlyInsight(
-                domain = query.ifBlank { vision.labels.firstOrNull()?.substringBefore(" (") ?: "Genel Gözlem" },
+                domain = AnalysisTextSanitizer.cleanSubject(cleanQuery, vision),
                 queries = offlineQueries,
                 candidates = liveHits,
-                questions = emptyList()
+                questions = emptyList(),
+                selectionErrorNote = keyError.userDetail
             )
             return@withContext buildOfflineFallback(
                 obsId = obsId,
-                query = query,
+                query = cleanQuery,
                 profile = profile,
                 vision = vision,
                 kaggle = offlineInsight,
                 imagePath = imagePath,
-                reason = "Çevrimdışı İnceleme (Ayarlar'dan Gemini anahtarı eklenebilir)",
-                durationMs = System.currentTimeMillis() - start
+                reason = keyError.userLabel,
+                durationMs = System.currentTimeMillis() - start,
+                apiError = keyError
             )
         }
 
         // 1. Aşama: Görsel + soru analizi + AI'ın tüm Kaggle için arama sorguları üretmesi
         onProgress(1, "2/4 · Cevap ve sorular hazırlanıyor…")
-        val primaryPrompt = buildPrimaryAnalysisPrompt(query, profile, vision)
+        val primaryPrompt = buildPrimaryAnalysisPrompt(cleanQuery, profile, vision)
         val primaryResult = try {
             Result.success(
                 callGeminiWithFallback(
@@ -189,7 +191,7 @@ class GeminiFlashClient {
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
-            Log.w(TAG, "Gemini primary analyze failed", t)
+            Log.w(TAG, "Gemini primary analyze failed (${describeError(t)})")
             Result.failure(t)
         }
 
@@ -200,18 +202,18 @@ class GeminiFlashClient {
 
         if (parsed == null) {
             val apiError = classifyApiError(primaryResult.exceptionOrNull())
-            val fallbackQueries = buildFallbackSearchQueries(query, vision)
+            val fallbackQueries = buildFallbackSearchQueries(cleanQuery, vision)
             val liveHits = kaggleEngine.discoverLiveDatasets(fallbackQueries, maxResults = 6)
             val fallbackInsight = buildLiveOnlyInsight(
-                domain = query.ifBlank { vision.labels.firstOrNull()?.substringBefore(" (") ?: "Genel Gözlem" },
+                domain = AnalysisTextSanitizer.cleanSubject(cleanQuery, vision),
                 queries = fallbackQueries,
                 candidates = liveHits,
                 questions = emptyList(),
-                selectionErrorNote = "${apiError.userLabel}: ${apiError.userDetail}"
+                selectionErrorNote = apiError.userDetail
             )
             return@withContext buildOfflineFallback(
                 obsId = obsId,
-                query = query,
+                query = cleanQuery,
                 profile = profile,
                 vision = vision,
                 kaggle = fallbackInsight,
@@ -223,7 +225,7 @@ class GeminiFlashClient {
         }
 
         val resolvedDomain = parsed.kaggleDomain.trim().ifBlank {
-            parsed.title.trim().ifBlank { query.ifBlank { "Genel Gözlem" } }
+            parsed.title.trim().ifBlank { cleanQuery.ifBlank { "Genel Gözlem" } }
         }
         val questionList = parsed.questions.take(3)
 
@@ -235,7 +237,7 @@ class GeminiFlashClient {
             if (!isLightProfile) {
                 onProgress(2, "3/4 · Kaggle'da canlı veri setleri ve projeler taranıyor…")
             }
-            val searchQueries = (parsed.kaggleSearchQueries + buildFallbackSearchQueries(query, vision))
+            val searchQueries = (parsed.kaggleSearchQueries + buildFallbackSearchQueries(cleanQuery, vision))
                 .flatMap { q ->
                     KaggleReferenceEngine.translateTurkishQueryHints(q) + listOf(q)
                 }
@@ -281,7 +283,7 @@ class GeminiFlashClient {
                         preferredModel = usedModel,
                         domain = resolvedDomain,
                         title = parsed.title,
-                        query = query,
+                        query = cleanQuery,
                         profile = profile,
                         vision = vision,
                         questions = questionList,
@@ -314,7 +316,7 @@ class GeminiFlashClient {
                 UserProfile.CHILD.name to parsed.childSummary.ifBlank { parsed.oneLineSummary },
                 UserProfile.DEEP_SCIENCE.name to parsed.deepScienceSummary.ifBlank { parsed.oneLineSummary }
             ),
-            inputQuery = query,
+            inputQuery = cleanQuery,
             imagePath = imagePath,
             vision = vision,
             questions = questionList,
@@ -456,16 +458,13 @@ class GeminiFlashClient {
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
-            Log.w(TAG, "Gemini live Kaggle selection failed, using top live candidates directly", t)
+            Log.w(TAG, "Gemini live Kaggle selection failed (${describeError(t)})")
             Result.failure(t)
         }
 
         val selectedPayload = selectionResult.getOrNull()
         if (selectedPayload == null) {
-            val errNote = selectionResult.exceptionOrNull()?.let {
-                val info = classifyApiError(it)
-                "Veri bilimi rehberi üretilirken ${info.userLabel} oluştu (${info.userDetail})."
-            }
+            val errNote = selectionResult.exceptionOrNull()?.let { classifyApiError(it).userDetail }
             return buildLiveOnlyInsight(domain, searchQueries, candidates, questions, selectionErrorNote = errNote)
         }
 
@@ -615,16 +614,21 @@ class GeminiFlashClient {
         questions: List<QuestionItem>,
         selectionErrorNote: String? = null
     ): KaggleInsight {
+        // Hata notu kullanıcıya dönük metne girerken ham HTTP/JSON/anahtar içeremez.
+        val safeNote = selectionErrorNote
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?.let { AnalysisTextSanitizer.cleanText(it, GeminiApiKey.REQUIRED_MESSAGE) }
         if (candidates.isEmpty()) {
             val q = queries.firstOrNull() ?: domain
-            val errSuffix = selectionErrorNote?.let { " ($it)" }.orEmpty()
+            val errSuffix = safeNote?.let { " Not: $it" }.orEmpty()
             return KaggleInsight(
                 datasetId = "kaggle-search",
                 domain = domain,
                 slug = "kaggle/search",
                 url = KaggleReferenceEngine.buildSearchUrl(q),
                 metricName = "Canlı Kaggle Araması",
-                interpretation = "İnternet bağlantısı veya Kaggle API şu an yanıt vermedi$errSuffix. Bağlantı ile doğrudan Kaggle'da arama açılabilir.",
+                interpretation = "İnternet bağlantısı veya Kaggle API şu an yanıt vermedi. Bağlantı ile doğrudan Kaggle'da arama açılabilir.$errSuffix",
                 projectTitle = "$domain — Kaggle Araştırması",
                 datasetOverview = "Sabit veri seti listesi yerine Kaggle'daki güncel tüm veri setlerinde doğrudan arama yapılır.",
                 isLiveVerified = false
@@ -684,8 +688,8 @@ class GeminiFlashClient {
             },
             primary = primary
         )
-        val finalInterp = if (!selectionErrorNote.isNullOrBlank()) {
-            "$baseInterp Not: $selectionErrorNote"
+        val finalInterp = if (!safeNote.isNullOrBlank()) {
+            "$baseInterp Not: $safeNote"
         } else {
             baseInterp
         }
@@ -971,6 +975,58 @@ class GeminiFlashClient {
         }.distinctBy { it.lowercase(Locale.ROOT) }.take(4)
     }
 
+    /**
+     * Ayarlar ekranındaki "Test et" akışı: verilen anahtarı (kaydetmeden) Google'a tek küçük
+     * bir istekle doğrular. Dönen mesaj asla ham HTTP/JSON gövdesi veya anahtar değeri içermez.
+     */
+    suspend fun testApiKey(
+        rawKey: String,
+        preferredModel: String = BuildConfig.GEMINI_MODEL
+    ): ApiKeyTestResult = withContext(Dispatchers.IO) {
+        val key = GeminiApiKey.normalize(rawKey)
+        if (!GeminiApiKey.isValid(key)) {
+            return@withContext ApiKeyTestResult(
+                ok = false,
+                message = GeminiApiKey.REQUIRED_MESSAGE,
+                isInvalidKey = true
+            )
+        }
+        val model = normalizeGeminiModel(preferredModel)
+        try {
+            val text = callGeminiEndpoint(
+                workerUrl = "",
+                apiKey = key,
+                workerToken = "",
+                model = model,
+                prompt = "Sadece OK yaz.",
+                encodedImages = emptyList(),
+                useWorker = false
+            )
+            if (text.isNotBlank()) {
+                ApiKeyTestResult(
+                    ok = true,
+                    message = "API anahtarı geçerli. Bulut analizi kullanılabilir."
+                )
+            } else {
+                ApiKeyTestResult(
+                    ok = false,
+                    message = GeminiApiErrorMapper.parseFailure().userDetail
+                )
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            val info = classifyApiError(t)
+            val invalid = info.isInvalidKey || info.isAuthError
+            ApiKeyTestResult(
+                ok = false,
+                message = if (invalid) GeminiApiKey.REQUIRED_MESSAGE else info.userDetail,
+                isInvalidKey = invalid,
+                httpCode = info.httpCode
+            )
+        }
+    }
+
     suspend fun compare(
         bitmapA: Bitmap,
         bitmapB: Bitmap,
@@ -981,10 +1037,15 @@ class GeminiFlashClient {
     ): CompareResult = withContext(Dispatchers.IO) {
         val rawWorker = settings.workerUrl.trim().ifBlank { BuildConfig.WORKER_URL.trim() }
         val effectiveWorker = if (rawWorker.startsWith("https://", ignoreCase = true)) rawWorker else ""
-        val effectiveKey = settings.geminiApiKey.trim().ifBlank { BuildConfig.GEMINI_API_KEY.trim() }
+        val effectiveKey = GeminiApiKey.resolve(settings.geminiApiKey, BuildConfig.GEMINI_API_KEY).key
         val effectiveModel = normalizeGeminiModel(
             settings.geminiModel.trim().ifBlank { BuildConfig.GEMINI_MODEL }
         )
+        val cleanGoal = if (AnalysisTextSanitizer.containsRawApiError(userGoal)) {
+            AnalysisTextSanitizer.cleanText(userGoal, "")
+        } else {
+            userGoal
+        }
 
         val localCriteria = listOf(
             CompareCriterion(
@@ -1015,21 +1076,21 @@ class GeminiFlashClient {
             )
         )
 
-        if (effectiveWorker.isBlank() && effectiveKey.isBlank()) {
+        if (effectiveWorker.isBlank() && effectiveKey.isEmpty()) {
             return@withContext CompareResult(
                 labelA = visionA.labels.firstOrNull()?.substringBefore(" (") ?: "Seçenek A",
                 labelB = visionB.labels.firstOrNull()?.substringBefore(" (") ?: "Seçenek B",
-                winnerSummary = "Cihaz içi kıyaslama tamamlandı. İçerik ve kalite yorumu için Ayarlar'dan Gemini bağlantısı ekle.",
-                recommendation = "A ve B görsellerinin ışık, metin ve nesne farkları aşağıda listelendi.",
+                winnerSummary = "${GeminiApiKey.REQUIRED_MESSAGE} Yalnızca cihaz içi ön ölçümler gösteriliyor.",
+                recommendation = "Ayarlar > API anahtarı bölümünden geçerli bir Gemini API anahtarı girip tekrar dene.",
                 criteria = localCriteria,
                 visionA = visionA,
                 visionB = visionB,
-                aiEngineLabel = "Yerel ML Kit Kıyas"
+                aiEngineLabel = GeminiApiErrorMapper.OFFLINE_LABEL
             )
         }
 
         val prompt = """
-            İki fotoğrafı (A ve B) Türkçe karşılaştır. Kullanıcı hedefi: "${userGoal.ifBlank { "Hangisi daha mantıklı ve kaliteli?" }}".
+            İki fotoğrafı (A ve B) Türkçe karşılaştır. Kullanıcı hedefi: "${cleanGoal.ifBlank { "Hangisi daha mantıklı ve kaliteli?" }}".
             A cihaz içi etiketler: ${visionA.labels.joinToString()}, OCR: ${visionA.ocrText.take(300)}
             B cihaz içi etiketler: ${visionB.labels.joinToString()}, OCR: ${visionB.ocrText.take(300)}
             Sadece geçerli JSON döndür:
@@ -1044,7 +1105,7 @@ class GeminiFlashClient {
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
-            Log.w(TAG, "Gemini compare failed", t)
+            Log.w(TAG, "Gemini compare failed (${describeError(t)})")
             Result.failure(t)
         }
 
@@ -1079,20 +1140,21 @@ class GeminiFlashClient {
         }
 
         val apiError = classifyApiError(responseResult.exceptionOrNull())
-        CompareResult(
+        return@withContext CompareResult(
             labelA = visionA.labels.firstOrNull()?.substringBefore(" (") ?: "Seçenek A",
             labelB = visionB.labels.firstOrNull()?.substringBefore(" (") ?: "Seçenek B",
-            winnerSummary = "Bulut kıyaslaması başarısız (${apiError.userLabel}): ${apiError.userDetail} Yalnızca cihaz içi ön ölçümler gösteriliyor.",
+            winnerSummary = "${apiError.userDetail} Yalnızca cihaz içi ön ölçümler gösteriliyor.",
             recommendation = when {
-                apiError.isAuthError -> "API anahtarını veya Worker x-aslen-token ayarını kontrol edip tekrar dene."
+                apiError.isAuthError -> GeminiApiKey.REQUIRED_MESSAGE
                 apiError.httpCode != null && apiError.httpCode >= 500 -> "Sunucu veya Worker geçici hata döndürdü; kısa süre sonra tekrar dene."
-                else -> "İnternet bağlantısını kontrol edip tekrar deneyebilirsin."
+                apiError.kind == ApiErrorKind.NETWORK -> "İnternet bağlantısını kontrol edip tekrar dene."
+                else -> "Biraz sonra tekrar dene; cihaz içi ön ölçümler aşağıda listelendi."
             },
             criteria = localCriteria,
             visionA = visionA,
             visionB = visionB,
             aiEngineLabel = apiError.userLabel,
-            errorMessage = "${apiError.userLabel}: ${apiError.userDetail}"
+            errorMessage = apiError.userDetail
         )
     }
 
@@ -1125,7 +1187,7 @@ class GeminiFlashClient {
                 throw ce
             } catch (t: Throwable) {
                 lastError = t
-                Log.w(TAG, "Worker primary model '$preferredModel' failed", t)
+                Log.w(TAG, "Worker primary model '$preferredModel' failed (${describeError(t)})")
                 t
             }
 
@@ -1150,7 +1212,7 @@ class GeminiFlashClient {
                     throw ce
                 } catch (t: Throwable) {
                     lastError = t
-                    Log.w(TAG, "Worker fallback model '$FALLBACK_GEMINI_MODEL' failed", t)
+                    Log.w(TAG, "Worker fallback model '$FALLBACK_GEMINI_MODEL' failed (${describeError(t)})")
                     if (isAuthFailure(t) || apiKey.isBlank()) throw t
                 }
             } else if (apiKey.isBlank()) {
@@ -1202,7 +1264,14 @@ class GeminiFlashClient {
     }
 
     private fun isAuthFailure(t: Throwable): Boolean =
-        t is HttpStatusException && (t.code == 401 || t.code == 403)
+        t is HttpStatusException &&
+            (t.code == 401 || t.code == 403 || GeminiApiErrorMapper.isInvalidKeyResponse(t.code, t.responseBody))
+
+    /** Loglara yalnızca istisna sınıfı ve HTTP kodu yazılır; yanıt gövdesi/anahtar asla loglanmaz. */
+    private fun describeError(t: Throwable): String {
+        val code = (t as? HttpStatusException)?.code
+        return if (code != null) "${t.javaClass.simpleName} http=$code" else t.javaClass.simpleName
+    }
 
     private fun resolveWorkerToken(explicitToken: String = ""): String {
         explicitToken.trim().takeIf { it.isNotEmpty() }?.let { return it }
@@ -1309,7 +1378,8 @@ class GeminiFlashClient {
                     val body = resp.body?.string().orEmpty()
                     if (!resp.isSuccessful) {
                         if (cont.isActive) {
-                            cont.resumeWithException(HttpStatusException(resp.code, "HTTP ${resp.code}: ${body.take(140)}"))
+                            // Gövde yalnızca hata sınıflandırması için taşınır; istisna mesajına/loga yazılmaz.
+                            cont.resumeWithException(HttpStatusException(resp.code, body))
                         }
                     } else {
                         if (cont.isActive) cont.resume(body)
@@ -1417,14 +1487,14 @@ class GeminiFlashClient {
     private fun extractPrimary(rawText: String): GeminiPrimaryPayload? {
         val cleaned = cleanJsonFences(rawText)
         return runCatching { json.decodeFromString<GeminiPrimaryPayload>(cleaned) }
-            .onFailure { err -> Log.w(TAG, "Primary JSON parse failed: ${err.message}") }
+            .onFailure { err -> Log.w(TAG, "Primary JSON parse failed (${err.javaClass.simpleName})") }
             .getOrNull()
     }
 
     private fun extractSelection(rawText: String): GeminiKaggleSelectionPayload? {
         val cleaned = cleanJsonFences(rawText)
         return runCatching { json.decodeFromString<GeminiKaggleSelectionPayload>(cleaned) }
-            .onFailure { err -> Log.w(TAG, "Kaggle selection JSON parse failed: ${err.message}") }
+            .onFailure { err -> Log.w(TAG, "Kaggle selection JSON parse failed (${err.javaClass.simpleName})") }
             .getOrNull()
     }
 
@@ -1452,63 +1522,7 @@ class GeminiFlashClient {
         return Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
     }
 
-    private fun classifyApiError(t: Throwable?): ApiErrorInfo {
-        return when (t) {
-            is HttpStatusException -> {
-                val safeMsg = sanitizeErrorBody(t.message.orEmpty())
-                when (t.code) {
-                    401 -> ApiErrorInfo(
-                        httpCode = 401,
-                        userLabel = "API Hatası (HTTP 401)",
-                        userDetail = "API anahtarı veya Worker uygulama token'ı (x-aslen-token) geçersiz ya da eksik.",
-                        isAuthError = true
-                    )
-                    403 -> ApiErrorInfo(
-                        httpCode = 403,
-                        userLabel = "API Hatası (HTTP 403)",
-                        userDetail = "API erişimi reddedildi (yetki, kota veya bölge kısıtlaması olabilir).",
-                        isAuthError = true
-                    )
-                    429 -> ApiErrorInfo(
-                        httpCode = 429,
-                        userLabel = "API Kota Hatası (HTTP 429)",
-                        userDetail = "İstek limiti aşıldı. Kısa süre sonra tekrar deneyin."
-                    )
-                    in 500..599 -> ApiErrorInfo(
-                        httpCode = t.code,
-                        userLabel = "Sunucu Hatası (HTTP ${t.code})",
-                        userDetail = "Bulut yapay zekâ sunucusu veya Worker geçici hata döndürdü."
-                    )
-                    else -> ApiErrorInfo(
-                        httpCode = t.code,
-                        userLabel = "API Hatası (HTTP ${t.code})",
-                        userDetail = safeMsg.ifBlank { "Beklenmeyen HTTP yanıtı." }
-                    )
-                }
-            }
-            is IOException -> ApiErrorInfo(
-                httpCode = null,
-                userLabel = "Ağ Hatası",
-                userDetail = "Bulut sunucusuna ulaşılamadı (${sanitizeErrorBody(t.message.orEmpty()).ifBlank { "bağlantı hatası" }})."
-            )
-            null -> ApiErrorInfo(
-                httpCode = null,
-                userLabel = "Yanıt Hatası",
-                userDetail = "Yapay zekâ yanıtı JSON olarak çözümlenemedi."
-            )
-            else -> ApiErrorInfo(
-                httpCode = null,
-                userLabel = "Analiz Hatası",
-                userDetail = sanitizeErrorBody(t.message.orEmpty()).ifBlank { "Beklenmeyen hata." }
-            )
-        }
-    }
-
-    private fun sanitizeErrorBody(raw: String): String = raw
-        .replace(Regex("""AIza[0-9A-Za-z_-]{20,}"""), "[gizli-anahtar]")
-        .replace(Regex("""\s+"""), " ")
-        .trim()
-        .take(120)
+    private fun classifyApiError(t: Throwable?): ApiErrorInfo = GeminiApiErrorMapper.classify(t)
 
     private fun buildOfflineFallback(
         obsId: String,
@@ -1521,19 +1535,23 @@ class GeminiFlashClient {
         durationMs: Long,
         apiError: ApiErrorInfo? = null
     ): AnalysisResult {
-        val subject = query.ifBlank {
-            vision.labels.firstOrNull()?.substringBefore(" (") ?: kaggle?.domain ?: "Gözlem"
+        val subject = AnalysisTextSanitizer.cleanSubject(query, vision, kaggle?.domain)
+        val safeQuery = AnalysisTextSanitizer.cleanText(query.trim(), subject).ifBlank { subject }
+        val title = AnalysisTextSanitizer.titleFromSubject(subject, 120)
+        val ocrSnippet = if (vision.ocrText.isNotBlank()) {
+            " Okunan etiket: \"${AnalysisTextSanitizer.redactSecrets(vision.ocrText).take(120)}\"."
+        } else ""
+        // Kullanıcıya gösterilen hata metni daima sade Türkçe özettir; ham HTTP/JSON/anahtar içermez.
+        val errorMessage = apiError?.let {
+            AnalysisTextSanitizer.cleanText(it.userDetail, GeminiApiKey.REQUIRED_MESSAGE)
         }
-        val ocrSnippet = if (vision.ocrText.isNotBlank()) " Okunan etiket: \"${vision.ocrText.take(120)}\"." else ""
-        val liveNote = if (kaggle?.isLiveVerified == true) {
-            "Canlı Kaggle araması '${kaggle.slug}' veri setini buldu."
-        } else if (apiError != null) {
-            "${apiError.userLabel}: ${apiError.userDetail}"
-        } else {
-            "Tam bilimsel analiz ve AI veri seti seçimi için Ayarlar'dan Gemini anahtarı eklenebilir."
+        val liveVerifiedNote = kaggle?.takeIf { it.isLiveVerified }?.let {
+            "Canlı Kaggle araması '${it.slug}' veri setini buldu."
         }
-        val oneLine = if (apiError != null) {
-            "Bulut analizi tamamlanamadı (${apiError.userLabel}): ${apiError.userDetail} Yalnızca cihaz içi ön ölçüm gösteriliyor."
+        val liveNote = liveVerifiedNote ?: errorMessage
+            ?: "Tam bilimsel analiz ve AI veri seti seçimi için Ayarlar > API anahtarı bölümünden Gemini anahtarı ekle."
+        val oneLine = if (errorMessage != null) {
+            "$errorMessage Yalnızca cihaz içi ön ölçüm ve varsa canlı Kaggle eşleşmeleri gösteriliyor."
         } else {
             "$subject için cihaz içi inceleme tamamlandı. $liveNote"
         }
@@ -1542,8 +1560,8 @@ class GeminiFlashClient {
             UserProfile.CHILD -> listOf(
                 QuestionItem(
                     question = "$subject neden böyle görünüyor?",
-                    shortAnswer30s = if (apiError != null) {
-                        "Şu an yardımcı bulut beynimize ulaşamadık (${apiError.userLabel}). Ama kameramız yine de renkleri ve şekilleri fark etti!"
+                    shortAnswer30s = if (errorMessage != null) {
+                        "$errorMessage Ama kameramız yine de renkleri ve şekilleri fark etti!"
                     } else {
                         "Doğadaki her şeyin kendine özel renkleri ve şekilleri vardır. Kameramız bu ilk ipuçlarını fark etti!"
                     },
@@ -1556,8 +1574,8 @@ class GeminiFlashClient {
             UserProfile.ELDER_60 -> listOf(
                 QuestionItem(
                     question = "$subject hakkında ilk bakışta ne görülüyor?",
-                    shortAnswer30s = if (apiError != null) {
-                        "Bulut bağlantısı şu an hata verdi (${apiError.userLabel}).$ocrSnippet Sadece telefonun kendi ön ölçümü gösteriliyor."
+                    shortAnswer30s = if (errorMessage != null) {
+                        "$errorMessage Sadece telefonun kendi ön ölçümü gösteriliyor.$ocrSnippet"
                     } else {
                         "Fotoğrafınız telefonunuzda incelendi.$ocrSnippet Ayrıntılı açıklama için internet bağlantısı açılabilir."
                     },
@@ -1570,14 +1588,14 @@ class GeminiFlashClient {
             else -> listOf(
                 QuestionItem(
                     question = "$subject için gözlenen temel ipuçları neler?",
-                    shortAnswer30s = if (apiError != null) {
-                        "Bulut analizi başarısız (${apiError.userLabel}): ${apiError.userDetail} Cihaz içi ML Kit parlaklık ${vision.brightnessScore}/100 ölçtü.$ocrSnippet"
+                    shortAnswer30s = if (errorMessage != null) {
+                        "$errorMessage Cihaz içi ML Kit parlaklık ${vision.brightnessScore}/100 ölçtü.$ocrSnippet"
                     } else {
                         "Cihaz içi ML Kit parlaklık ${vision.brightnessScore}/100 ölçtü.$ocrSnippet $liveNote"
                     },
                     mediumAnswer = "Canlı Kaggle API araması ile konuyla ilgili gerçek veri setleri doğrudan taranabilir.",
-                    deepAnswer = if (apiError != null) {
-                        "Hata giderildiğinde Gemini bağlantısı 3 farklı açıdan derin açıklama ve canlı Kaggle veri rehberi üretir."
+                    deepAnswer = if (errorMessage != null) {
+                        "Geçerli bir Gemini API anahtarı girildiğinde bulut analizi 3 farklı açıdan derin açıklama ve canlı Kaggle veri rehberi üretir."
                     } else {
                         "Gemini bağlantısı kurulduğunda 3 farklı açıdan derin açıklama ve canlı Kaggle veri seçimi üretilir."
                     },
@@ -1590,8 +1608,8 @@ class GeminiFlashClient {
         val solutionSteps = if (apiError != null) {
             listOf(
                 when {
-                    apiError.isAuthError -> "Ayarlar'daki Gemini API anahtarını veya Worker x-aslen-token ayarını kontrol et."
-                    apiError.httpCode == 429 -> "İstek kotası doldu; birkaç dakika bekleyip tekrar dene."
+                    apiError.isAuthError -> "Ayarlar > API anahtarı bölümünden geçerli bir Gemini API anahtarı girip Test et ile doğrula."
+                    apiError.kind == ApiErrorKind.QUOTA -> "İstek kotası doldu; birkaç dakika bekleyip tekrar dene."
                     apiError.httpCode != null && apiError.httpCode >= 500 -> "Bulut sunucusu veya Worker geçici hata döndürdü; kısa süre sonra tekrar dene."
                     else -> "İnternet bağlantısını kontrol edip analizi yeniden çalıştır."
                 },
@@ -1609,28 +1627,31 @@ class GeminiFlashClient {
         return AnalysisResult(
             id = obsId,
             timestampMillis = System.currentTimeMillis(),
-            title = subject.take(42),
+            title = title,
             oneLineSummary = oneLine,
             profileUsed = profile,
             profileAdaptiveSummary = mapOf(
-                UserProfile.ELDER_60.name to if (apiError != null) {
-                    "Bağlantı hatası (${apiError.userLabel}).$ocrSnippet Telefonun kendi ön ölçümü gösteriliyor."
+                UserProfile.ELDER_60.name to if (errorMessage != null) {
+                    "$errorMessage Telefonun kendi ön ölçümü gösteriliyor.$ocrSnippet"
                 } else {
                     "Fotoğrafınız telefonunuzda incelendi.$ocrSnippet Daha detaylı Türkçe açıklama için internet bağlantısı açılabilir."
                 },
-                UserProfile.QUICK_20S.name to if (apiError != null) {
-                    "Hata (${apiError.userLabel}): ${apiError.userDetail} $liveNote"
+                UserProfile.QUICK_20S.name to if (errorMessage != null) {
+                    "$errorMessage ${liveVerifiedNote ?: "Cihaz içi ön ölçüm gösteriliyor."}"
                 } else {
                     "Özet: Cihaz içi ölçüm hazır.$ocrSnippet $liveNote"
                 },
-                UserProfile.CHILD.name to if (apiError != null) {
-                    "Yardımcı bulutumuza şu an ulaşamadık ama kameramız '$subject' karesindeki ilk ipuçlarını yakaladı! Küçük Bilim İnsanı Notu: Rengine ve dokusuna yakından bakıp 2 özellik say."
+                UserProfile.CHILD.name to if (errorMessage != null) {
+                    "$errorMessage Kameramız '$subject' karesindeki ilk ipuçlarını yakaladı! Küçük Bilim İnsanı Notu: Rengine ve dokusuna yakından bakıp 2 özellik say."
                 } else {
                     "Kameramız '$subject' karesindeki ilk ipuçlarını yakaladı! Küçük Bilim İnsanı Notu: En dikkatini çeken rengi ve şekli bir dedektif gibi not al."
                 },
-                UserProfile.DEEP_SCIENCE.name to "Etiketler: ${vision.labels.joinToString().ifBlank { "Metin girişi" }}. $liveNote"
+                UserProfile.DEEP_SCIENCE.name to buildString {
+                    if (errorMessage != null) append(errorMessage).append(' ')
+                    append("Etiketler: ${vision.labels.joinToString().ifBlank { "Metin girişi" }}. $liveNote")
+                }
             ),
-            inputQuery = query,
+            inputQuery = safeQuery,
             imagePath = imagePath,
             vision = vision,
             questions = fallbackQuestions,
@@ -1638,23 +1659,23 @@ class GeminiFlashClient {
                 urgency = if (apiError?.isAuthError == true || (apiError?.httpCode ?: 0) >= 500) "Dikkat" else "Normal",
                 steps = solutionSteps,
                 avoidMistake = if (apiError != null) {
-                    "API hatasını çevrimdışı tam analiz sonucu sanma; bağlantı/anahtar düzelince tekrar çalıştır."
+                    "Cihaz içi ön ölçümü bulut analizinin tamamlanmış hali sanma; anahtar veya bağlantı düzelince tekrar çalıştır."
                 } else {
                     "Çevrimdışı tekil ön ölçümü kesin bilimsel yargı yerine koyma."
                 }
             ),
             mythCheck = MythCheck(
-                claim = if (query.isNotBlank()) query else "$subject hakkında doğrulama",
+                claim = if (safeQuery.isNotBlank()) safeQuery else "$subject hakkında doğrulama",
                 verdict = MythVerdict.INFO,
                 explanation = if (apiError != null) {
-                    "Bulut doğrulaması yapılamadı (${apiError.userLabel}); iddia henüz doğrulanmadı."
+                    "Bulut doğrulaması şu an yapılamadı; iddia henüz doğrulanmadı."
                 } else {
                     "Çevrimdışı modda yalnızca cihaz içi ölçüm ve varsa canlı Kaggle arama sonucu gösterilir."
                 },
                 sources = listOfNotNull(kaggle?.url)
             ),
             kaggleInsight = kaggle,
-            aiEngineLabel = reason,
+            aiEngineLabel = AnalysisTextSanitizer.cleanEngineLabel(reason),
             estimatedMinutesSaved = if (apiError != null) 0 else 6,
             durationMs = durationMs
         )

@@ -53,6 +53,9 @@ data class AslenUiState(
     val isExportingZip: Boolean = false,
     val isScanningKaggle: Boolean = false,
     val ttsSpeedOverride: Float? = null,
+    val isTestingApiKey: Boolean = false,
+    val apiKeyTestOk: Boolean? = null,
+    val apiKeyTestMessage: String? = null,
     val snackbarMessage: String? = null
 )
 
@@ -76,6 +79,7 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
     private var topic3dJob: Job? = null
     private var analysisGeneration = 0L
     private var compareGeneration = 0L
+    private var apiKeyTestGeneration = 0L
 
     init {
         viewModelScope.launch {
@@ -259,7 +263,7 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
                     _uiState.update {
                         it.copy(
                             isScanningKaggle = false,
-                            snackbarMessage = "Kaggle taraması başarısız: ${t.message?.take(60) ?: "Bağlantı hatası"}"
+                            snackbarMessage = "Kaggle taraması başarısız. Bağlantını kontrol edip tekrar dene."
                         )
                     }
                 }
@@ -268,11 +272,20 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateSettings(settings: AppSettings) {
+        val current = _uiState.value.settings
+        val normalizedKey = GeminiApiKey.normalize(settings.geminiApiKey)
+        val keyRejected = normalizedKey.isNotEmpty() && !GeminiApiKey.isValid(normalizedKey)
         val sanitized = settings.copy(
-            geminiApiKey = settings.geminiApiKey.trim(),
+            geminiApiKey = when {
+                normalizedKey.isEmpty() -> ""
+                keyRejected -> current.geminiApiKey
+                else -> normalizedKey
+            },
             workerUrl = settings.workerUrl.trim(),
             geminiModel = normalizeGeminiModel(settings.geminiModel)
         )
+        // Ayar değişince önceki anahtara ait test sonucu/isteği geçersiz olur.
+        apiKeyTestGeneration += 1
         viewModelScope.launch(Dispatchers.IO) {
             historyStore.saveSettings(sanitized)
         }
@@ -280,8 +293,63 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 settings = sanitized,
                 activeProfile = sanitized.selectedProfile,
-                snackbarMessage = "Ayarlar kaydedildi"
+                snackbarMessage = if (keyRejected) GeminiApiKey.REQUIRED_MESSAGE else "Ayarlar kaydedildi",
+                isTestingApiKey = false,
+                apiKeyTestOk = if (keyRejected) false else null,
+                apiKeyTestMessage = if (keyRejected) GeminiApiKey.REQUIRED_MESSAGE else null
             )
+        }
+    }
+
+    /**
+     * Ayarlar ekranındaki "Test et": taslak anahtarı (boşsa kayıtlı/derleme anahtarını) Google'a
+     * tek küçük istekle doğrular. Sonuç sade Türkçe mesaj olarak snackbar ve durum alanına yazılır.
+     */
+    fun testApiKey(draftKey: String) {
+        val gen = ++apiKeyTestGeneration
+        val current = _uiState.value.settings
+        val typed = GeminiApiKey.normalize(draftKey)
+        val rawToTest = typed.ifEmpty {
+            GeminiApiKey.resolve(current.geminiApiKey, BuildConfig.GEMINI_API_KEY).key
+        }
+        if (GeminiApiKey.validate(rawToTest) != null) {
+            val msg = GeminiApiKey.REQUIRED_MESSAGE
+            _uiState.update {
+                it.copy(
+                    isTestingApiKey = false,
+                    apiKeyTestOk = false,
+                    apiKeyTestMessage = msg,
+                    snackbarMessage = msg
+                )
+            }
+            return
+        }
+        _uiState.update { it.copy(isTestingApiKey = true, apiKeyTestOk = null, apiKeyTestMessage = null) }
+        viewModelScope.launch {
+            val model = normalizeGeminiModel(current.geminiModel)
+            val result = try {
+                geminiClient.testApiKey(rawToTest, model)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                val info = GeminiApiErrorMapper.classify(t)
+                ApiKeyTestResult(
+                    ok = false,
+                    message = info.userDetail,
+                    isInvalidKey = info.isInvalidKey || info.isAuthError,
+                    httpCode = info.httpCode
+                )
+            }
+            // Bu arada ayarlar değiştiyse veya yeni bir test başladıysa eski sonucu gösterme.
+            if (gen != apiKeyTestGeneration) return@launch
+            _uiState.update {
+                it.copy(
+                    isTestingApiKey = false,
+                    apiKeyTestOk = result.ok,
+                    apiKeyTestMessage = result.message,
+                    snackbarMessage = result.message
+                )
+            }
         }
     }
 
@@ -347,24 +415,58 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
         clearApiKey: Boolean,
         workerUrl: String?,
         offlineOnly: Boolean?,
-        selectedProfile: UserProfile?
+        selectedProfile: UserProfile?,
+        geminiModel: String? = null
     ) {
         val current = _uiState.value.settings
-        val nextKey = when {
+        val rawKey = when {
             clearApiKey -> ""
-            !apiKey.isNullOrBlank() -> apiKey.trim()
+            apiKey != null -> GeminiApiKey.normalize(apiKey)
             else -> current.geminiApiKey
+        }
+        val keyRejected = rawKey.isNotEmpty() && !GeminiApiKey.isValid(rawKey)
+        val nextKey = when {
+            rawKey.isEmpty() -> ""
+            keyRejected -> current.geminiApiKey
+            else -> rawKey
         }
         val nextWorker = workerUrl?.trim() ?: current.workerUrl
         val nextOffline = offlineOnly ?: current.offlineOnly
         val nextProfile = selectedProfile ?: current.selectedProfile
-        val updated = current.copy(
-            geminiApiKey = nextKey,
-            workerUrl = nextWorker,
-            offlineOnly = nextOffline,
-            selectedProfile = nextProfile
+        val nextModel = normalizeGeminiModel(geminiModel ?: current.geminiModel)
+        if (keyRejected) {
+            // Biçimi bozuk anahtarı kaydetme; diğer ayarları koru ve tek sade mesajı göster.
+            apiKeyTestGeneration += 1
+            val updated = current.copy(
+                workerUrl = nextWorker,
+                offlineOnly = nextOffline,
+                selectedProfile = nextProfile,
+                geminiModel = nextModel
+            )
+            viewModelScope.launch(Dispatchers.IO) {
+                historyStore.saveSettings(updated)
+            }
+            _uiState.update {
+                it.copy(
+                    settings = updated,
+                    activeProfile = updated.selectedProfile,
+                    isTestingApiKey = false,
+                    apiKeyTestOk = false,
+                    apiKeyTestMessage = GeminiApiKey.REQUIRED_MESSAGE,
+                    snackbarMessage = GeminiApiKey.REQUIRED_MESSAGE
+                )
+            }
+            return
+        }
+        updateSettings(
+            current.copy(
+                geminiApiKey = nextKey,
+                workerUrl = nextWorker,
+                offlineOnly = nextOffline,
+                selectedProfile = nextProfile,
+                geminiModel = nextModel
+            )
         )
-        updateSettings(updated)
     }
 
     fun clearCurrentResult() {
@@ -521,10 +623,16 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
         }
         val current = _uiState.value.currentResult
         val bmp = _uiState.value.currentBitmap
+        val safeTitle = current?.title?.trim().orEmpty()
+            .let { AnalysisTextSanitizer.cleanText(it, "") }
+            .takeIf { it.isNotBlank() }
+        val safeSummary = current?.oneLineSummary?.trim().orEmpty()
+            .let { AnalysisTextSanitizer.cleanText(it, "") }
+            .takeIf { it.isNotBlank() }
         val priorContext = buildString {
             append("Önceki analiz")
-            current?.title?.takeIf(String::isNotBlank)?.let { append(" ($it)") }
-            current?.oneLineSummary?.takeIf(String::isNotBlank)?.let { append(" — özet: ${it.take(180)}") }
+            safeTitle?.let { append(" (${it.take(60)})") }
+            safeSummary?.let { append(" — özet: ${it.take(180)}") }
             append(". Devam sorusu: ")
             append(trimmed)
         }
@@ -580,10 +688,8 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 settings
             }
-            val canGenerateTopic3d = !settings.offlineOnly && (
-                settings.geminiApiKey.trim().isNotBlank() ||
-                    BuildConfig.GEMINI_API_KEY.trim().isNotBlank()
-                )
+            val canGenerateTopic3d = !settings.offlineOnly &&
+                GeminiApiKey.resolve(settings.geminiApiKey, BuildConfig.GEMINI_API_KEY).isValid
             val initialRenderTopic = query
                 .takeIf { it.isNotBlank() && !it.contains("Devam sorusu:", ignoreCase = true) }
             val cachedInitialRenderPath = initialRenderTopic?.let { topic3dEngine.getCachedRenderPath(it) }
@@ -600,25 +706,27 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             val result = try {
-                geminiClient.analyze(
-                    obsId = obsId,
-                    bitmap = bitmap,
-                    query = query,
-                    profile = profile,
-                    vision = vision,
-                    kaggleEngine = kaggleEngine,
-                    settings = effectiveSettings,
-                    imagePath = savedImgPath,
-                    onProgress = { stepIdx, stepText ->
-                        if (gen == analysisGeneration) {
-                            _uiState.update {
-                                it.copy(
-                                    analyzeStepIndex = stepIdx,
-                                    analyzeStepText = stepText
-                                )
+                AnalysisTextSanitizer.sanitizeResult(
+                    geminiClient.analyze(
+                        obsId = obsId,
+                        bitmap = bitmap,
+                        query = query,
+                        profile = profile,
+                        vision = vision,
+                        kaggleEngine = kaggleEngine,
+                        settings = effectiveSettings,
+                        imagePath = savedImgPath,
+                        onProgress = { stepIdx, stepText ->
+                            if (gen == analysisGeneration) {
+                                _uiState.update {
+                                    it.copy(
+                                        analyzeStepIndex = stepIdx,
+                                        analyzeStepText = stepText
+                                    )
+                                }
                             }
                         }
-                    }
+                    )
                 )
             } catch (t: Throwable) {
                 preflightRenderDeferred?.cancel()
@@ -704,7 +812,7 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(
                         isAnalyzing = false,
-                        snackbarMessage = "Analiz tamamlanamadı: ${t.message?.take(60) ?: "Beklenmeyen hata"}"
+                        snackbarMessage = "Analiz tamamlanamadı. Lütfen tekrar dene."
                     )
                 }
             }
@@ -756,8 +864,12 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
             UserProfile.DEEP_SCIENCE -> "warm, articulate, documentary-style Turkish narrator"
         }
         val activeRate = _uiState.value.ttsSpeedOverride ?: profile.ttsRate
-        val effectiveKey = _uiState.value.settings.geminiApiKey.trim()
-            .ifBlank { BuildConfig.GEMINI_API_KEY.trim() }
+        val currentSettings = _uiState.value.settings
+        val effectiveKey = if (currentSettings.offlineOnly) {
+            ""
+        } else {
+            GeminiApiKey.resolve(currentSettings.geminiApiKey, BuildConfig.GEMINI_API_KEY).key
+        }
         ttsManager.speakNatural(
             text = script,
             rate = activeRate,
@@ -878,7 +990,9 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
                 } else {
                     currentSettings
                 }
-                val res = geminiClient.compare(a, b, vA, vB, goal, effectiveSettings)
+                val res = AnalysisTextSanitizer.sanitizeCompare(
+                    geminiClient.compare(a, b, vA, vB, goal, effectiveSettings)
+                )
                 if (gen != compareGeneration) return@launch
                 _uiState.update {
                     it.copy(
@@ -894,7 +1008,7 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
                     _uiState.update {
                         it.copy(
                             isComparing = false,
-                            compareError = t.message?.take(100) ?: "Karşılaştırma tamamlanamadı"
+                            compareError = "Karşılaştırma tamamlanamadı. Lütfen tekrar dene."
                         )
                     }
                 }
@@ -994,9 +1108,10 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
         val cleanQuery = query
             .takeIf { it.isNotBlank() && !it.contains("Devam sorusu:", ignoreCase = true) }
             ?.trim()
+            ?.let { AnalysisTextSanitizer.cleanText(it, "") }
             .orEmpty()
-        val cleanTitle = title.trim()
-        val genericTitles = setOf("Görsel & Bilimsel Analiz", "Görsel Analiz", "Analiz", "Çevrimdışı İnceleme")
+        val cleanTitle = title.trim().let { AnalysisTextSanitizer.cleanText(it, "") }
+        val genericTitles = setOf("Görsel & Bilimsel Analiz", "Görsel Analiz", "Analiz", AnalysisTextSanitizer.FALLBACK_ENGINE_LABEL)
         return when {
             cleanTitle.isNotBlank() && cleanTitle !in genericTitles -> cleanTitle
             cleanQuery.isNotBlank() -> cleanQuery

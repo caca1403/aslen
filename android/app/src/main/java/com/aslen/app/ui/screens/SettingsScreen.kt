@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aslen.app.BuildConfig
 import com.aslen.app.model.AppSettings
+import com.aslen.app.model.GeminiApiKey
 import com.aslen.app.model.UserProfile
 import com.aslen.app.model.isValidGeminiModelName
 import com.aslen.app.model.normalizeGeminiModel
@@ -77,9 +78,9 @@ fun SettingsScreen(
     var workerUrl by rememberSaveable(settings.workerUrl) { mutableStateOf(settings.workerUrl) }
     var model by rememberSaveable(settings.geminiModel) { mutableStateOf(settings.geminiModel) }
 
-    val hasBuildConfigRemote = BuildConfig.GEMINI_API_KEY.isNotBlank() || BuildConfig.WORKER_URL.isNotBlank()
+    val hasBuildConfigRemote = GeminiApiKey.isValid(BuildConfig.GEMINI_API_KEY) || BuildConfig.WORKER_URL.isNotBlank()
     val savedConnected = settings.hasRemoteEngine(BuildConfig.GEMINI_API_KEY, BuildConfig.WORKER_URL)
-    val isDirty = apiKey.trim() != settings.geminiApiKey.trim() ||
+    val isDirty = GeminiApiKey.normalize(apiKey) != GeminiApiKey.normalize(settings.geminiApiKey) ||
         workerUrl.trim() != settings.workerUrl.trim() ||
         model.trim() != settings.geminiModel.trim()
 
@@ -90,7 +91,7 @@ fun SettingsScreen(
         if (validConnection) {
             onSaveConnection(
                 settings.copy(
-                    geminiApiKey = apiKey.trim(),
+                    geminiApiKey = GeminiApiKey.normalize(apiKey),
                     workerUrl = workerUrl.trim(),
                     geminiModel = normalizeGeminiModel(model)
                 )

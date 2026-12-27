@@ -9,19 +9,19 @@
     <img src="https://img.shields.io/badge/Canl%C4%B1%20Site%20%26%20%C3%96nizleme-a%C3%A7-7CC4E8?style=flat-square&labelColor=101216" alt="Canlı Site & Etkileşimli Önizleme" />
   </a>
   <a href="https://github.com/caca1403/aslen/releases/latest">
-    <img src="https://img.shields.io/badge/Android%20APK-v2.3.1-C8D6CB?style=flat-square&labelColor=101216" alt="Android APK İndir v2.3.1" />
+    <img src="https://img.shields.io/badge/Android%20APK-v2.3.2-C8D6CB?style=flat-square&labelColor=101216" alt="Android APK İndir v2.3.2" />
   </a>
-  <a href="https://github.com/caca1403/aslen/releases/tag/v2.3.1">
-    <img src="https://img.shields.io/badge/Release%20Notlar%C4%B1-v2.3.1-F2C96B?style=flat-square&labelColor=101216" alt="Release Notları v2.3.1" />
+  <a href="https://github.com/caca1403/aslen/releases/tag/v2.3.2">
+    <img src="https://img.shields.io/badge/Release%20Notlar%C4%B1-v2.3.2-F2C96B?style=flat-square&labelColor=101216" alt="Release Notları v2.3.2" />
   </a>
 </p>
 
 <p align="center">
   <a href="https://caca1403.github.io/aslen/"><strong>Canlı Site &amp; Etkileşimli Önizleme</strong></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/caca1403/aslen/releases/latest"><strong>Android APK İndir (v2.3.1)</strong></a>
+  <a href="https://github.com/caca1403/aslen/releases/latest"><strong>Android APK İndir (v2.3.2)</strong></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/caca1403/aslen/releases/tag/v2.3.1"><strong>Release Notları</strong></a>
+  <a href="https://github.com/caca1403/aslen/releases/tag/v2.3.2"><strong>Release Notları</strong></a>
 </p>
 
 ---

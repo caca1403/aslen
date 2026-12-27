@@ -4,6 +4,8 @@ import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
 import com.aslen.app.BuildConfig
+import com.aslen.app.model.AppSettings
+import com.aslen.app.model.GeminiApiKey
 import com.aslen.app.model.UserProfile
 import com.aslen.app.ui.AslenViewModel
 import org.json.JSONObject
@@ -112,7 +114,7 @@ class WebAppBridge(
         val effectiveKey = if (vm.uiState.value.settings.offlineOnly) {
             ""
         } else {
-            vm.uiState.value.settings.geminiApiKey.trim().ifBlank { BuildConfig.GEMINI_API_KEY.trim() }
+            GeminiApiKey.resolve(vm.uiState.value.settings.geminiApiKey, BuildConfig.GEMINI_API_KEY).key
         }
         val style = when (vm.uiState.value.activeProfile) {
             UserProfile.ELDER_60 -> "warm, calm, clear, unhurried Turkish narrator"
@@ -164,6 +166,11 @@ class WebAppBridge(
     }
 
     @JavascriptInterface
+    fun testApiKey(draftKey: String) = runOnMain {
+        vm.testApiKey(draftKey)
+    }
+
+    @JavascriptInterface
     fun saveSettings(jsonString: String) = runOnMain {
         val parsed = runCatching { JSONObject(jsonString) }.getOrNull()
         if (parsed == null) {
@@ -191,16 +198,26 @@ class WebAppBridge(
         } else {
             null
         }
+        val geminiModel = if (parsed.has("model") && !parsed.isNull("model")) {
+            parsed.optString("model", "")
+        } else {
+            null
+        }
         vm.updateSettingsFromBridge(
             apiKey = apiKey,
             clearApiKey = clearKey,
             workerUrl = workerUrl,
             offlineOnly = offlineOnly,
-            selectedProfile = selectedProfile
+            selectedProfile = selectedProfile,
+            geminiModel = geminiModel
         )
     }
 
     companion object {
+        /** Arayüz durumunda gösterilecek "API anahtarı kullanılabilir mi?" bilgisi (anahtar değeri dışarı verilmez). */
+        fun hasUsableGeminiKey(settings: AppSettings, buildConfigKey: String = BuildConfig.GEMINI_API_KEY): Boolean =
+            GeminiApiKey.resolve(settings.geminiApiKey, buildConfigKey).isValid
+
         fun parseProfile(raw: String?): UserProfile? {
             if (raw.isNullOrBlank()) return null
             return UserProfile.entries.firstOrNull { it.name.equals(raw.trim(), ignoreCase = true) }

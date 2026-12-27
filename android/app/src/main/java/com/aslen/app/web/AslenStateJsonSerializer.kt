@@ -36,8 +36,16 @@ object AslenStateJsonSerializer {
         hasApiKey: Boolean,
         versionName: String,
         resolveImageDataUrl: (String?) -> String? = { null },
-        resolveTopic3dDataUrl: (String?) -> String? = { null }
+        resolveTopic3dDataUrl: (String?) -> String? = { null },
+        isTestingApiKey: Boolean = false,
+        apiKeyTestOk: Boolean? = null,
+        apiKeyTestMessage: String? = null
     ): String {
+        // Eski sürümlerden gelen ham HTTP/JSON hata metinleri arayüze hiçbir yoldan sızmasın.
+        val safeCurrentResult = currentResult?.let { AnalysisTextSanitizer.sanitizeResult(it) }
+        val safeHistory = history.map { AnalysisTextSanitizer.sanitizeResult(it) }
+        val safeCompareResult = compareResult?.let { AnalysisTextSanitizer.sanitizeCompare(it) }
+        val safeCompareError = compareError?.let { AnalysisTextSanitizer.cleanText(it, GeminiApiKey.REQUIRED_MESSAGE) }
         val root = buildJsonObject {
             put("activeProfile", activeProfile.name)
             put("showOnboarding", showOnboarding)
@@ -47,14 +55,14 @@ object AslenStateJsonSerializer {
             put("isScanningKaggle", isScanningKaggle)
             put("isSpeaking", isSpeaking)
             put("isSynthesizing", isSynthesizing)
-            if (currentResult != null) {
+            if (safeCurrentResult != null) {
                 put(
                     "currentResult",
                     encodeAnalysisResult(
-                        currentResult,
+                        safeCurrentResult,
                         activeProfile,
-                        resolveImageDataUrl(currentResult.imagePath),
-                        resolveTopic3dDataUrl(currentResult.topic3dImagePath)
+                        resolveImageDataUrl(safeCurrentResult.imagePath),
+                        resolveTopic3dDataUrl(safeCurrentResult.topic3dImagePath)
                     )
                 )
             } else {
@@ -63,7 +71,7 @@ object AslenStateJsonSerializer {
             put(
                 "history",
                 buildJsonArray {
-                    history.forEach { item ->
+                    safeHistory.forEach { item ->
                         add(
                             encodeAnalysisResult(
                                 item,
@@ -97,12 +105,12 @@ object AslenStateJsonSerializer {
                     putNullableString("imageBDataUrl", imageBDataUrl)
                     put("goal", compareGoal)
                     put("isComparing", isComparing)
-                    if (compareResult != null) {
-                        put("result", encodeCompareResult(compareResult))
+                    if (safeCompareResult != null) {
+                        put("result", encodeCompareResult(safeCompareResult))
                     } else {
                         put("result", JsonNull)
                     }
-                    putNullableString("error", compareError)
+                    putNullableString("error", safeCompareError)
                 }
             )
             put(
@@ -112,6 +120,10 @@ object AslenStateJsonSerializer {
                     put("hasCompletedOnboarding", settings.hasCompletedOnboarding)
                     put("offlineOnly", settings.offlineOnly)
                     put("hasApiKey", hasApiKey)
+                    put("isTestingApiKey", isTestingApiKey)
+                    if (apiKeyTestOk != null) put("apiKeyTestOk", apiKeyTestOk) else put("apiKeyTestOk", JsonNull)
+                    putNullableString("apiKeyTestMessage", apiKeyTestMessage)
+                    put("geminiModel", settings.geminiModel)
                     put("workerUrl", settings.workerUrl)
                     put("versionName", versionName)
                 }

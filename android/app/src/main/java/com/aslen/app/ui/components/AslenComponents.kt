@@ -1184,7 +1184,7 @@ fun QuickApiSettingsSheet(
         if (canSave) {
             onSave(
                 settings.copy(
-                    geminiApiKey = apiKey.trim(),
+                    geminiApiKey = com.aslen.app.model.GeminiApiKey.normalize(apiKey),
                     workerUrl = workerUrl.trim(),
                     geminiModel = normalizeGeminiModel(model)
                 )
