@@ -1,0 +1,228 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="1200" height="360" role="img" aria-labelledby="aslen-banner-title aslen-banner-desc">
+  <title id="aslen-banner-title">Aslen — Her şeyin aslını net gör.</title>
+  <desc id="aslen-banner-desc">Aslen 3C optik diyafram logosu, buz mavisi optik ışık huzmesi ve 4 katmanlı mimari rozetleri.</desc>
+
+  <defs>
+    <clipPath id="card-clip">
+      <rect x="0" y="0" width="1200" height="360" rx="22" ry="22"/>
+    </clipPath>
+
+    <linearGradient id="bg-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#08090C"/>
+      <stop offset="52%" stop-color="#0D1016"/>
+      <stop offset="100%" stop-color="#08090C"/>
+    </linearGradient>
+
+    <linearGradient id="frame-stroke" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#C8D6CB" stop-opacity="0.34"/>
+      <stop offset="50%" stop-color="#7CC4E8" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#C8D6CB" stop-opacity="0.16"/>
+    </linearGradient>
+
+    <pattern id="carbon-grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#C8D6CB" stroke-opacity="0.065" stroke-width="1"/>
+    </pattern>
+
+    <pattern id="micro-dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="0.8" fill="#7CC4E8" fill-opacity="0.09"/>
+    </pattern>
+
+    <radialGradient id="halo-ice" cx="82%" cy="32%" r="48%">
+      <stop offset="0%" stop-color="#7CC4E8" stop-opacity="0.30"/>
+      <stop offset="40%" stop-color="#7CC4E8" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#08090C" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="halo-sage" cx="14%" cy="36%" r="36%">
+      <stop offset="0%" stop-color="#C8D6CB" stop-opacity="0.16"/>
+      <stop offset="55%" stop-color="#7CC4E8" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#08090C" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="halo-amber" cx="55%" cy="100%" r="42%">
+      <stop offset="0%" stop-color="#F2C96B" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#08090C" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="beam-wide" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#7CC4E8" stop-opacity="0"/>
+      <stop offset="22%" stop-color="#7CC4E8" stop-opacity="0.30"/>
+      <stop offset="68%" stop-color="#C8D6CB" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#7CC4E8" stop-opacity="0"/>
+    </linearGradient>
+
+    <linearGradient id="beam-core" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F4F4F6" stop-opacity="0"/>
+      <stop offset="18%" stop-color="#7CC4E8" stop-opacity="0.88"/>
+      <stop offset="52%" stop-color="#F4F4F6" stop-opacity="0.96"/>
+      <stop offset="86%" stop-color="#7CC4E8" stop-opacity="0.50"/>
+      <stop offset="100%" stop-color="#7CC4E8" stop-opacity="0"/>
+    </linearGradient>
+
+    <linearGradient id="ray-ice" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#7CC4E8" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#7CC4E8" stop-opacity="0"/>
+    </linearGradient>
+
+    <linearGradient id="ray-sage" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#C8D6CB" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#C8D6CB" stop-opacity="0"/>
+    </linearGradient>
+
+    <linearGradient id="ray-amber" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F2C96B" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#F2C96B" stop-opacity="0"/>
+    </linearGradient>
+
+    <linearGradient id="tile-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1E2430"/>
+      <stop offset="60%" stop-color="#101216"/>
+      <stop offset="100%" stop-color="#0B0D11"/>
+    </linearGradient>
+
+    <linearGradient id="tile-border" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#C8D6CB" stop-opacity="0.55"/>
+      <stop offset="55%" stop-color="#7CC4E8" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#F2C96B" stop-opacity="0.28"/>
+    </linearGradient>
+
+    <linearGradient id="wordmark-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="56%" stop-color="#E7F2F7"/>
+      <stop offset="100%" stop-color="#9BD0E8"/>
+    </linearGradient>
+
+    <filter id="blur-beam" x="-40%" y="-20%" width="180%" height="140%">
+      <feGaussianBlur stdDeviation="20"/>
+    </filter>
+
+    <filter id="blur-soft" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="10"/>
+    </filter>
+
+    <filter id="blur-tile-glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="18"/>
+    </filter>
+  </defs>
+
+  <g clip-path="url(#card-clip)">
+    <!-- Base Obsidian Canvas & Carbon Grid -->
+    <rect x="0" y="0" width="1200" height="360" fill="url(#bg-grad)"/>
+    <rect x="0" y="0" width="1200" height="360" fill="url(#carbon-grid)"/>
+    <rect x="0" y="0" width="1200" height="360" fill="url(#micro-dots)"/>
+
+    <!-- Ambient Optical Glows -->
+    <rect x="0" y="0" width="1200" height="360" fill="url(#halo-ice)"/>
+    <rect x="0" y="0" width="1200" height="360" fill="url(#halo-sage)"/>
+    <rect x="0" y="0" width="1200" height="360" fill="url(#halo-amber)"/>
+
+    <!-- Subtle Architectural Reticle Crosses -->
+    <g stroke="#C8D6CB" stroke-opacity="0.22" stroke-width="1">
+      <path d="M 40 36 V 48 M 34 42 H 46"/>
+      <path d="M 1160 36 V 48 M 1154 42 H 1166"/>
+      <path d="M 40 314 V 326 M 34 320 H 46"/>
+      <path d="M 1160 314 V 326 M 1154 320 H 1166"/>
+      <path d="M 640 36 V 48 M 634 42 H 646" stroke-opacity="0.14"/>
+    </g>
+
+    <!-- Optical Refraction Rays on Right -->
+    <g opacity="0.9">
+      <polygon points="996,112 720,308 776,336 1002,134" fill="url(#ray-ice)"/>
+      <polygon points="996,122 660,264 688,286 1002,136" fill="url(#ray-sage)"/>
+      <polygon points="996,132 820,350 864,358 1004,142" fill="url(#ray-amber)"/>
+    </g>
+
+    <!-- Concentric Optical Aperture Rings (Right Background Motif) -->
+    <g transform="translate(1002 132)" fill="none">
+      <circle r="54" stroke="#7CC4E8" stroke-opacity="0.22" stroke-width="1"/>
+      <circle r="92" stroke="#C8D6CB" stroke-opacity="0.14" stroke-width="1" stroke-dasharray="5 7"/>
+      <circle r="138" stroke="#7CC4E8" stroke-opacity="0.09" stroke-width="1"/>
+      <circle r="186" stroke="#C8D6CB" stroke-opacity="0.05" stroke-width="1"/>
+      <circle r="4" fill="#F2C96B" fill-opacity="0.88"/>
+    </g>
+
+    <!-- Signature Vertical Ice-Blue Optical Beam -->
+    <g transform="translate(1002 0)">
+      <rect x="-42" y="-10" width="84" height="380" fill="url(#beam-wide)" filter="url(#blur-beam)"/>
+      <rect x="-11" y="0" width="22" height="360" fill="url(#beam-wide)" filter="url(#blur-soft)"/>
+      <rect x="-2" y="0" width="4" height="360" fill="url(#beam-core)"/>
+      <ellipse cx="0" cy="132" rx="34" ry="8" fill="#7CC4E8" fill-opacity="0.30" filter="url(#blur-soft)"/>
+      <ellipse cx="0" cy="132" rx="14" ry="2.2" fill="#F4F4F6" fill-opacity="0.72"/>
+    </g>
+
+    <!-- Top Right Subtle URL Label (clear of vertical beam at x=1002) -->
+    <g transform="translate(744 29)">
+      <rect x="0" y="0" width="224" height="24" rx="12" fill="#08090C" fill-opacity="0.72" stroke="#C8D6CB" stroke-opacity="0.16" stroke-width="1"/>
+      <text x="112" y="16" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11.2" letter-spacing="1.0" fill="#A9B1BE">caca1403.github.io/aslen</text>
+    </g>
+
+    <!-- Top Meta Status Pill -->
+    <g transform="translate(228 60)">
+      <rect x="0" y="0" width="256" height="28" rx="14" fill="#101216" fill-opacity="0.86" stroke="#C8D6CB" stroke-opacity="0.22" stroke-width="1"/>
+      <circle cx="16" cy="14" r="4" fill="#7CC4E8"/>
+      <text x="29" y="18.2" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="11" font-weight="600" letter-spacing="1.3" fill="#C8D6CB">v2.3.1 · AÇIK KAYNAK ANDROID</text>
+    </g>
+
+    <!-- Approved 3C Optical Aperture Logo Tile -->
+    <g transform="translate(68 62)">
+      <rect x="6" y="10" width="116" height="116" rx="28" fill="#7CC4E8" fill-opacity="0.20" filter="url(#blur-tile-glow)"/>
+      <rect x="0" y="0" width="128" height="128" rx="30" fill="url(#tile-bg)" stroke="url(#tile-border)" stroke-width="1.5"/>
+      <rect x="8" y="8" width="112" height="112" rx="23" fill="none" stroke="#F4F4F6" stroke-opacity="0.06" stroke-width="1"/>
+      <!-- 3C (İç Boşlukta Diyafram) exact geometry -->
+      <g transform="translate(64 65.5) scale(1.48) translate(-54 -52.5)">
+        <path fill="#F4F4F6" d="M 28.00,78.50 L 28.00,52.50 A 26.00,26.00 0 0 1 80.00,52.50 L 80.00,78.50 L 70.00,78.50 L 70.00,52.50 A 16.00,16.00 0 0 0 38.00,52.50 L 38.00,78.50 Z"/>
+        <path fill="#F4F4F6" d="M 59.71,53.24 L 65.44,58.97 A 13.00,13.00 0 0 1 56.40,65.58 Z"/>
+        <path fill="#C8D6CB" d="M 56.47,57.96 L 54.38,65.79 A 13.00,13.00 0 0 1 44.14,61.27 Z"/>
+        <path fill="#F4F4F6" d="M 50.77,57.52 L 42.93,59.62 A 13.00,13.00 0 0 1 41.73,48.49 Z"/>
+        <path fill="#C8D6CB" d="M 48.29,52.36 L 42.56,46.63 A 13.00,13.00 0 0 1 51.60,40.02 Z"/>
+        <path fill="#F4F4F6" d="M 51.53,47.64 L 53.62,39.81 A 13.00,13.00 0 0 1 63.86,44.33 Z"/>
+        <path fill="#7CC4E8" d="M 57.23,48.08 L 65.07,45.98 A 13.00,13.00 0 0 1 66.27,57.11 Z"/>
+        <circle cx="54.00" cy="52.80" r="3.00" fill="#F2C96B"/>
+        <rect x="38.0" y="69.2" width="32.0" height="4.8" fill="#C8D6CB"/>
+      </g>
+    </g>
+
+    <!-- Primary Typography Block -->
+    <text x="228" y="160" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif" font-size="68" font-weight="800" letter-spacing="8" fill="url(#wordmark-grad)">ASLEN</text>
+    <text x="229" y="198" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif" font-size="24" font-weight="500" letter-spacing="-0.3" fill="#F4F4F6">Her şeyin aslını net gör.</text>
+    <text x="229" y="226" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#A9B1BE">Cihaz içi ML Kit  ·  4 Anlatım Profili  ·  Canlı Kaggle 3-Rota  ·  Türkçe TTS</text>
+
+    <!-- Divider Hairline -->
+    <line x1="68" y1="258" x2="1132" y2="258" stroke="#C8D6CB" stroke-opacity="0.14" stroke-width="1"/>
+
+    <!-- 4-Layer Architecture Mini Badge Strip -->
+    <g transform="translate(68 278)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif">
+      <!-- 01 -->
+      <g transform="translate(0 0)">
+        <rect x="0" y="0" width="248" height="46" rx="12" fill="#101216" fill-opacity="0.88" stroke="#C8D6CB" stroke-opacity="0.22" stroke-width="1"/>
+        <circle cx="19" cy="23" r="4.2" fill="#C8D6CB"/>
+        <text x="33" y="27.5" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#C8D6CB">01</text>
+        <text x="58" y="27.5" font-size="13.5" font-weight="600" fill="#F4F4F6">Optik Giriş</text>
+      </g>
+      <!-- 02 -->
+      <g transform="translate(272 0)">
+        <rect x="0" y="0" width="248" height="46" rx="12" fill="#101216" fill-opacity="0.88" stroke="#7CC4E8" stroke-opacity="0.26" stroke-width="1"/>
+        <circle cx="19" cy="23" r="4.2" fill="#7CC4E8"/>
+        <text x="33" y="27.5" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#7CC4E8">02</text>
+        <text x="58" y="27.5" font-size="13.5" font-weight="600" fill="#F4F4F6">Cihaz İçi Zekâ</text>
+      </g>
+      <!-- 03 -->
+      <g transform="translate(544 0)">
+        <rect x="0" y="0" width="248" height="46" rx="12" fill="#101216" fill-opacity="0.88" stroke="#F2C96B" stroke-opacity="0.26" stroke-width="1"/>
+        <circle cx="19" cy="23" r="4.2" fill="#F2C96B"/>
+        <text x="33" y="27.5" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#F2C96B">03</text>
+        <text x="58" y="27.5" font-size="13.5" font-weight="600" fill="#F4F4F6">4 Anlatım Profili</text>
+      </g>
+      <!-- 04 -->
+      <g transform="translate(816 0)">
+        <rect x="0" y="0" width="248" height="46" rx="12" fill="#101216" fill-opacity="0.88" stroke="#7CC4E8" stroke-opacity="0.30" stroke-width="1"/>
+        <circle cx="19" cy="23" r="4.2" fill="#7CC4E8"/>
+        <text x="33" y="27.5" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#7CC4E8">04</text>
+        <text x="58" y="27.5" font-size="13.5" font-weight="600" fill="#F4F4F6">Canlı Kaggle 3-Rota</text>
+      </g>
+    </g>
+  </g>
+
+  <!-- Outer Precision Border -->
+  <rect x="0.75" y="0.75" width="1198.5" height="358.5" rx="21.5" ry="21.5" fill="none" stroke="url(#frame-stroke)" stroke-width="1.5"/>
+</svg>
