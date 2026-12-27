@@ -265,9 +265,11 @@ data class AppSettings(
     val darkTheme: Boolean = true,
     val autoSpeakElder: Boolean = true,
     val selectedProfile: UserProfile = UserProfile.QUICK_20S,
-    val hasCompletedOnboarding: Boolean = false
+    val hasCompletedOnboarding: Boolean = false,
+    val offlineOnly: Boolean = false
 ) {
     fun hasRemoteEngine(buildConfigKey: String = "", buildConfigWorker: String = ""): Boolean {
+        if (offlineOnly) return false
         return geminiApiKey.trim().isNotBlank() ||
             workerUrl.trim().isNotBlank() ||
             buildConfigKey.trim().isNotBlank() ||

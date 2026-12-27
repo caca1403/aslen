@@ -99,13 +99,15 @@ private data class HttpApiResponse(
 class KaggleReferenceEngine(private val context: Context) {
 
     private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(12, TimeUnit.SECONDS)
-        .writeTimeout(8, TimeUnit.SECONDS)
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(18, TimeUnit.SECONDS)
+        .writeTimeout(10, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
         .build()
 
     /**
-     * Verilen İngilizce/evrensel arama sorguları için Kaggle'da paralel canlı arama yapar.
+     * Verilen İngilizce/evrensel veya Türkçe arama sorguları için Kaggle'da paralel canlı arama yapar.
+     * Türkçe sorgular için otomatik İngilizce/evrensel anahtar kelime fallback'i ekler.
      * Opsiyonel olarak AI'ın önerdiği aday slug'ları da gerçek `/datasets/view/` çağrısıyla doğrular.
      */
     suspend fun discoverLiveDatasets(
@@ -113,11 +115,20 @@ class KaggleReferenceEngine(private val context: Context) {
         candidateSlugs: List<String> = emptyList(),
         maxResults: Int = 18
     ): List<KaggleLiveDataset> = withContext(Dispatchers.IO) {
-        val cleanQueries = searchQueries
+        val rawQueries = searchQueries
+            .map { it.trim().replace(whitespaceRegex, " ").take(64) }
+            .filter { it.length >= 2 }
+
+        val expandedQueries = buildList {
+            rawQueries.forEach { q ->
+                addAll(translateTurkishQueryHints(q))
+            }
+            addAll(rawQueries)
+        }
             .map { it.trim().replace(whitespaceRegex, " ").take(64) }
             .filter { it.length >= 2 }
             .distinctBy { it.lowercase(Locale.ROOT) }
-            .take(4)
+            .take(5)
 
         val cleanSlugs = candidateSlugs
             .map { normalizeSlug(it) }
@@ -125,7 +136,7 @@ class KaggleReferenceEngine(private val context: Context) {
             .distinctBy { it.lowercase(Locale.ROOT) }
             .take(4)
 
-        if (cleanQueries.isEmpty() && cleanSlugs.isEmpty()) {
+        if (expandedQueries.isEmpty() && cleanSlugs.isEmpty()) {
             return@withContext emptyList()
         }
 
@@ -133,7 +144,7 @@ class KaggleReferenceEngine(private val context: Context) {
             val slugDeferred = cleanSlugs.map { slug ->
                 async { fetchDatasetMeta(slug) }
             }
-            val queryDeferred = cleanQueries.map { q ->
+            val queryDeferred = expandedQueries.map { q ->
                 async { searchDatasets(q, limit = 6) }
             }
             slugDeferred.awaitAll().filterNotNull() to queryDeferred.awaitAll().flatten()
@@ -158,24 +169,41 @@ class KaggleReferenceEngine(private val context: Context) {
     }
 
     suspend fun searchDatasets(query: String, limit: Int = 6): List<KaggleLiveDataset> = withContext(Dispatchers.IO) {
-        val trimmed = query.trim().take(64)
+        val trimmed = query.trim().replace(whitespaceRegex, " ").take(64)
         if (trimmed.isBlank()) return@withContext emptyList()
-        val encoded = runCatching { URLEncoder.encode(trimmed, "UTF-8") }.getOrElse { return@withContext emptyList() }
+
+        val candidatesToTry = buildList {
+            add(trimmed)
+            val folded = foldTurkishDiacritics(trimmed)
+            if (!folded.equals(trimmed, ignoreCase = true) && folded.isNotBlank()) {
+                add(folded)
+            }
+            addAll(translateTurkishQueryHints(trimmed))
+        }.distinctBy { it.lowercase(Locale.ROOT) }.take(4)
+
+        for (term in candidatesToTry) {
+            val hits = executeDatasetSearch(term, limit)
+            if (hits.isNotEmpty()) return@withContext hits
+        }
+        emptyList()
+    }
+
+    private suspend fun executeDatasetSearch(term: String, limit: Int): List<KaggleLiveDataset> {
+        val encoded = runCatching { URLEncoder.encode(term, "UTF-8") }.getOrElse { return emptyList() }
         val url = "https://www.kaggle.com/api/v1/datasets/list?search=$encoded&page=1"
         val resp = try {
             executeGetDetailed(url)
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
-            Log.w(TAG, "Kaggle live search failed for '$trimmed'", t)
-            return@withContext emptyList()
+            Log.w(TAG, "Kaggle live search failed for '$term'", t)
+            return emptyList()
         }
         if (!resp.isSuccessful || resp.body.isNullOrBlank()) {
-            Log.w(TAG, "Kaggle live search returned HTTP ${resp.statusCode} for '$trimmed'")
-            return@withContext emptyList()
+            Log.w(TAG, "Kaggle live search returned HTTP ${resp.statusCode} for '$term'")
+            return emptyList()
         }
-
-        parseDatasetList(resp.body).take(limit)
+        return parseDatasetList(resp.body).take(limit)
     }
 
     /**
@@ -320,7 +348,7 @@ class KaggleReferenceEngine(private val context: Context) {
                 KaggleKernelsResult(
                     status = KaggleEndpointStatus.AUTH_REQUIRED,
                     httpCode = resp.statusCode,
-                    message = "Kaggle proje/notebook listesi (kernels/list) anonim erişimde HTTP ${resp.statusCode} döndürdü; kimlik doğrulama gerekiyor."
+                    message = "Canlı notebook listesi anonim erişimde kısıtlı; Kaggle bağlantısından projeleri doğrudan görebilirsin."
                 )
             }
             404 -> KaggleKernelsResult(
@@ -358,15 +386,18 @@ class KaggleReferenceEngine(private val context: Context) {
             return@withContext null
         }
 
-        val obj = runCatching { JSONObject(resp.body) }.getOrNull() ?: return@withContext null
-        val ref = obj.optString("ref", slug).ifBlank { slug }
+        val obj = runCatching { JSONObject(resp.body) }.getOrElse { err ->
+            Log.w(TAG, "Kaggle meta JSON parse failed for '$slug'", err)
+            return@withContext null
+        }
+        val ref = obj.safeString("ref").ifBlank { slug }
         if (!isSlugShape(ref)) return@withContext null
-        val title = obj.optString("title", "").ifBlank { obj.optString("titleNullable", ref) }
-        val subtitle = obj.optString("subtitle", "").ifBlank { obj.optString("subtitleNullable", "") }
-        val rawDescription = obj.optString("description", "").ifBlank { obj.optString("descriptionNullable", "") }
+        val title = obj.safeString("title", "titleNullable").ifBlank { ref }
+        val subtitle = obj.safeString("subtitle", "subtitleNullable")
+        val rawDescription = obj.safeString("description", "descriptionNullable")
         val referencedKernelUrls = extractKernelUrlsFromDescription(rawDescription)
         val cleanDescription = cleanDescriptionText(rawDescription)
-        val rawUrl = obj.optString("url", "").ifBlank { obj.optString("urlNullable", "") }
+        val rawUrl = obj.safeString("url", "urlNullable")
         val pageUrl = if (rawUrl.startsWith("https://www.kaggle.com/datasets/")) {
             rawUrl
         } else {
@@ -379,23 +410,21 @@ class KaggleReferenceEngine(private val context: Context) {
             title = title,
             subtitle = subtitle,
             url = pageUrl,
-            voteCount = obj.optInt("voteCount", 0),
-            downloadCount = obj.optInt("downloadCount", 0),
-            kernelCount = obj.optInt("kernelCount", 0),
-            usabilityRating = obj.optDouble("usabilityRating", obj.optDouble("usabilityRatingNullable", 0.0)).toFloat().coerceIn(0f, 1f),
-            totalBytes = obj.optLong("totalBytes", obj.optLong("totalBytesNullable", 0L)).coerceAtLeast(0L),
-            licenseName = obj.optString("licenseName", obj.optString("licenseNameNullable", "")),
+            voteCount = obj.safeInt("voteCount"),
+            downloadCount = obj.safeInt("downloadCount"),
+            kernelCount = obj.safeInt("kernelCount"),
+            usabilityRating = obj.safeDouble("usabilityRating", "usabilityRatingNullable").toFloat().coerceIn(0f, 1f),
+            totalBytes = obj.safeLong("totalBytes", "totalBytesNullable").coerceAtLeast(0L),
+            licenseName = obj.safeString("licenseName", "licenseNameNullable"),
             tags = parseTags(obj.optJSONArray("tags")),
             files = files,
-            lastUpdated = obj.optString("lastUpdated", ""),
+            lastUpdated = obj.safeString("lastUpdated"),
             isLiveVerified = true,
             description = cleanDescription,
-            viewCount = obj.optInt("viewCount", 0).coerceAtLeast(0),
-            topicCount = obj.optInt("topicCount", 0).coerceAtLeast(0),
-            currentVersionNumber = obj.optInt("currentVersionNumber", obj.optInt("currentVersionNumberNullable", 0)).coerceAtLeast(0),
-            ownerName = obj.optString("ownerName", "").ifBlank {
-                obj.optString("ownerNameNullable", "").ifBlank { obj.optString("creatorName", "") }
-            },
+            viewCount = obj.safeInt("viewCount").coerceAtLeast(0),
+            topicCount = obj.safeInt("topicCount").coerceAtLeast(0),
+            currentVersionNumber = obj.safeInt("currentVersionNumber", "currentVersionNumberNullable").coerceAtLeast(0),
+            ownerName = obj.safeString("ownerName", "ownerNameNullable", "creatorName", "creatorNameNullable"),
             referencedKernelUrls = referencedKernelUrls
         )
     }
@@ -423,26 +452,33 @@ class KaggleReferenceEngine(private val context: Context) {
             buildList {
                 for (i in 0 until arr.length()) {
                     val f = arr.optJSONObject(i) ?: continue
-                    val name = f.optString("name", "").ifBlank { f.optString("nameNullable", "") }.trim()
+                    val name = f.safeString("name", "nameNullable")
                     if (name.isNotBlank()) add(name)
                     if (size >= limit) break
                 }
             }
+        }.onFailure { err ->
+            Log.w(TAG, "Kaggle file list JSON parse failed for '$slug'", err)
         }.getOrDefault(emptyList())
     }
 
     private fun parseDatasetList(body: String): List<KaggleLiveDataset> = runCatching {
-        val arr = JSONArray(body)
+        val trimmed = body.trim()
+        val arr = when {
+            trimmed.startsWith("[") -> JSONArray(trimmed)
+            trimmed.startsWith("{") -> JSONObject(trimmed).optJSONArray("datasets") ?: return@runCatching emptyList()
+            else -> return@runCatching emptyList()
+        }
         buildList {
             for (i in 0 until arr.length()) {
                 val obj = arr.optJSONObject(i) ?: continue
-                val ref = obj.optString("ref", "").trim()
+                val ref = obj.safeString("ref")
                 if (!isSlugShape(ref)) continue
                 if (obj.optBoolean("isPrivate", false)) continue
-                val title = obj.optString("title", "").ifBlank { obj.optString("titleNullable", ref) }
-                val subtitle = obj.optString("subtitle", "").ifBlank { obj.optString("subtitleNullable", "") }
-                val rawDescription = obj.optString("description", "").ifBlank { obj.optString("descriptionNullable", "") }
-                val rawUrl = obj.optString("url", "").ifBlank { obj.optString("urlNullable", "") }
+                val title = obj.safeString("title", "titleNullable").ifBlank { ref }
+                val subtitle = obj.safeString("subtitle", "subtitleNullable")
+                val rawDescription = obj.safeString("description", "descriptionNullable")
+                val rawUrl = obj.safeString("url", "urlNullable")
                 val safeUrl = if (rawUrl.startsWith("https://www.kaggle.com/datasets/")) {
                     rawUrl
                 } else {
@@ -454,39 +490,40 @@ class KaggleReferenceEngine(private val context: Context) {
                         title = title,
                         subtitle = subtitle,
                         url = safeUrl,
-                        voteCount = obj.optInt("voteCount", 0),
-                        downloadCount = obj.optInt("downloadCount", 0),
-                        kernelCount = obj.optInt("kernelCount", 0),
-                        usabilityRating = obj.optDouble("usabilityRating", obj.optDouble("usabilityRatingNullable", 0.0)).toFloat().coerceIn(0f, 1f),
-                        totalBytes = obj.optLong("totalBytes", obj.optLong("totalBytesNullable", 0L)).coerceAtLeast(0L),
-                        licenseName = obj.optString("licenseName", obj.optString("licenseNameNullable", "")),
+                        voteCount = obj.safeInt("voteCount"),
+                        downloadCount = obj.safeInt("downloadCount"),
+                        kernelCount = obj.safeInt("kernelCount"),
+                        usabilityRating = obj.safeDouble("usabilityRating", "usabilityRatingNullable").toFloat().coerceIn(0f, 1f),
+                        totalBytes = obj.safeLong("totalBytes", "totalBytesNullable").coerceAtLeast(0L),
+                        licenseName = obj.safeString("licenseName", "licenseNameNullable"),
                         tags = parseTags(obj.optJSONArray("tags")),
-                        lastUpdated = obj.optString("lastUpdated", ""),
+                        lastUpdated = obj.safeString("lastUpdated"),
                         isLiveVerified = true,
                         description = cleanDescriptionText(rawDescription),
-                        viewCount = obj.optInt("viewCount", 0).coerceAtLeast(0),
-                        topicCount = obj.optInt("topicCount", 0).coerceAtLeast(0),
-                        currentVersionNumber = obj.optInt("currentVersionNumber", obj.optInt("currentVersionNumberNullable", 0)).coerceAtLeast(0),
-                        ownerName = obj.optString("ownerName", "").ifBlank {
-                            obj.optString("ownerNameNullable", "").ifBlank { obj.optString("creatorName", "") }
-                        },
+                        viewCount = obj.safeInt("viewCount").coerceAtLeast(0),
+                        topicCount = obj.safeInt("topicCount").coerceAtLeast(0),
+                        currentVersionNumber = obj.safeInt("currentVersionNumber", "currentVersionNumberNullable").coerceAtLeast(0),
+                        ownerName = obj.safeString("ownerName", "ownerNameNullable", "creatorName", "creatorNameNullable"),
                         referencedKernelUrls = extractKernelUrlsFromDescription(rawDescription)
                     )
                 )
             }
         }
+    }.onFailure { err ->
+        Log.w(TAG, "Kaggle dataset list JSON parse failed", err)
     }.getOrDefault(emptyList())
 
     private fun parseKernelList(body: String): List<KaggleLiveKernel> = runCatching {
-        val arr = JSONArray(body)
+        val trimmed = body.trim()
+        val arr = if (trimmed.startsWith("[")) JSONArray(trimmed) else return@runCatching emptyList()
         buildList {
             for (i in 0 until arr.length()) {
                 val obj = arr.optJSONObject(i) ?: continue
                 if (obj.optBoolean("isPrivate", false)) continue
-                val ref = obj.optString("ref", "").trim()
+                val ref = obj.safeString("ref")
                 if (!isSlugShape(ref)) continue
-                val title = obj.optString("title", "").ifBlank { obj.optString("titleNullable", ref) }.trim()
-                val author = obj.optString("author", "").ifBlank { obj.optString("authorNullable", ref.substringBefore('/')) }.trim()
+                val title = obj.safeString("title", "titleNullable").ifBlank { ref }
+                val author = obj.safeString("author", "authorNullable").ifBlank { ref.substringBefore('/') }
                 val safeUrl = "https://www.kaggle.com/code/$ref"
                 add(
                     KaggleLiveKernel(
@@ -494,15 +531,17 @@ class KaggleReferenceEngine(private val context: Context) {
                         title = title,
                         author = author,
                         url = safeUrl,
-                        totalVotes = obj.optInt("totalVotes", 0).coerceAtLeast(0),
-                        language = obj.optString("language", "").ifBlank { obj.optString("languageNullable", "") }.trim(),
-                        kernelType = obj.optString("kernelType", "").ifBlank { obj.optString("kernelTypeNullable", "") }.trim(),
-                        lastRunTime = obj.optString("lastRunTime", "").trim(),
+                        totalVotes = obj.safeInt("totalVotes").coerceAtLeast(0),
+                        language = obj.safeString("language", "languageNullable"),
+                        kernelType = obj.safeString("kernelType", "kernelTypeNullable"),
+                        lastRunTime = obj.safeString("lastRunTime"),
                         source = "kaggle_kernels_api"
                     )
                 )
             }
         }
+    }.onFailure { err ->
+        Log.w(TAG, "Kaggle kernel list JSON parse failed", err)
     }.getOrDefault(emptyList())
 
     private fun parseTags(arr: JSONArray?): List<String> {
@@ -510,11 +549,62 @@ class KaggleReferenceEngine(private val context: Context) {
         return buildList {
             for (i in 0 until arr.length()) {
                 val t = arr.optJSONObject(i) ?: continue
-                val name = t.optString("name", t.optString("ref", "")).trim()
+                val name = t.safeString("name", "ref")
                 if (name.isNotBlank()) add(name)
                 if (size >= 8) break
             }
         }
+    }
+
+    private fun JSONObject.safeString(vararg keys: String): String {
+        for (key in keys) {
+            if (!has(key) || isNull(key)) continue
+            val value = optString(key, "").trim()
+            if (value.isNotEmpty() && !value.equals("null", ignoreCase = true)) {
+                return value
+            }
+        }
+        return ""
+    }
+
+    private fun JSONObject.safeInt(vararg keys: String, default: Int = 0): Int {
+        for (key in keys) {
+            if (!has(key) || isNull(key)) continue
+            val raw = opt(key) ?: continue
+            when (raw) {
+                is Number -> return raw.toInt()
+                is String -> raw.trim().toIntOrNull()?.let { return it }
+            }
+        }
+        return default
+    }
+
+    private fun JSONObject.safeLong(vararg keys: String, default: Long = 0L): Long {
+        for (key in keys) {
+            if (!has(key) || isNull(key)) continue
+            val raw = opt(key) ?: continue
+            when (raw) {
+                is Number -> return raw.toLong()
+                is String -> raw.trim().toLongOrNull()?.let { return it }
+            }
+        }
+        return default
+    }
+
+    private fun JSONObject.safeDouble(vararg keys: String, default: Double = 0.0): Double {
+        for (key in keys) {
+            if (!has(key) || isNull(key)) continue
+            val raw = opt(key) ?: continue
+            val value = when (raw) {
+                is Number -> raw.toDouble()
+                is String -> raw.trim().toDoubleOrNull()
+                else -> null
+            }
+            if (value != null && !value.isNaN() && !value.isInfinite()) {
+                return value
+            }
+        }
+        return default
     }
 
     private fun extractKernelUrlsFromDescription(description: String): List<String> {
@@ -562,10 +652,30 @@ class KaggleReferenceEngine(private val context: Context) {
     }
 
     private suspend fun executeGetDetailed(url: String): HttpApiResponse {
+        var lastException: IOException? = null
+        repeat(2) { attempt ->
+            try {
+                val resp = executeSingleGet(url)
+                val shouldRetryTransient = attempt == 0 && resp.statusCode in setOf(429, 502, 503, 504)
+                if (!shouldRetryTransient) return resp
+                Log.i(TAG, "Kaggle HTTP ${resp.statusCode}, retrying once for $url")
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: IOException) {
+                lastException = e
+                if (attempt == 1) throw e
+                Log.i(TAG, "Kaggle IOException, retrying once for $url: ${e.message}")
+            }
+        }
+        throw lastException ?: IOException("Kaggle request failed")
+    }
+
+    private suspend fun executeSingleGet(url: String): HttpApiResponse {
         val request = Request.Builder()
             .url(url)
             .header("Accept", "application/json")
-            .header("User-Agent", "AslenAndroid/2.0")
+            .header("Accept-Language", "en-US,en;q=0.9,tr;q=0.8")
+            .header("User-Agent", "AslenAndroid/2.2 (OkHttp)")
             .get()
             .build()
         val call = httpClient.newCall(request)
@@ -875,6 +985,75 @@ class KaggleReferenceEngine(private val context: Context) {
             .trim()
             .take(64)
             .ifBlank { "data science" }
+
+        fun foldTurkishDiacritics(raw: String): String = raw
+            .replace('ç', 'c').replace('Ç', 'C')
+            .replace('ğ', 'g').replace('Ğ', 'G')
+            .replace('ı', 'i').replace('İ', 'I')
+            .replace('ö', 'o').replace('Ö', 'O')
+            .replace('ş', 's').replace('Ş', 'S')
+            .replace('ü', 'u').replace('Ü', 'U')
+
+        /**
+         * Türkçe sorgular Kaggle'da boş veya alakasız kullanıcı adı eşleşmesi döndürebildiği için
+         * arama sorgusunu evrensel/İngilizce anahtar kelimelere genişletir (sabit veri seti içermez).
+         */
+        fun translateTurkishQueryHints(raw: String): List<String> {
+            val normalized = foldTurkishDiacritics(raw).lowercase(Locale.ROOT)
+            val hits = LinkedHashSet<String>()
+            for ((pattern, englishTerm) in TR_TO_EN_SEARCH_HINTS) {
+                if (normalized.contains(pattern)) {
+                    hits.add(englishTerm)
+                }
+            }
+            return hits.take(3)
+        }
+
+        private val TR_TO_EN_SEARCH_HINTS: List<Pair<String, String>> = listOf(
+            "zeytinyag" to "olive oil",
+            "zeytin" to "olive oil",
+            "espresso" to "espresso coffee",
+            "kahve" to "coffee espresso",
+            "yaprak" to "plant leaf disease",
+            "bitki" to "plant leaf disease",
+            "domates" to "tomato leaf disease",
+            "biber" to "pepper plant",
+            "elma" to "apple leaf",
+            "uzum" to "grape leaf",
+            "cicek" to "flower classification",
+            "cilt" to "skin lesion",
+            "deri" to "skin dermatology",
+            "sac" to "hair care",
+            "kedi" to "cat breeds",
+            "kopek" to "dog breeds",
+            "kus" to "bird species",
+            "peynir" to "cheese nutrition",
+            "sut" to "milk quality",
+            "yogurt" to "dairy nutrition",
+            "bal" to "honey quality",
+            "cay" to "tea leaves",
+            "ekmek" to "bread food",
+            "gida" to "food nutrition",
+            "besin" to "nutrition facts",
+            "yemek" to "food recipes",
+            "meyve" to "fruit classification",
+            "sebze" to "vegetable classification",
+            "toprak" to "soil quality",
+            "su kalite" to "water quality",
+            "icme su" to "water quality",
+            "hava kalite" to "air quality",
+            "batarya" to "battery degradation",
+            "pil " to "battery health",
+            "ilac" to "medicine drug",
+            "araba" to "car engine",
+            "otomobil" to "car dataset",
+            "gunes" to "solar energy",
+            "deprem" to "earthquake seismic",
+            "uyku" to "sleep health",
+            "kalp" to "heart rate",
+            "nabiz" to "heart rate",
+            "goz" to "eye retina"
+        )
 
         fun formatBytes(bytes: Long): String = when {
             bytes <= 0L -> ""

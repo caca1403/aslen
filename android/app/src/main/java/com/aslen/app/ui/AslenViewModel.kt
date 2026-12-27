@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import com.aslen.app.BuildConfig
 import com.aslen.app.ai.GeminiFlashClient
 import com.aslen.app.audio.TurkishTtsManager
+import com.aslen.app.data.AslenSeedExamples
 import com.aslen.app.data.KaggleReferenceEngine
 import com.aslen.app.data.LocalHistoryStore
 import com.aslen.app.export.PosterGenerator
@@ -75,7 +76,22 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val (savedSettings, savedHistory) = withContext(Dispatchers.IO) {
                 historyStore.cleanupTempCache()
-                historyStore.loadSettings() to historyStore.loadHistory()
+                val loadedSettings = historyStore.loadSettings()
+                val loadedHistory = historyStore.loadHistory()
+                val finalHistory = if (!historyStore.hasSeededExamples()) {
+                    val seeded = if (loadedHistory.isEmpty()) {
+                        runCatching {
+                            historyStore.seedInitialHistory(AslenSeedExamples.buildSeedExamples())
+                        }.getOrElse { loadedHistory }
+                    } else {
+                        loadedHistory
+                    }
+                    historyStore.markSeededExamples()
+                    seeded
+                } else {
+                    loadedHistory
+                }
+                loadedSettings to finalHistory
             }
             _uiState.update {
                 it.copy(
@@ -321,6 +337,69 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun updateSettingsFromBridge(
+        apiKey: String?,
+        clearApiKey: Boolean,
+        workerUrl: String?,
+        offlineOnly: Boolean?,
+        selectedProfile: UserProfile?
+    ) {
+        val current = _uiState.value.settings
+        val nextKey = when {
+            clearApiKey -> ""
+            !apiKey.isNullOrBlank() -> apiKey.trim()
+            else -> current.geminiApiKey
+        }
+        val nextWorker = workerUrl?.trim() ?: current.workerUrl
+        val nextOffline = offlineOnly ?: current.offlineOnly
+        val nextProfile = selectedProfile ?: current.selectedProfile
+        val updated = current.copy(
+            geminiApiKey = nextKey,
+            workerUrl = nextWorker,
+            offlineOnly = nextOffline,
+            selectedProfile = nextProfile
+        )
+        updateSettings(updated)
+    }
+
+    fun clearCurrentResult() {
+        closeResult()
+    }
+
+    fun openHistoryResult(id: String) {
+        val item = _uiState.value.history.firstOrNull { it.id == id } ?: return
+        openFromHistory(item)
+    }
+
+    fun clearHistory() {
+        analysisGeneration += 1
+        analysisJob?.cancel()
+        analysisJob = null
+        kaggleScanJob?.cancel()
+        kaggleScanJob = null
+        ttsManager.stop()
+        viewModelScope.launch {
+            val cleared = withContext(Dispatchers.IO) {
+                runCatching { historyStore.clearHistory() }
+            }
+            if (cleared.isFailure) {
+                _uiState.update {
+                    it.copy(snackbarMessage = "Geçmiş temizlenemedi")
+                }
+                return@launch
+            }
+            _uiState.update {
+                it.copy(
+                    history = emptyList(),
+                    currentResult = null,
+                    currentBitmap = null,
+                    checkedStepsByResult = emptyMap(),
+                    snackbarMessage = "Geçmiş temizlendi"
+                )
+            }
+        }
+    }
+
     fun closeResult() {
         analysisGeneration += 1
         analysisJob?.cancel()
@@ -489,6 +568,11 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
                 withContext(Dispatchers.IO) { historyStore.saveThumbnail(it, obsId) }
             }
 
+            val effectiveSettings = if (settings.offlineOnly) {
+                settings.copy(geminiApiKey = "", workerUrl = "")
+            } else {
+                settings
+            }
             val result = geminiClient.analyze(
                 obsId = obsId,
                 bitmap = bitmap,
@@ -496,7 +580,7 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
                 profile = profile,
                 vision = vision,
                 kaggleEngine = kaggleEngine,
-                settings = settings,
+                settings = effectiveSettings,
                 imagePath = savedImgPath,
                 onProgress = { stepIdx, stepText ->
                     if (gen == analysisGeneration) {
@@ -707,7 +791,13 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
                 val vA = visionEngine.analyze(a)
                 val vB = visionEngine.analyze(b)
                 if (gen != compareGeneration) return@launch
-                val res = geminiClient.compare(a, b, vA, vB, goal, _uiState.value.settings)
+                val currentSettings = _uiState.value.settings
+                val effectiveSettings = if (currentSettings.offlineOnly) {
+                    currentSettings.copy(geminiApiKey = "", workerUrl = "")
+                } else {
+                    currentSettings
+                }
+                val res = geminiClient.compare(a, b, vA, vB, goal, effectiveSettings)
                 if (gen != compareGeneration) return@launch
                 _uiState.update {
                     it.copy(
@@ -731,9 +821,19 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    suspend fun createPosterFile(): File? = withContext(Dispatchers.Default) {
-        val res = _uiState.value.currentResult ?: return@withContext null
-        runCatching { posterGenerator.generatePoster(res, _uiState.value.currentBitmap) }.getOrNull()
+    suspend fun createPosterFile(resultId: String? = null): File? = withContext(Dispatchers.Default) {
+        val state = _uiState.value
+        val target = when {
+            !resultId.isNullOrBlank() && state.currentResult?.id == resultId -> state.currentResult
+            !resultId.isNullOrBlank() -> state.history.firstOrNull { it.id == resultId }
+            else -> state.currentResult
+        } ?: return@withContext null
+        val bmp = if (state.currentResult?.id == target.id && state.currentBitmap != null) {
+            state.currentBitmap
+        } else {
+            target.imagePath?.let { path -> decodeBitmapFromFile(File(path)) }
+        }
+        runCatching { posterGenerator.generatePoster(target, bmp) }.getOrNull()
     }
 
     suspend fun createKaggleZipFile(): File? {

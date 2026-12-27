@@ -227,13 +227,18 @@ class GeminiFlashClient {
         }
         val questionList = parsed.questions.take(3)
 
-        // 2. Aşama: Çocuk & Büyük Yazı profillerinde Kaggle stüdyosu gösterilmediği için hızlı dön
-        // (Çocuk modunda "Küçük Bilim İnsanı Notu" childSummary içinde üretilir.)
-        val kaggleInsight: KaggleInsight? = if (profile == UserProfile.CHILD || profile == UserProfile.ELDER_60) {
-            null
-        } else {
-            onProgress(2, "3/4 · Kaggle'da canlı veri setleri ve projeler taranıyor…")
+        // 2. Aşama: Tüm profillerde gerçek canlı Kaggle veri seti keşfi yapılır.
+        // Çocuk & Büyük Yazı profillerinde UI Kaggle sekmesini gizli tutsa da profil geçişinde
+        // "Canlı Kaggle Verisi Yok" hatası görünmemesi için hafif canlı arama hazır tutulur.
+        val kaggleInsight: KaggleInsight = run {
+            val isLightProfile = profile == UserProfile.CHILD || profile == UserProfile.ELDER_60
+            if (!isLightProfile) {
+                onProgress(2, "3/4 · Kaggle'da canlı veri setleri ve projeler taranıyor…")
+            }
             val searchQueries = (parsed.kaggleSearchQueries + buildFallbackSearchQueries(query, vision))
+                .flatMap { q ->
+                    KaggleReferenceEngine.translateTurkishQueryHints(q) + listOf(q)
+                }
                 .map { it.trim() }
                 .filter { it.length >= 2 }
                 .distinctBy { it.lowercase(Locale.ROOT) }
@@ -242,39 +247,55 @@ class GeminiFlashClient {
             val liveCandidates = kaggleEngine.discoverLiveDatasets(
                 searchQueries = searchQueries,
                 candidateSlugs = parsed.kaggleCandidateSlugs,
-                maxResults = 16
+                maxResults = if (isLightProfile) 6 else 16
             )
 
-            // İlk adayları gerçek /view açıklaması, metadata, dosyalar ve kernels/list denemesiyle zenginleştir.
-            // kernels/list anonim erişimde 401/403 dönerse diğer adayları tekrar yormadan dürüstçe işaretler.
-            val enrichedCandidates = kaggleEngine.enrichCandidates(
-                candidates = liveCandidates,
-                maxToEnrich = 6,
-                includeKernels = true
-            )
-
-            if (enrichedCandidates.isNotEmpty()) {
-                onProgress(3, "4/4 · AI veri bilimi rehberini ve en uygun veri setlerini hazırlıyor…")
-                selectAndBuildKaggleInsight(
-                    workerUrl = effectiveWorker,
-                    apiKey = effectiveKey,
-                    preferredModel = usedModel,
-                    domain = resolvedDomain,
-                    title = parsed.title,
-                    query = query,
-                    profile = profile,
-                    vision = vision,
-                    questions = questionList,
-                    searchQueries = searchQueries,
-                    candidates = enrichedCandidates
-                )
-            } else {
+            if (isLightProfile) {
+                val lightEnriched = if (liveCandidates.isNotEmpty()) {
+                    kaggleEngine.enrichCandidates(
+                        candidates = liveCandidates,
+                        maxToEnrich = 3,
+                        includeKernels = false
+                    )
+                } else emptyList()
                 buildLiveOnlyInsight(
                     domain = resolvedDomain,
                     queries = searchQueries,
-                    candidates = emptyList(),
+                    candidates = lightEnriched,
                     questions = questionList
                 )
+            } else {
+                // İlk adayları gerçek /view açıklaması, metadata, dosyalar ve kernels/list denemesiyle zenginleştir.
+                // kernels/list anonim erişimde kısıtlıysa diğer adayları tekrar yormadan dürüstçe işaretler.
+                val enrichedCandidates = kaggleEngine.enrichCandidates(
+                    candidates = liveCandidates,
+                    maxToEnrich = 6,
+                    includeKernels = true
+                )
+
+                if (enrichedCandidates.isNotEmpty()) {
+                    onProgress(3, "4/4 · AI veri bilimi rehberini ve en uygun veri setlerini hazırlıyor…")
+                    selectAndBuildKaggleInsight(
+                        workerUrl = effectiveWorker,
+                        apiKey = effectiveKey,
+                        preferredModel = usedModel,
+                        domain = resolvedDomain,
+                        title = parsed.title,
+                        query = query,
+                        profile = profile,
+                        vision = vision,
+                        questions = questionList,
+                        searchQueries = searchQueries,
+                        candidates = enrichedCandidates
+                    )
+                } else {
+                    buildLiveOnlyInsight(
+                        domain = resolvedDomain,
+                        queries = searchQueries,
+                        candidates = emptyList(),
+                        questions = questionList
+                    )
+                }
             }
         }
 
@@ -792,7 +813,7 @@ class GeminiFlashClient {
             } else if (live.referencedKernelUrls.isNotEmpty()) {
                 add("Veri seti açıklamasında paylaşılan proje bağlantısı: ${live.referencedKernelUrls.first()}")
             } else if (live.kernelScanStatus == KaggleEndpointStatus.AUTH_REQUIRED) {
-                add("Proje/notebook listesi notu: Kaggle kernels/list anonim erişimde kimlik doğrulama istedi (HTTP 401/403); sahte proje eklenmedi.")
+                add("Notebooks: Canlı notebook listesi anonim API erişiminde kısıtlı; Kaggle bağlantısından projeleri doğrudan görebilirsin (sahte proje eklenmedi).")
             }
         }
         return sections.joinToString("\n\n")
@@ -818,8 +839,8 @@ class GeminiFlashClient {
             primary.referencedKernelUrls.isNotEmpty() -> {
                 "$base Veri seti açıklamasında ${primary.referencedKernelUrls.size} gerçek Kaggle proje bağlantısı bulundu."
             }
-            primary.kernelScanStatus == KaggleEndpointStatus.AUTH_REQUIRED && primary.kernelScanNote.isNotBlank() -> {
-                "$base (${primary.kernelScanNote})"
+            primary.kernelScanStatus == KaggleEndpointStatus.AUTH_REQUIRED -> {
+                "$base Notebook projelerini Kaggle bağlantısından görüntüleyebilirsin."
             }
             else -> base
         }
@@ -867,7 +888,7 @@ class GeminiFlashClient {
                 title = "${primary.title} — Canlı Notebook Araması",
                 datasetSlug = primary.ref,
                 howItIsQueried = if (primary.kernelScanStatus == KaggleEndpointStatus.AUTH_REQUIRED) {
-                    "kernels/list anonim erişimde HTTP 401/403 döndürdü; projeleri tarayıcıda görüntüleyebilirsin."
+                    "Anonim API erişimi kısıtlı olduğu için projeleri Kaggle bağlantısından doğrudan açabilirsin."
                 } else {
                     "Kaggle Code üzerinde gerçek projeleri ara."
                 },
@@ -905,7 +926,7 @@ class GeminiFlashClient {
         val kernelStatusLine = when {
             ds.liveKernels.isNotEmpty() -> "${ds.liveKernels.size} canlı proje doğrulandı"
             ds.referencedKernelUrls.isNotEmpty() -> "açıklamada ${ds.referencedKernelUrls.size} proje linki bulundu"
-            ds.kernelScanStatus == KaggleEndpointStatus.AUTH_REQUIRED -> "kernels/list HTTP 401/403 (kimlik doğrulama gerekir)"
+            ds.kernelScanStatus == KaggleEndpointStatus.AUTH_REQUIRED -> "proje listesi için Kaggle bağlantısını aç (anonim API erişimi kısıtlı)"
             else -> "notebook listesi doğrulanamadı"
         }
         return """
@@ -923,19 +944,31 @@ class GeminiFlashClient {
             .map { it.substringBefore(" (").trim() }
             .filter { it.length >= 3 && !it.equals("Screenshot", ignoreCase = true) }
             .take(2)
-        val cleanQuery = query
+        val unwrappedQuery = if (query.contains("Devam sorusu:", ignoreCase = true)) {
+            val followUp = query.substringAfter("Devam sorusu:").trim()
+            val priorTitle = Regex("""Önceki analiz \(([^)]+)\)""").find(query)?.groupValues?.getOrNull(1).orEmpty()
+            "$priorTitle $followUp".trim()
+        } else {
+            query
+        }
+        val cleanQuery = unwrappedQuery
             .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
             .split(" ")
-            .filter { it.length >= 3 }
+            .filter { token ->
+                val folded = KaggleReferenceEngine.foldTurkishDiacritics(token).lowercase(Locale.ROOT)
+                token.length >= 3 && folded !in TR_FALLBACK_STOPWORDS
+            }
             .take(4)
             .joinToString(" ")
+        val translatedHints = KaggleReferenceEngine.translateTurkishQueryHints(unwrappedQuery)
         return buildList {
+            addAll(translatedHints)
             if (labels.isNotEmpty()) add(labels.joinToString(" "))
             if (labels.size >= 2) add(labels.first())
             if (cleanQuery.isNotBlank()) add(cleanQuery)
-        }.distinctBy { it.lowercase(Locale.ROOT) }.take(3)
+        }.distinctBy { it.lowercase(Locale.ROOT) }.take(4)
     }
 
     suspend fun compare(
@@ -1383,12 +1416,16 @@ class GeminiFlashClient {
 
     private fun extractPrimary(rawText: String): GeminiPrimaryPayload? {
         val cleaned = cleanJsonFences(rawText)
-        return runCatching { json.decodeFromString<GeminiPrimaryPayload>(cleaned) }.getOrNull()
+        return runCatching { json.decodeFromString<GeminiPrimaryPayload>(cleaned) }
+            .onFailure { err -> Log.w(TAG, "Primary JSON parse failed: ${err.message}") }
+            .getOrNull()
     }
 
     private fun extractSelection(rawText: String): GeminiKaggleSelectionPayload? {
         val cleaned = cleanJsonFences(rawText)
-        return runCatching { json.decodeFromString<GeminiKaggleSelectionPayload>(cleaned) }.getOrNull()
+        return runCatching { json.decodeFromString<GeminiKaggleSelectionPayload>(cleaned) }
+            .onFailure { err -> Log.w(TAG, "Kaggle selection JSON parse failed: ${err.message}") }
+            .getOrNull()
     }
 
     private fun cleanJsonFences(raw: String): String {
@@ -1616,7 +1653,7 @@ class GeminiFlashClient {
                 },
                 sources = listOfNotNull(kaggle?.url)
             ),
-            kaggleInsight = if (profile == UserProfile.CHILD || profile == UserProfile.ELDER_60) null else kaggle,
+            kaggleInsight = kaggle,
             aiEngineLabel = reason,
             estimatedMinutesSaved = if (apiError != null) 0 else 6,
             durationMs = durationMs
@@ -1625,5 +1662,10 @@ class GeminiFlashClient {
 
     companion object {
         private const val TAG = "GeminiFlashClient"
+        private val TR_FALLBACK_STOPWORDS = setOf(
+            "onceki", "analiz", "ozet", "devam", "sorusu", "icin", "nedir", "nasil",
+            "neden", "fotograf", "bunun", "hakkinda", "olan", "gibi", "daha", "cok",
+            "bir", "ile", "veya", "ama", "sadece", "hangi", "neler", "benim"
+        )
     }
 }

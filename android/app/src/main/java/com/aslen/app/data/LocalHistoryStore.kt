@@ -22,9 +22,34 @@ class LocalHistoryStore(private val context: Context) {
     private val historyFile = File(context.filesDir, "aslen_history.json")
     private val settingsFile = File(context.filesDir, "aslen_settings.json")
     private val imagesDir = File(context.filesDir, "obs_images").apply { mkdirs() }
+    private val metaPrefs by lazy {
+        context.getSharedPreferences(META_PREFS_NAME, Context.MODE_PRIVATE)
+    }
+
+    fun hasSeededExamples(): Boolean = metaPrefs.getBoolean(KEY_HAS_SEEDED_EXAMPLES, false)
+
+    fun markSeededExamples() {
+        metaPrefs.edit().putBoolean(KEY_HAS_SEEDED_EXAMPLES, true).apply()
+    }
 
     fun loadHistory(): List<AnalysisResult> = synchronized(ioLock) {
         return loadHistoryOrNullLocked() ?: emptyList()
+    }
+
+    fun seedInitialHistory(items: List<AnalysisResult>): List<AnalysisResult> = synchronized(ioLock) {
+        val existing = loadHistoryOrNullLocked()
+            ?: error("Mevcut geçmiş okunamadığı için örnek kayıtlar eklenemedi.")
+        if (existing.isNotEmpty()) return existing
+        val updated = items.take(MAX_HISTORY_ITEMS)
+        writeAtomicText(historyFile, json.encodeToString(updated))
+        updated
+    }
+
+    fun clearHistory(): List<AnalysisResult> = synchronized(ioLock) {
+        val existing = loadHistoryOrNullLocked().orEmpty()
+        writeAtomicText(historyFile, json.encodeToString(emptyList<AnalysisResult>()))
+        existing.forEach { deleteImageSafe(it.imagePath) }
+        emptyList()
     }
 
     fun saveObservation(item: AnalysisResult): List<AnalysisResult> = synchronized(ioLock) {
@@ -151,5 +176,7 @@ class LocalHistoryStore(private val context: Context) {
     companion object {
         private const val MAX_HISTORY_ITEMS = 60
         private const val TEMP_CACHE_MAX_AGE_MS = 24L * 60L * 60L * 1000L
+        private const val META_PREFS_NAME = "aslen_store_meta"
+        private const val KEY_HAS_SEEDED_EXAMPLES = "has_seeded_examples_v1"
     }
 }
