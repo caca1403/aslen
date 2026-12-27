@@ -171,6 +171,21 @@ class WebAppBridge(
     }
 
     @JavascriptInterface
+    fun checkForUpdates() = runOnMain {
+        vm.checkForUpdates()
+    }
+
+    @JavascriptInterface
+    fun downloadAndInstallUpdate() = runOnMain {
+        vm.downloadAndInstallUpdate()
+    }
+
+    @JavascriptInterface
+    fun installUpdate() = runOnMain {
+        vm.installUpdate()
+    }
+
+    @JavascriptInterface
     fun saveSettings(jsonString: String) = runOnMain {
         val parsed = runCatching { JSONObject(jsonString) }.getOrNull()
         if (parsed == null) {

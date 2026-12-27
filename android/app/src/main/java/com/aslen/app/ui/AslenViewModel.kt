@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -17,12 +19,15 @@ import com.aslen.app.data.KaggleReferenceEngine
 import com.aslen.app.data.LocalHistoryStore
 import com.aslen.app.export.PosterGenerator
 import com.aslen.app.model.*
+import com.aslen.app.update.AppUpdateManager
+import com.aslen.app.update.AppUpdateState
 import com.aslen.app.vision.OnDeviceVisionEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -56,6 +61,7 @@ data class AslenUiState(
     val isTestingApiKey: Boolean = false,
     val apiKeyTestOk: Boolean? = null,
     val apiKeyTestMessage: String? = null,
+    val update: AppUpdateState = AppUpdateState(),
     val snackbarMessage: String? = null
 )
 
@@ -72,6 +78,22 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(AslenUiState())
     val uiState: StateFlow<AslenUiState> = _uiState
+
+    /** Bildirim izni gerekirse ekran katmanının izin istemesi için bağlanan geri çağrı. */
+    @Volatile
+    var onNotificationPermissionNeeded: (() -> Unit)? = null
+
+    private val updateManager: AppUpdateManager by lazy {
+        AppUpdateManager(application.applicationContext, BuildConfig.VERSION_NAME) { next ->
+            _uiState.update { it.copy(update = next) }
+        }.also { mgr ->
+            mgr.onNotificationPermissionNeeded = {
+                val cb = onNotificationPermissionNeeded
+                if (cb != null) Handler(Looper.getMainLooper()).post { cb() }
+            }
+        }
+    }
+    private var updateJob: Job? = null
 
     private var analysisJob: Job? = null
     private var compareJob: Job? = null
@@ -117,6 +139,61 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
                     ttsManager.consumeStatusMessage()
                 }
             }
+        }
+        // Açılışta sessiz güncelleme denetimi: yeni sürüm varsa bildirim düşer, ayarlardaki kart dolar.
+        viewModelScope.launch {
+            delay(2500)
+            if (updateManager.shouldAutoCheck()) {
+                runUpdateCheck(manual = false)
+            }
+        }
+    }
+
+    private suspend fun runUpdateCheck(manual: Boolean) {
+        if (_uiState.value.update.status == AppUpdateState.STATUS_DOWNLOADING) return
+        updateManager.check(manual)
+        val after = updateManager.current()
+        if (manual) {
+            val msg = when (after.status) {
+                AppUpdateState.STATUS_AVAILABLE -> "Yeni sürüm bulundu: v${after.latestVersion}"
+                AppUpdateState.STATUS_UP_TO_DATE -> "Aslen güncel: v${after.currentVersion}"
+                AppUpdateState.STATUS_ERROR -> after.message.ifBlank { "Güncelleme denetlenemedi" }
+                else -> after.message
+            }
+            _uiState.update { it.copy(snackbarMessage = msg) }
+        }
+    }
+
+    /** Ayarlar > Güncellemeler: elle sürüm denetimi (sonuç snackbar ve kartta görünür). */
+    fun checkForUpdates() {
+        if (updateJob?.isActive == true) return
+        updateJob = viewModelScope.launch { runUpdateCheck(manual = true) }
+    }
+
+    /** Yeni sürümü indirir, doğrular ve kurulum akışını başlatır; hazır dosya varsa doğrudan kurar. */
+    fun downloadAndInstallUpdate() {
+        if (updateJob?.isActive == true) return
+        val status = _uiState.value.update.status
+        updateJob = viewModelScope.launch {
+            if (status == AppUpdateState.STATUS_READY ||
+                status == AppUpdateState.STATUS_PERMISSION_REQUIRED ||
+                status == AppUpdateState.STATUS_INSTALLING
+            ) {
+                withContext(Dispatchers.IO) { updateManager.installReady() }
+            } else {
+                val file = updateManager.downloadLatest()
+                if (file != null) {
+                    withContext(Dispatchers.IO) { updateManager.installReady() }
+                }
+            }
+        }
+    }
+
+    /** Kurulum izni verildikten sonra indirilen güncellemeyi kurar. */
+    fun installUpdate() {
+        if (updateJob?.isActive == true) return
+        updateJob = viewModelScope.launch {
+            withContext(Dispatchers.IO) { updateManager.installReady() }
         }
     }
 

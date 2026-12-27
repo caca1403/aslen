@@ -68,6 +68,7 @@ private data class GeminiKaggleSelectionItem(
     val taskType: String = "",
     val targetVariable: String = "",
     val datasetGeneral: String = "",
+    val datasetPurpose: String = "",
     val datasetFit: String = "",
     val whatToTake: String = "",
     val targetDefinition: String = "",
@@ -76,6 +77,7 @@ private data class GeminiKaggleSelectionItem(
     val whatElseToDo: String = "",
     val expectedResult: String = "",
     val howToImprove: String = "",
+    val approachNotes: String = "",
     val whyThisDataset: String = "",
     val whatUsersDo: String = "",
     val whatElseCanBeDone: String = "",
@@ -85,6 +87,7 @@ private data class GeminiKaggleSelectionItem(
     val suggestedModel: String = "",
     val evaluationMetric: String = "",
     val keyColumns: List<String> = emptyList(),
+    val columnDescriptions: List<KaggleColumnNote> = emptyList(),
     val projectNarrative: String = "",
     val stepByStepGuide: List<String> = emptyList(),
     val pythonSnippet: String = "",
@@ -563,6 +566,7 @@ class GeminiFlashClient {
                         matchVerdict = item.matchVerdict,
                         datasetGeneral = item.datasetGeneral,
                         datasetFit = item.datasetFit,
+                        datasetPurpose = item.datasetPurpose,
                         whatToTake = item.whatToTake,
                         targetDefinition = item.targetDefinition,
                         preprocessing = item.preprocessing,
@@ -570,11 +574,15 @@ class GeminiFlashClient {
                         whatElseToDo = item.whatElseToDo,
                         expectedResult = item.expectedResult,
                         howToImprove = item.howToImprove,
+                        approachNotes = item.approachNotes,
+                        columnDescriptions = item.columnDescriptions,
                         rawSteps = item.stepByStepGuide.map { it.trim() }.filter { it.isNotBlank() }
                     ),
                     ds = live,
-                    questionText = questionText
+                    questionText = questionText,
+                    preview = preview
                 )
+                val groundedColumns = KaggleGuideComposer.sanitizeKeyColumns(item.keyColumns, live, preview)
                 val narrativeLead = buildList {
                     item.datasetGeneral.trim().takeIf { it.isNotBlank() }?.let(::add)
                     item.datasetFit.trim().takeIf { it.isNotBlank() }?.let(::add)
@@ -606,7 +614,10 @@ class GeminiFlashClient {
                     datasetOverview = guide.overview.ifBlank {
                         item.whyThisDataset.trim().ifBlank { live.subtitle.ifBlank { live.description.take(220) } }
                     }.take(900),
-                    keyColumns = item.keyColumns.map { it.trim() }.filter { it.isNotBlank() }.take(6),
+                    datasetPurpose = guide.purpose.ifBlank { KaggleGuideComposer.fallbackPurpose(live) }.take(420),
+                    approachNotes = guide.approach.ifBlank { KaggleGuideComposer.metadataApproach(live) }.take(720),
+                    keyColumns = groundedColumns,
+                    columnNotes = guide.columnNotes,
                     suggestedModel = item.suggestedModel.trim().ifBlank { defaultModelForAngle },
                     evaluationMetric = item.evaluationMetric.trim().ifBlank { defaultMetricForAngle },
                     pythonSnippet = item.pythonSnippet.trim().ifBlank { buildHonestStarterPython(live) },
@@ -755,7 +766,14 @@ class GeminiFlashClient {
                 datasetSlug = ds.ref,
                 datasetUrl = ds.url,
                 datasetOverview = buildEnrichedOverview(ds, ds.subtitle),
-                keyColumns = emptyList(),
+                datasetPurpose = KaggleGuideComposer.fallbackPurpose(ds),
+                approachNotes = KaggleGuideComposer.metadataApproach(ds),
+                keyColumns = KaggleGuideComposer.sanitizeKeyColumns(emptyList(), ds),
+                columnNotes = KaggleGuideComposer.groundedColumnNotes(
+                    rawNotes = emptyList(),
+                    keyColumns = KaggleGuideComposer.sanitizeKeyColumns(emptyList(), ds),
+                    ds = ds
+                ),
                 suggestedModel = defaultModelForAngle(idx),
                 evaluationMetric = defaultMetricForAngle(idx),
                 pythonSnippet = buildHonestStarterPython(ds),

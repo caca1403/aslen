@@ -1,6 +1,7 @@
 package com.aslen.app.web
 
 import com.aslen.app.model.*
+import com.aslen.app.update.AppUpdateState
 import kotlinx.serialization.json.*
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -39,7 +40,8 @@ object AslenStateJsonSerializer {
         resolveTopic3dDataUrl: (String?) -> String? = { null },
         isTestingApiKey: Boolean = false,
         apiKeyTestOk: Boolean? = null,
-        apiKeyTestMessage: String? = null
+        apiKeyTestMessage: String? = null,
+        update: AppUpdateState = AppUpdateState()
     ): String {
         // Eski sürümlerden gelen ham HTTP/JSON hata metinleri arayüze hiçbir yoldan sızmasın.
         val safeCurrentResult = currentResult?.let { AnalysisTextSanitizer.sanitizeResult(it) }
@@ -127,6 +129,20 @@ object AslenStateJsonSerializer {
                     put("geminiModel", settings.geminiModel)
                     put("workerUrl", settings.workerUrl)
                     put("versionName", versionName)
+                }
+            )
+            put(
+                "update",
+                buildJsonObject {
+                    put("status", update.status)
+                    put("currentVersion", update.currentVersion)
+                    put("latestVersion", update.latestVersion)
+                    put("notes", update.notes)
+                    put("releaseUrl", update.releaseUrl)
+                    put("progress", update.progress)
+                    put("message", update.message)
+                    put("apkSize", update.apkSize)
+                    put("checkedAt", update.checkedAt)
                 }
             )
         }
@@ -342,7 +358,20 @@ object AslenStateJsonSerializer {
                 put("matchedDatasetTitle", link?.datasetTitle?.ifBlank { humanizeSlug(insight.slug) } ?: humanizeSlug(insight.slug))
                 put("matchedDatasetUrl", link?.datasetUrl?.ifBlank { insight.url } ?: insight.url)
                 put("datasetOverview", link?.datasetOverview.orEmpty())
+                put("datasetPurpose", link?.datasetPurpose.orEmpty())
+                put("approachNotes", link?.approachNotes.orEmpty())
                 put("keyColumns", buildJsonArray { (link?.keyColumns ?: emptyList()).forEach { add(it) } })
+                put(
+                    "columnDescriptions",
+                    buildJsonArray {
+                        (link?.columnNotes ?: emptyList()).forEach { note ->
+                            add(buildJsonObject {
+                                put("name", note.name)
+                                put("description", note.description)
+                            })
+                        }
+                    }
+                )
                 put("files", buildJsonArray { (link?.files?.takeIf { it.isNotEmpty() } ?: insight.files).take(12).forEach { add(it) } })
                 put("totalBytes", link?.totalBytes?.takeIf { it > 0L } ?: insight.totalBytes)
                 put("licenseName", link?.licenseName?.takeIf { it.isNotBlank() } ?: insight.licenseName)

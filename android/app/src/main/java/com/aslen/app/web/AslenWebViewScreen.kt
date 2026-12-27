@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
 import android.util.Base64
 import android.util.Log
 import android.view.ViewGroup
@@ -144,6 +145,21 @@ fun AslenWebViewScreen(
         }
     }
 
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ -> }
+
+    DisposableEffect(Unit) {
+        vm.onNotificationPermissionNeeded = {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                runCatching { notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+            }
+        }
+        onDispose {
+            vm.onNotificationPermissionNeeded = null
+        }
+    }
+
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -249,7 +265,8 @@ fun AslenWebViewScreen(
                 },
                 isTestingApiKey = state.isTestingApiKey,
                 apiKeyTestOk = state.apiKeyTestOk,
-                apiKeyTestMessage = state.apiKeyTestMessage
+                apiKeyTestMessage = state.apiKeyTestMessage,
+                update = state.update
             )
         }
         val quoted = AslenStateJsonSerializer.quoteForJs(jsonPayload)

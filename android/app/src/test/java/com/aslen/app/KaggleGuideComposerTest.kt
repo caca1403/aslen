@@ -95,8 +95,13 @@ class KaggleGuideComposerTest {
         assertTrue(prompt.contains("Sonuç ve geliştirme: (f) (g)"))
         // Veri setinin genel özellikleri, ön işleme ve çoklu veri seti arama kuralları prompt'ta yer almalı.
         assertTrue(prompt.contains("Veri setinin genel özellikleri şunlardır:"))
-        assertTrue(prompt.contains("Benzer yaklaşımlar:"))
-        assertTrue(prompt.contains("benzer çalışmalar doğrulanamadı"))
+        assertTrue(prompt.contains("NASIL YAKLAŞILMALI"))
+        assertTrue(prompt.contains("TÜRKÇE"))
+        assertTrue(prompt.contains("\"approachNotes\""))
+        assertTrue(prompt.contains("datasetPurpose"))
+        assertTrue(prompt.contains("\"columnDescriptions\""))
+        // Benzer yaklaşımlar (notebook) bölümü artık istenmiyor; yerine modele Türkçe yaklaşım rehberi yazdırılıyor.
+        assertFalse(prompt.contains("liveKernels veya descKernelLinks alanında GERÇEK"))
         assertTrue(prompt.contains("satır sayısı API metadata'sında yok, indirince df.shape ile doğrula"))
         assertTrue(prompt.contains("needMoreSearch"))
         assertTrue(prompt.contains("ÇOKLU VERİ SETİ"))
@@ -300,9 +305,7 @@ class KaggleGuideComposerTest {
     }
 
     @Test
-    fun similarApproachesOnlyComeFromVerifiedKernelsOrDescriptionLinks() {
-        // Doğrulanmış notebook/proje yoksa hiçbir "benzer çalışma" adı uydurulmadan eklenmez.
-        assertTrue(KaggleGuideComposer.similarApproachesNote(aloeDataset).isBlank())
+    fun approachComesFromModelInTurkishAndSimilarNotebooksAreNotAppended() {
         val fields = KaggleGuideFields(
             matchVerdict = "DOGRUDAN_YANITLAR",
             datasetGeneral = "Veri setinin genel özellikleri şunlardır: Aloe Vera sınıfları Healthy, Rust, Basal Rot, Leaf Spot; temsil görüntü.",
@@ -315,10 +318,6 @@ class KaggleGuideComposerTest {
             expectedResult = "Yaprak hastalığı karışıklık matrisi elde edilir.",
             howToImprove = "Sınıf dengesini incele."
         )
-        val withoutKernels = KaggleGuideComposer.compose(fields, aloeDataset, question)
-        assertFalse(withoutKernels.steps[4].contains("Benzer yaklaşımlar"))
-        assertFalse(withoutKernels.expectedOutput.contains("Benzer yaklaşımlar"))
-
         val withKernel = aloeDataset.copy(
             liveKernels = listOf(
                 KaggleLiveKernel(
@@ -330,12 +329,87 @@ class KaggleGuideComposerTest {
                 )
             )
         )
-        val note = KaggleGuideComposer.similarApproachesNote(withKernel)
-        assertTrue(note.contains("Aloe Leaf Disease Baseline"))
-        assertTrue(note.contains("someone/aloe-leaf-baseline"))
-        val withK = KaggleGuideComposer.compose(fields, withKernel, question)
-        assertTrue(withK.steps[4].contains("Benzer yaklaşımlar: 'Aloe Leaf Disease Baseline'"))
-        assertTrue(withK.expectedOutput.contains("Benzer yaklaşımlar:"))
+        val guide = KaggleGuideComposer.compose(fields, withKernel, question)
+        assertFalse(guide.steps[4].contains("Benzer yaklaşımlar"))
+        assertFalse(guide.expectedOutput.contains("Benzer yaklaşımlar"))
+        // Model yaklaşım yazmadıysa bile Türkçe, veri türüne özel dürüst yaklaşım rehberi döner.
+        assertTrue(guide.approach.startsWith("Bu veri setine nasıl yaklaşılmalı:"))
+        assertTrue(guide.approach.contains("CNN"))
+        assertTrue(guide.approach.contains("Macro F1"))
+
+        // Model Türkçe yaklaşım yazdıysa (ve uydurma sayı yoksa) aynen o kullanılır.
+        val modelApproach = "Bu veri setine nasıl yaklaşılmalı: Önce Aloe Vera, Rust ve Basal Rot sınıf klasörlerinin sayısını çıkar; küçük veri setinde transfer öğrenmeli CNN ile sınıf başına F1 raporla ve kopya görüntülerin eğitim/doğrulama arasına sızmamasına dikkat et."
+        val withApproach = KaggleGuideComposer.compose(fields.copy(approachNotes = modelApproach), aloeDataset, question)
+        assertEquals(modelApproach, withApproach.approach)
+    }
+
+    @Test
+    fun purposeAndColumnNotesAreGroundedAndNeverInvented() {
+        val preview = com.aslen.app.data.KaggleDatasetPreview(
+            columns = listOf("flower_id", "sepal_length", "species"),
+            rows = listOf(listOf("1", "5.1", "setosa"), listOf("2", "4.9", "setosa"))
+        )
+        val iris = KaggleLiveDataset(
+            ref = "someone/iris", title = "Iris Dataset", subtitle = "Flower measurements", url = "https://www.kaggle.com/datasets/someone/iris",
+            voteCount = 1, downloadCount = 1, kernelCount = 0, usabilityRating = 0.5f, totalBytes = 1000, licenseName = "CC0",
+            tags = listOf("flowers", "classification"),
+            files = listOf("Iris.csv"), fileSummary = "listelenen dosya: 1 | kök dosyalar: Iris.csv | Iris.csv sütunları: flower_id, sepal_length, species | temsil: tablo (csv)",
+            description = "Iris dataset contains flower measurements of three species: setosa, versicolor and virginica."
+        )
+        val fields = KaggleGuideFields(
+            matchVerdict = "DOGRUDAN_YANITLAR",
+            datasetGeneral = "Veri setinin genel özellikleri şunlardır: Iris Dataset üç türün çiçek ölçümlerini içerir.",
+            datasetFit = "Soruyla doğrudan örtüşüyor.",
+            datasetPurpose = "Bu veri seti üç iris türünü çiçek ölçümlerinden ayırt etmek amacıyla toplanmıştır.",
+            whatToTake = "Tüm sütunlar.",
+            targetDefinition = "species.",
+            preprocessing = "Eksik değerleri kontrol et.",
+            suitability = "Uygun.",
+            whatElseToDo = "Model kur.",
+            expectedResult = "Tür sınıflandırması.",
+            howToImprove = "Hata analizi.",
+            approachNotes = "Bu veri setine nasıl yaklaşılmalı: Önce species dağılımına bak; sepal_length ve flower_id sütunlarını incele, küçük veri olduğu için çapraz doğrulama ve Macro F1 kullan.",
+            keyColumns = listOf("sepal_length", "species", "uydurma_sutun"),
+            columnDescriptions = listOf(
+                com.aslen.app.model.KaggleColumnNote("sepal_length", "Sepal uzunluğu; örnek değerler 5.1 ve 4.9."),
+                com.aslen.app.model.KaggleColumnNote("uydurma_sutun", "Bu sütun metadata'da yok, uydurma."),
+                com.aslen.app.model.KaggleColumnNote("species", "Çiçek türü: setosa gibi sınıf etiketleri içerir.")
+            )
+        )
+        val guide = KaggleGuideComposer.compose(fields, iris, question, preview)
+        assertEquals("Bu veri seti üç iris türünü çiçek ölçümlerinden ayırt etmek amacıyla toplanmıştır.", guide.purpose)
+        // Metadata'da olmayan sütun elenir; kalanlar gerçek adlardır.
+        assertFalse(guide.columnNotes.any { it.name == "uydurma_sutun" })
+        assertEquals("sepal_length", guide.columnNotes.first { it.name == "sepal_length" }.name)
+        assertTrue(guide.columnNotes.first { it.name == "sepal_length" }.description.contains("Sepal uzunluğu"))
+        assertTrue(guide.columnNotes.first { it.name == "species" }.description.contains("Çiçek türü"))
+        // Açıklaması olmayan gerçek sütun için dürüst yedek not: örnek değer verilir, anlam uydurulmaz.
+        assertTrue(KaggleGuideComposer.sanitizeKeyColumns(listOf("flower_id"), iris, preview) == listOf("flower_id"))
+        val fallbackNote = KaggleGuideComposer.fallbackColumnNote("flower_id", preview)
+        assertTrue(fallbackNote.contains("tanım yazmıyor"))
+        assertTrue(fallbackNote.contains("örnek değer"))
+        // Model amaç yazmadıysa açıklamadan dürüst alıntı döner.
+        val noPurpose = KaggleGuideComposer.compose(fields.copy(datasetPurpose = ""), iris, question, preview)
+        assertTrue(noPurpose.purpose.startsWith("Kaggle açıklamasına göre:"))
+        // Görüntü veri seti: sınıf klasörleri gerçek adlardır, açıklamaları modele yazdırılır.
+        val aloeNotes = listOf(
+            com.aslen.app.model.KaggleColumnNote("Tulsi/Diseased", "Tulsi yapraklarının hastalıklı görüntülerini içeren sınıf klasörü."),
+            com.aslen.app.model.KaggleColumnNote("Aloe Vera: Healthy", "Bu ad metadata'da geçmiyor, elenmeli.")
+        )
+        val aloeGuide = KaggleGuideComposer.compose(
+            KaggleGuideFields(
+                datasetGeneral = "Veri setinin genel özellikleri şunlardır: Aloe Vera sınıfları Healthy, Rust, Basal Rot, Leaf Spot.",
+                whatToTake = "Aloe Vera klasörü.", targetDefinition = "Aloe Vera sınıfı.", preprocessing = "Klasörleri etiket kabul et.",
+                suitability = "Yara izi ölçülmüyor.", whatElseToDo = "Sınıflandırıcı kur.", expectedResult = "Karışıklık matrisi.",
+                howToImprove = "Dengeyi incele.", datasetPurpose = "Yaprak hastalıklarını görüntüden sınıflandırmak için toplanmış görüntü veri seti.",
+                keyColumns = listOf("Tulsi/Diseased", "Rust"), columnDescriptions = aloeNotes
+            ),
+            aloeDataset, question
+        )
+        assertEquals("Tulsi/Diseased", aloeGuide.columnNotes.first { it.name == "Tulsi/Diseased" }.name)
+        assertFalse(aloeGuide.columnNotes.any { it.name == "Aloe Vera: Healthy" })
+        // Rust için model not vermedi: dürüst yedek not eklenir.
+        assertTrue(aloeGuide.columnNotes.first { it.name == "Rust" }.description.contains("tanım yazmıyor"))
     }
 
     @Test

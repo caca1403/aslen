@@ -1356,6 +1356,20 @@
     .ds-note, .ds-empty { margin-top: 6px; font-size: 10.5px; line-height: 1.45; color: var(--text-muted); }
     .ds-empty { margin-top: 0; padding: 8px 9px; border: 1px dashed rgba(255,255,255,0.14); border-radius: 9px; }
     .ds-empty code { font-family: var(--font-mono); color: #BFE2F7; font-size: 10px; }
+    .ds-purpose-text { margin: 0; font-size: 12px; line-height: 1.55; color: #D2D7E2; }
+    .ds-col-list { display: flex; flex-direction: column; gap: 6px; }
+    .ds-col { display: flex; flex-direction: column; gap: 3px; padding: 7px 8px; border: 1px solid rgba(255,255,255,0.07); border-radius: 9px; background: rgba(255,255,255,0.025); }
+    .ds-col .ds-chip { align-self: flex-start; }
+    .ds-col-desc { font-size: 11px; line-height: 1.5; color: #C9D0DC; }
+    .upd-card { margin-top: 16px; padding: 12px; border: 1px solid rgba(124,196,232,0.22); border-radius: 12px; background: rgba(124,196,232,0.06); display: flex; flex-direction: column; gap: 8px; }
+    .upd-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .upd-sub { font-size: 10.5px; color: var(--text-muted); line-height: 1.4; }
+    .upd-status { font-size: 12px; line-height: 1.5; }
+    .upd-notes { font-size: 11px; line-height: 1.5; color: var(--text-secondary); white-space: pre-line; max-height: 110px; overflow-y: auto; padding: 7px 8px; border-radius: 8px; background: rgba(0,0,0,0.18); }
+    .upd-bar { height: 8px; border-radius: 999px; background: rgba(255,255,255,0.09); overflow: hidden; }
+    .upd-bar-fill { display: block; height: 100%; background: var(--primary); border-radius: 999px; transition: width 0.25s ease; }
+    .upd-btn { margin-top: 2px; }
+    .upd-check[disabled] { opacity: 0.5; }
 
     /* Collapsible Route Comparison Matrix */
     .matrix-toggle-btn {
@@ -3326,6 +3340,20 @@
       const url = safeExternalUrl(p.url || '');
       const fullOverview = String(p.overview || '').trim();
       const overview = fullOverview.slice(0, 320);
+      const purpose = String(p.purpose || '').trim();
+      const approach = String(p.approach || '').trim();
+      const colNotes = (Array.isArray(p.columnDescriptions) ? p.columnDescriptions : [])
+        .map(n => ({ name: String((n && n.name) || '').trim(), description: String((n && n.description) || '').trim() }))
+        .filter(n => n.name && n.description);
+      const noteFor = (c) => colNotes.find(n => n.name.toLowerCase() === String(c).toLowerCase());
+      const columnsHtml = cols.length
+        ? (colNotes.length
+          ? `<div class="ds-col-list">${cols.slice(0, 12).map(c => {
+              const n = noteFor(c);
+              return `<div class="ds-col"><span class="ds-chip">${esc(c)}</span><span class="ds-col-desc">${esc(n ? n.description : 'Bu sütun/sınıf için açıklama yok; indirince değer dağılımını incele.')}</span></div>`;
+            }).join('')}</div>`
+          : `<div class="ds-chips">${cols.slice(0, 12).map(c => `<span class="ds-chip">${esc(c)}</span>`).join('')}</div><div class="ds-note">Sütun açıklamaları Kaggle metadata'sında yazmıyor; adlar gerçek metadata'dan alındı, açıklama uydurulmadı.</div>`)
+        : `<div class="ds-empty">Kaggle API bu veri seti için sütun listesi vermedi. Sütun adları uydurulmadı; indirince <code>df.columns</code> ile doğrulanır.</div>`;
       return `<div class="ds-profile">
         <div class="ds-profile-head">
           <div>
@@ -3340,12 +3368,18 @@
         </div>
         ${metaBits.length ? `<div class="ds-meta-line">${metaBits.map(esc).join(' · ')}</div>` : ''}
         ${overview ? `<p class="ds-overview">${esc(overview)}${fullOverview.length > 320 ? '…' : ''}</p>` : ''}
+        ${purpose ? `<div class="ds-block">
+          <div class="ds-block-title">Veri setinin amacı</div>
+          <p class="ds-purpose-text">${esc(purpose)}</p>
+        </div>` : ''}
         <div class="ds-block">
-          <div class="ds-block-title">Sütunlar <span>${cols.length ? '(' + cols.length + ')' : ''}</span></div>
-          ${cols.length
-            ? `<div class="ds-chips">${cols.slice(0, 12).map(c => `<span class="ds-chip">${esc(c)}</span>`).join('')}</div>`
-            : `<div class="ds-empty">Kaggle API bu veri seti için sütun listesi vermedi. Sütun adları uydurulmadı; indirince <code>df.columns</code> ile doğrulanır.</div>`}
+          <div class="ds-block-title">Sütunlar ve açıklamaları <span>${cols.length ? '(' + cols.length + ')' : ''}</span></div>
+          ${columnsHtml}
         </div>
+        ${approach ? `<div class="ds-block">
+          <div class="ds-block-title">Bu veri setine nasıl yaklaşılmalı</div>
+          <p class="ds-purpose-text">${esc(approach)}</p>
+        </div>` : ''}
         <div class="ds-block">
           <div class="ds-block-title">Örnek satırlar <span>${previewRows.length ? '(' + previewRows.length + ')' : ''}</span></div>
           ${previewRows.length
@@ -3835,6 +3869,70 @@
       return html;
     }
 
+    function updateCardStatusText(u) {
+      switch (u.status) {
+        case 'CHECKING': return 'Güncellemeler denetleniyor…';
+        case 'UP_TO_DATE': return u.message || ('Aslen güncel: v' + (u.currentVersion || nativeVersionName));
+        case 'AVAILABLE': return u.message || ('Yeni sürüm mevcut: v' + u.latestVersion);
+        case 'DOWNLOADING': return u.message || ('İndiriliyor… %' + (u.progress || 0));
+        case 'READY': return u.message || ('v' + u.latestVersion + ' indirildi; kuruluma hazır.');
+        case 'PERMISSION_REQUIRED': return u.message || 'Kurulum izni gerekiyor.';
+        case 'INSTALLING': return u.message || 'Kurulum ekranı açıldı.';
+        case 'ERROR': return u.message || 'Güncelleme denetlenemedi.';
+        default: return 'Güncelleme durumu henüz denetlenmedi; Güncellemeleri Denetle ile başla.';
+      }
+    }
+
+    // Ayarlar > Uygulama Güncellemesi kartı: cihaz içinden denetle, indir, kur; yeni sürümde bildirim gider.
+    function renderUpdateCardHtml() {
+      const u = nativeUpdate || {};
+      const status = String(u.status || 'IDLE');
+      const current = String(u.currentVersion || nativeVersionName || '');
+      const latest = String(u.latestVersion || '');
+      const busy = status === 'CHECKING' || status === 'DOWNLOADING';
+      const pct = Math.max(0, Math.min(100, Number(u.progress || 0)));
+      const notes = String(u.notes || '').trim();
+      const tone = status === 'UP_TO_DATE' ? 'var(--verdict-true)' : (status === 'ERROR' || status === 'PERMISSION_REQUIRED' ? 'var(--verdict-partial)' : 'var(--text-secondary)');
+      const tag = status === 'UP_TO_DATE' ? 'Güncel' : status === 'AVAILABLE' ? 'Yeni sürüm' : status === 'DOWNLOADING' ? '%' + pct : status === 'CHECKING' ? 'Denetleniyor' : (status === 'READY' || status === 'INSTALLING') ? 'Hazır' : status === 'PERMISSION_REQUIRED' ? 'İzin gerekli' : status === 'ERROR' ? 'Hata' : 'Bekliyor';
+      let action = '';
+      if (HAS_NATIVE) {
+        if (status === 'AVAILABLE') {
+          action = '<button type="button" class="btn-cta full upd-btn" data-action="download-update">İndir ve Kur' + (latest ? ' (v' + esc(latest) + ')' : '') + '</button>';
+        } else if (status === 'DOWNLOADING') {
+          action = '<div class="upd-bar" role="progressbar" aria-label="İndirme ilerlemesi" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><span class="upd-bar-fill" style="width:' + pct + '%"></span></div>';
+        } else if (status === 'READY' || status === 'PERMISSION_REQUIRED' || status === 'INSTALLING') {
+          action = '<button type="button" class="btn-cta full upd-btn" data-action="download-update">Kur' + (latest ? ' (v' + esc(latest) + ')' : '') + '</button>';
+        } else if (status === 'ERROR' && latest && /indirilemedi|doğrulanamadı|doğrulanmadı/.test(String(u.message || ''))) {
+          action = '<button type="button" class="btn-cta full upd-btn" data-action="download-update">Tekrar İndir</button>';
+        }
+      }
+      const notesHtml = (notes && (status === 'AVAILABLE' || status === 'DOWNLOADING' || status === 'READY')) ? '<div class="upd-notes">' + esc(notes.slice(0, 700)) + '</div>' : '';
+      const checkBtn = HAS_NATIVE
+        ? '<button type="button" class="text-action clean upd-check" data-action="check-update" ' + (busy ? 'disabled' : '') + ' style="color:var(--primary); margin-top:6px; align-self:flex-start;">' + (status === 'CHECKING' ? 'Denetleniyor…' : 'Güncellemeleri Denetle') + '</button>'
+        : '<div class="ds-note">Güncelleme denetimi ve kurulum yalnızca Android uygulamasında çalışır.</div>';
+      return `<div class="upd-card" id="update-card">
+        <div class="upd-head">
+          <div>
+            <div class="ds-block-title" style="margin-bottom:2px;">Uygulama Güncellemesi</div>
+            <div class="upd-sub">Cihazındaki sürüm: v${esc(current)}${latest && status !== 'UP_TO_DATE' ? ' · Son sürüm: v' + esc(latest) : ''}</div>
+          </div>
+          <span class="tiny-tag" style="color:${tone};">${esc(tag)}</span>
+        </div>
+        <div class="upd-status" role="status" aria-live="polite" style="color:${tone};">${esc(updateCardStatusText(u))}</div>
+        ${notesHtml}
+        ${action}
+        ${checkBtn}
+      </div>`;
+    }
+
+    function refreshUpdateCard() {
+      const card = document.getElementById('update-card');
+      if (!card) return;
+      const tmp = document.createElement('div');
+      tmp.innerHTML = renderUpdateCardHtml();
+      if (tmp.firstElementChild) card.replaceWith(tmp.firstElementChild);
+    }
+
     function renderSettings() {
       const s = appState.settings;
       const isDirty = s.draftApiKey.trim() !== s.apiKey.trim() || s.draftKaggleToken.trim() !== '' || s.draftWorkerUrl.trim() !== s.workerUrl.trim() || s.draftModel !== s.model;
@@ -3884,6 +3982,7 @@
             </div>
           </div>
           <button type="button" class="btn-cta full" data-action="save-settings">${isDirty ? 'Değişiklikleri Kaydet' : 'Kaydet'}</button>
+          ${renderUpdateCardHtml()}
         </div>
 
         <div class="copy-layer-late" style="border-top:1px solid var(--hairline);">
@@ -4240,7 +4339,8 @@
     let nativeTestingApiKey = false;
     let nativeApiKeyTestOk = null;
     let nativeApiKeyTestText = '';
-    let nativeVersionName = '2.3.1';
+    let nativeVersionName = '2.3.6';
+    let nativeUpdate = { status: 'IDLE', currentVersion: '', latestVersion: '', notes: '', releaseUrl: '', progress: 0, message: '', apkSize: 0, checkedAt: 0 };
     let lastOnboardingShownFlag = null;
 
     const API_KEY_REQUIRED_MSG = 'Bulut analizi için geçerli bir Gemini API anahtarı gerekli. Ayarlar > API anahtarı';
@@ -4472,6 +4572,9 @@
           datasetPreviewRows: Array.isArray(j.previewRows) ? j.previewRows : [],
           datasetPreviewNote: j.previewNote || '',
           datasetOverview: j.datasetOverview || '',
+          datasetPurpose: j.datasetPurpose || '',
+          approachNotes: j.approachNotes || '',
+          datasetColumnDescriptions: Array.isArray(j.columnDescriptions) ? j.columnDescriptions : [],
           question: j.question || ('Araştırma Sorusu ' + (idx + 1)),
           primaryModel: j.suggestedModel || 'Gradient Boosting / CNN',
           metric: j.evaluationMetric || 'F1 / RMSE',
@@ -4496,6 +4599,9 @@
                 previewColumns: Array.isArray(j.previewColumns) ? j.previewColumns : [],
                 previewRows: Array.isArray(j.previewRows) ? j.previewRows : [],
                 previewNote: j.previewNote || '',
+                purpose: j.datasetPurpose || '',
+                approach: j.approachNotes || '',
+                columnDescriptions: Array.isArray(j.columnDescriptions) ? j.columnDescriptions : [],
                 overview: j.datasetOverview || ((insight && Array.isArray(insight.datasets) && insight.datasets.find(d => d.slug === dsSlug) || {}).description) || ''
               }) + (j.targetVariable ? `<div class="ds-note">Hedef değişken: ${esc(j.targetVariable)}</div>` : ''),
               meta: insight && insight.liveStatus === 'VERIFIED' ? 'Canlı Kaggle API doğrulandı · gerçek metadata ve önizleme' : 'Önerilen araştırma kaynağı'
@@ -4503,7 +4609,9 @@
             {
               key: 'method',
               label: 'Yöntem',
-              text: (j.suggestedModel || 'Uygun model') + ' ile temel çizgi oluştur; ' + (j.evaluationMetric || 'uygun ölçüt') + ' üzerinden doğrulama yap.',
+              text: j.approachNotes
+                ? `<p class="ds-purpose-text" style="margin:0 0 8px;">${esc(j.approachNotes)}</p><div class="ds-note" style="margin-top:0;">Önerilen model: ${esc(j.suggestedModel || 'Uygun model')} · Ölçüt: ${esc(j.evaluationMetric || 'uygun ölçüt')}</div>`
+                : (j.suggestedModel || 'Uygun model') + ' ile temel çizgi oluştur; ' + (j.evaluationMetric || 'uygun ölçüt') + ' üzerinden doğrulama yap.',
               meta: j.taskType || 'Veri Bilimi Süreci'
             },
             {
@@ -5043,6 +5151,30 @@
         window.AslenNative.testApiKey(typed);
         return;
       }
+      if (btn.dataset.action === 'check-update') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (!window.AslenNative || !window.AslenNative.checkForUpdates) return;
+        nativeUpdate = Object.assign({}, nativeUpdate, { status: 'CHECKING', progress: 0, message: 'Güncellemeler denetleniyor…' });
+        refreshUpdateCard();
+        window.AslenNative.checkForUpdates();
+        return;
+      }
+      if (btn.dataset.action === 'download-update') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (!window.AslenNative) return;
+        const st = (nativeUpdate && nativeUpdate.status) || '';
+        if (st === 'READY' || st === 'PERMISSION_REQUIRED' || st === 'INSTALLING') {
+          if (window.AslenNative.installUpdate) window.AslenNative.installUpdate();
+          showToast('Kurulum açılıyor…');
+        } else {
+          nativeUpdate = Object.assign({}, nativeUpdate, { status: 'DOWNLOADING', progress: 0, message: 'İndirme hazırlanıyor…' });
+          refreshUpdateCard();
+          if (window.AslenNative.downloadAndInstallUpdate) window.AslenNative.downloadAndInstallUpdate();
+        }
+        return;
+      }
       if (btn.dataset.action === 'clear-kaggle-token') {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -5225,6 +5357,22 @@
         }
         // Test sonucu/buton durumu, odak API alanında olsa bile anında görünsün.
         updateApiKeyStatusUI();
+      }
+
+      // In-app update state (Ayarlar > Uygulama Güncellemesi)
+      if (data.update && typeof data.update === 'object') {
+        nativeUpdate = {
+          status: String(data.update.status || 'IDLE'),
+          currentVersion: String(data.update.currentVersion || nativeVersionName || ''),
+          latestVersion: String(data.update.latestVersion || ''),
+          notes: String(data.update.notes || ''),
+          releaseUrl: String(data.update.releaseUrl || ''),
+          progress: Number(data.update.progress || 0),
+          message: String(data.update.message || ''),
+          apkSize: Number(data.update.apkSize || 0),
+          checkedAt: Number(data.update.checkedAt || 0)
+        };
+        if (appState.screen === 'settings') refreshUpdateCard();
       }
 
       // Speaking

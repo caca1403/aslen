@@ -109,6 +109,17 @@ class AslenWebBridgeTest {
         assertTrue(journeys[0].jsonObject.containsKey("previewColumns"))
         assertTrue(journeys[0].jsonObject.containsKey("previewRows"))
         assertTrue(journeys[0].jsonObject.containsKey("keyColumns"))
+        assertTrue(journeys[0].jsonObject.containsKey("datasetPurpose"))
+        assertTrue(journeys[0].jsonObject.containsKey("approachNotes"))
+        assertTrue(journeys[0].jsonObject.containsKey("columnDescriptions"))
+
+        // Uygulama içi güncelleme durumu arayüz sözleşmesinde yer alır.
+        val update = root["update"]!!.jsonObject
+        assertEquals("IDLE", update["status"]!!.jsonPrimitive.content)
+        assertTrue(update.containsKey("currentVersion"))
+        assertTrue(update.containsKey("latestVersion"))
+        assertTrue(update.containsKey("progress"))
+        assertTrue(update.containsKey("message"))
 
         val settings = root["settings"]!!.jsonObject
         assertEquals(true, settings["hasApiKey"]!!.jsonPrimitive.boolean)

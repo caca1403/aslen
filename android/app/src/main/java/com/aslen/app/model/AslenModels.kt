@@ -122,13 +122,22 @@ data class KaggleQueryExample(
 )
 
 @Serializable
+data class KaggleColumnNote(
+    val name: String = "",
+    val description: String = ""
+)
+
+@Serializable
 data class QuestionKaggleLink(
     val angleLabel: String = "",
     val datasetTitle: String = "",
     val datasetSlug: String = "",
     val datasetUrl: String = "",
     val datasetOverview: String = "",
+    val datasetPurpose: String = "",
+    val approachNotes: String = "",
     val keyColumns: List<String> = emptyList(),
+    val columnNotes: List<KaggleColumnNote> = emptyList(),
     val suggestedModel: String = "",
     val evaluationMetric: String = "",
     val pythonSnippet: String = "",

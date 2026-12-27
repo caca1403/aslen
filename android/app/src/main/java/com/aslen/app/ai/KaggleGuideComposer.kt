@@ -1,8 +1,10 @@
 package com.aslen.app.ai
 
+import com.aslen.app.data.KaggleDatasetPreview
 import com.aslen.app.data.KaggleLiveDataset
 import com.aslen.app.data.KaggleReferenceEngine
 import com.aslen.app.data.describeRepresentations
+import com.aslen.app.model.KaggleColumnNote
 import java.util.Locale
 
 /**
@@ -13,6 +15,7 @@ internal data class KaggleGuideFields(
     val matchVerdict: String = "",
     val datasetGeneral: String = "",
     val datasetFit: String = "",
+    val datasetPurpose: String = "",
     val whatToTake: String = "",
     val targetDefinition: String = "",
     val preprocessing: String = "",
@@ -20,6 +23,9 @@ internal data class KaggleGuideFields(
     val whatElseToDo: String = "",
     val expectedResult: String = "",
     val howToImprove: String = "",
+    val approachNotes: String = "",
+    val keyColumns: List<String> = emptyList(),
+    val columnDescriptions: List<KaggleColumnNote> = emptyList(),
     val rawSteps: List<String> = emptyList()
 )
 
@@ -27,7 +33,10 @@ internal data class KaggleComposedGuide(
     val steps: List<String>,
     val expectedOutput: String,
     val overview: String,
-    val isMismatch: Boolean
+    val isMismatch: Boolean,
+    val purpose: String = "",
+    val columnNotes: List<KaggleColumnNote> = emptyList(),
+    val approach: String = ""
 )
 
 /**
@@ -54,6 +63,8 @@ internal object KaggleGuideComposer {
     private val COUNT_PATTERN = Regex(
         "(\\d[\\d.,]*)\\s*(?:satir|kayit|sutun|sutunu|kolon|goruntu|fotograf|ornek|sinif|dosya|degisken|etiket|gozlem|kisi|hasta|denek|rows?|records?|samples?|images?|columns?|files?|classes|entries|observations?|patients?)\\b"
     )
+
+    private val GENERIC_PREVIEW_COLUMNS = setOf("Dosya", "Klasör / Sınıf", "Tür")
 
     private val IMAGE_EXTS = setOf("jpg", "jpeg", "png", "bmp", "gif", "tif", "tiff", "webp")
     private val TABULAR_EXTS = setOf("csv", "tsv", "xlsx", "xls", "parquet", "json", "jsonl")
@@ -119,6 +130,7 @@ internal object KaggleGuideComposer {
 
             DÜŞÜNME VE CEVAPLAMA KURALLARI (hepsi zorunlu):
             1. ÖNCE VERİ SETİNİ TANI (genel özellikler): Her adayın title, subtitle, desc, fileDigest, files, olcekNotu ve tags alanlarını oku. (a) datasetGeneral alanına TAM OLARAK "Veri setinin genel özellikleri şunlardır:" diye başla ve sırasıyla şunları yaz: (i) veri seti genel olarak nedir, (ii) satır/kayıt/örnek sayısı (YALNIZCA metadata'da yazıyorsa; yazmıyorsa "satır sayısı API metadata'sında yok, indirince df.shape ile doğrula" yaz), (iii) her satırda/sınıfta hangi gerçek sütunlar veya klasör/sınıf adları var (YALNIZCA metadata'da görünen adlar), (iv) temsil türü (görüntü / tablo / metin; fileDigest'teki "temsil" alanına bak). Metadata'da olmayan sayı, sütun, sınıf veya dosya adı UYDURMA.
+            1b. VERİ SETİNİN AMACI (datasetPurpose): 1-2 net Türkçe cümleyle bu veri setinin hangi amaçla toplandığını ve hangi soruyu yanıtlamak için kullanıldığını yaz (desc ve başlığa dayan). Amaç açıklamada yazmıyorsa "Amaç açıklamada yazmıyor; görünen içerik: ..." de. Metadata'da olmayan sayı, skor, kurum veya iddia UYDURMA.
             2. SORUYLA DÜRÜST EŞLEŞME VE ÇOKLU VERİ SETİ: Kullanıcının sorduğu sonucu (hastalık, iyileşme, uyku, fiyat, davranış vb.) bu veri seti gerçekten ölçüyor mu?
                - Ölçüyorsa matchVerdict = "DOGRUDAN_YANITLAR".
                - Yalnızca dolaylı bir benzerlik/komşu konu varsa matchVerdict = "KISMI_YAKIN" yaz ve neyi kanıtlayamayacağını açıkça belirt.
@@ -141,9 +153,9 @@ internal object KaggleGuideComposer {
                ["Veri seti: (a)", "Bu soru için al: (c)", "Hedef: (d)", "Ne yapmalı: Önce ön işleme: (e1) Sonra uygunluk: (e2) Ardından: (e)", "Sonuç ve geliştirme: (f) (g)"]
             7. goDeeperAdvice: "Bu sorunun üstüne gitmek istersen ..." diye başlasın; bu veri setiyle yapılabilecek somut bir sonraki deneyi anlatsın. Veri setinde olmayan veri toplama/ölçüm önermesin.
             8. suggestedModel ve evaluationMetric: Yalnızca veri setinin gerçekten yapabildiği göreve uygun model/metrik olsun. Soru bu veri setiyle yanıtlanamıyorsa yara/uyku vb. için uydurma model yazma; veri setinin gerçekten yapabildiği en yakın görevin modelini/metriğini yaz ve bunu whyThisDataset'te belirt.
-            9. keyColumns: Yalnızca metadata'da (desc, fileDigest, files veya API columns) açıkça görünen gerçek sütun adları; görünmüyorsa [] bırak ve uydurma.
+            9. keyColumns ve columnDescriptions: keyColumns yalnızca metadata'da (desc, fileDigest, files veya API columns/önizleme başlıkları) açıkça görünen gerçek sütun/klasör adları olsun; görünmüyorsa [] bırak ve uydurma. columnDescriptions listesinde bu gerçek adların HER BİRİ için {"name": "birebir gerçek ad", "description": "..."} ver (en fazla 12): açıklama, o sütunun/sınıfın ne anlama geldiğini, varsa birimini veya hangi değerleri aldığını söyler. Birim/değer aralığı yalnızca metadata veya örnek satırda görünüyorsa yaz; görünmüyorsa "tanım Kaggle metadata'sında yok, örnek değerlerden çıkarım: ..." de ve uydurma. Görüntü veri setlerinde sütunlar sınıf klasörleridir; örnek: "Tulsi/Diseased: Tulsi yapraklarının hastalıklı görüntülerini içeren sınıf klasörü". Listede olmayan ad ekleme.
             10. pythonSnippet: 10-18 satırlık çalıştırılabilir başlangıç kodu; gerçek "ref" ile kagglehub.dataset_download kullanır, indirilen klasörün gerçek yapısını (dosya/klasör listesi veya gerçek sütunlar) yazdırır. Soruyla ilgisiz hazır "ResNet50 eğit" kalıbı koyma; gerçek bir model adımı gerekiyorsa veri setinin gerçek klasör/sınıf adlarını kullanır.
-            11. BENZER YAKLAŞIMLAR VE NOTEBOOK'LAR: liveKernels veya descKernelLinks alanında GERÇEK bir proje/notebook varsa son bölümde "Benzer yaklaşımlar:" diye başlayıp yalnızca orada yazan proje adını/ref'ini ve doğrulanmış bilgiyi (oy, bağlantı) aktar; çıktı, skor veya bulgu UYDURMA. Bu alanlar boşsa veya HTTP 401/403 yazıyorsa "benzer çalışmalar doğrulanamadı" de; sahte notebook adı, yazarı, skoru veya çıktısı üretme. Veri seti açıklamasında/notlarında benzer soruya dair gerçek bir bulgu yazıyorsa onu "açıklamada şöyle geçiyor" diye aktar; yazmıyorsa çıktı iddia etme.
+            11. NASIL YAKLAŞILMALI (approachNotes): "Bu veri setine nasıl yaklaşılmalı" sorusunu TÜRKÇE, 2-4 net cümleyle yanıtla; bu veri setinin gerçek yapısına özel olsun: (i) ilk olarak neye bakılmalı (gerçek sınıf/klasör veya sütunlar), (ii) bu veri türüne (görüntü / tablo / metin) uygun model veya yöntem ailesi ve neden, (iii) hangi değerlendirme metriği kullanılmalı, (iv) bu veri setine özgü dikkat edilecek tuzak (sınıf dengesizliği, sızıntı, küçük veri, kopya görüntü vb). Kalıp/genel geçer laf, uydurma doğruluk/skor veya başka bir veri setine ait öneri yazma. "Benzer yaklaşımlar" diye ayrı bölüm açma; doğrulanmamış notebook/çalışma adı, yazarı veya çıktısı anma.
             12. whyThisDataset: Veri setinin bu soruya neden uygun olduğunu ya da olmadığını 2 net Türkçe cümleyle söyle.
             13. expectedOutput: "Beklenen çıktı: ..." ve "Geliştirme: ..." satırlarından oluşsun; kesin/uydurma skor yazma.
             14. Sadece geçerli JSON döndür:
@@ -169,6 +181,7 @@ internal object KaggleGuideComposer {
                   "taskType": "Bu soruya özel ML görev tipi (örn. Sınıflandırma / Regresyon / Kümeleme)",
                   "targetVariable": "Tahmin edilecek hedef değişken; soru bu veri setiyle yanıtlanamıyorsa 'Bu veri setinde bu soru için hedef yok; en yakın: ...'",
                   "datasetGeneral": "Veri setinin genel özellikleri şunlardır: ... (satır sayısı yalnızca metadata'da varsa; sütunlar/klasör-sınıf adları; temsil türü)",
+                  "datasetPurpose": "Bu veri setinin amacı: hangi amaçla toplanmış, hangi soruyu yanıtlamak için kullanılır (1-2 cümle; açıklamada yoksa bunu söyle)",
                   "datasetFit": "(b) Bu veri seti bu soruyla ne kadar örtüşüyor?",
                   "whatToTake": "(c) Bu soru için bu veri setinden alınacak gerçek sınıf/klasör/sütunlar",
                   "targetDefinition": "(d) Hedef değişken/sınıf tanımı",
@@ -177,6 +190,7 @@ internal object KaggleGuideComposer {
                   "whatElseToDo": "(e) Ön işleme ve uygunluktan sonra kalan adımlar (veri seti dışı varsa etiketli)",
                   "expectedResult": "(f) Beklenen çıktı/karşılaştırma (uydurma skor yok)",
                   "howToImprove": "(g) Bu veri setiyle somut geliştirme",
+                  "approachNotes": "Bu veri setine nasıl yaklaşılmalı: ... (Türkçe, 2-4 cümle; bu veri setinin gerçek sınıf/sütun yapısına özel ilk bakış, uygun model/yöntem ve nedeni, değerlendirme metriği, dikkat edilecek tuzak)",
                   "whyThisDataset": "Bu veri setinin bu soruyla neden uygun olduğu/olmadığı (2 cümle)",
                   "whatUsersDo": "Kullanıcıların bu veriyle neler yaptığı (1-2 cümle; doğrulanmış notebook yoksa bunu belirt)",
                   "whatElseCanBeDone": "Bu veriyle başka neler yapılabileceği (1-2 cümle)",
@@ -185,7 +199,8 @@ internal object KaggleGuideComposer {
                   "goDeeperAdvice": "Bu sorunun üstüne gitmek istersen ... (bu veri setiyle somut sonraki deney)",
                   "suggestedModel": "Veri setinin gerçek görevine uygun model (ör. CNN / LightGBM / Regresyon)",
                   "evaluationMetric": "Bu göreve uygun metrik (ör. Macro F1 / RMSE / ROC-AUC)",
-                  "keyColumns": ["yalnızca metadata'da görünen gerçek sütun adları; yoksa []"],
+                  "keyColumns": ["yalnızca metadata'da görünen gerçek sütun/klasör adları; yoksa []"],
+                  "columnDescriptions": [{"name": "keyColumns'taki birebir gerçek ad", "description": "Bu sütun/sınıf ne anlama geliyor; birim/değer yalnızca metadata veya örnek satırda görünüyorsa yaz, görünmüyorsa tanım olmadığını söyle"}],
                   "projectNarrative": "Kısa özet (2 cümle, uydurma skor yok)",
                   "stepByStepGuide": ["Veri seti: ...", "Bu soru için al: ...", "Hedef: ...", "Ne yapmalı: Önce ön işleme: ... Sonra uygunluk: ... Ardından: ...", "Sonuç ve geliştirme: ..."],
                   "pythonSnippet": "10-18 satırlık kagglehub.dataset_download('<ref>') Python kodu (\\n ile kaçışlı)",
@@ -201,7 +216,12 @@ internal object KaggleGuideComposer {
      * Model eski/generic adımlar döndürdüyse onları göstermek yerine yalnızca doğrulanmış veri seti
      * metadata'sıyla dürüst bir rehber üretir.
      */
-    fun compose(fields: KaggleGuideFields, ds: KaggleLiveDataset, questionText: String): KaggleComposedGuide {
+    fun compose(
+        fields: KaggleGuideFields,
+        ds: KaggleLiveDataset,
+        questionText: String,
+        preview: KaggleDatasetPreview? = null
+    ): KaggleComposedGuide {
         val normVerdict = normalizeVerdict(fields.matchVerdict + " " + fields.datasetFit)
         val isMismatch = normVerdict.contains("YANITLAMAZ") || normVerdict.contains("KISMI")
         val hasStructured = listOf(
@@ -222,11 +242,8 @@ internal object KaggleGuideComposer {
             structuredTitlesOk -> fields.rawSteps.take(5).map { it.trim() }
             else -> metadataSteps(ds, questionText)
         }
-        // Benzer yaklaşımlar: yalnızca canlı doğrulanmış notebook/proje varsa son adıma gerçek adlarıyla eklenir.
-        val similar = similarApproachesNote(ds)
-        val steps = if (similar.isNotBlank() && baseSteps.size == 5) {
-            baseSteps.dropLast(1) + "${baseSteps.last()} $similar"
-        } else baseSteps
+        // "Benzer yaklaşımlar" (notebook) bölümü kaldırıldı; yerine modelin Türkçe "nasıl yaklaşılmalı" rehberi gelir.
+        val steps = baseSteps
         val overview = listOf(groundedGeneral, fields.datasetFit.trim())
             .filter { it.isNotBlank() }
             .joinToString(" ")
@@ -236,15 +253,138 @@ internal object KaggleGuideComposer {
                 append(fields.expectedResult.trim().ifBlank { metadataExpectedResult(ds, questionText) })
                 append("\nGeliştirme: ")
                 append(fields.howToImprove.trim().ifBlank { metadataHowToImprove(ds) })
-                if (similar.isNotBlank()) append("\n").append(similar)
             }
             fields.rawSteps.isNotEmpty() && structuredTitlesOk ->
-                fields.rawSteps.getOrNull(4)?.substringAfter("Sonuç ve geliştirme:", "")?.trim().orEmpty().ifBlank { metadataExpectedResult(ds, questionText) } +
-                    if (similar.isNotBlank()) "\n$similar" else ""
-            else -> "Beklenen çıktı: ${metadataExpectedResult(ds, questionText)}\nGeliştirme: ${metadataHowToImprove(ds)}" +
-                if (similar.isNotBlank()) "\n$similar" else ""
+                fields.rawSteps.getOrNull(4)?.substringAfter("Sonuç ve geliştirme:", "")?.trim().orEmpty().ifBlank { metadataExpectedResult(ds, questionText) }
+            else -> "Beklenen çıktı: ${metadataExpectedResult(ds, questionText)}\nGeliştirme: ${metadataHowToImprove(ds)}"
         }
-        return KaggleComposedGuide(steps = steps, expectedOutput = expected, overview = overview, isMismatch = isMismatch)
+        val rawPurpose = fields.datasetPurpose.replace(Regex("\\s+"), " ").trim()
+        val purpose = if (rawPurpose.length >= 12 && !hasUngroundedCounts(rawPurpose, ds)) rawPurpose.take(400) else fallbackPurpose(ds)
+        val keyCols = sanitizeKeyColumns(fields.keyColumns, ds, preview)
+        val columnNotes = groundedColumnNotes(fields.columnDescriptions, keyCols, ds, preview)
+        val rawApproach = fields.approachNotes.replace(Regex("\\s+"), " ").trim()
+        val approach = if (rawApproach.length >= 24 && !hasUngroundedCounts(rawApproach, ds)) {
+            rawApproach.take(700)
+        } else {
+            metadataApproach(ds)
+        }
+        return KaggleComposedGuide(
+            steps = steps,
+            expectedOutput = expected,
+            overview = overview,
+            isMismatch = isMismatch,
+            purpose = purpose,
+            columnNotes = columnNotes,
+            approach = approach
+        )
+    }
+
+    /** Model "nasıl yaklaşılmalı" yazmadıysa veri setinin gerçek türüne göre Türkçe, dürüst yaklaşım özeti. */
+    fun metadataApproach(ds: KaggleLiveDataset): String {
+        val exts = ds.files.mapNotNull { n ->
+            n.substringAfterLast('.', "").lowercase(Locale.ROOT).takeIf { it.isNotBlank() && it.length <= 5 }
+        }.distinct()
+        val cols = knownColumns(ds).take(6).joinToString(", ")
+        val colHint = if (cols.isNotBlank()) " Gerçek alanlar: $cols." else ""
+        return when {
+            exts.any { it in IMAGE_EXTS } -> "Bu veri setine nasıl yaklaşılmalı: Önce sınıf klasörlerini ve her sınıftaki görüntü sayısını çıkar; bozuk veya kopya görüntüleri ayıkla.$colHint Görüntü sınıflandırma için transfer öğrenmeli bir CNN taban çizgisi kur ve sınıf dengesizliği varsa sınıf başına sonuçları Macro F1 ile raporla. Eğitim/doğrulama ayrımını sınıf dengesine göre yap ve aynı görüntünün kopyalarının iki bölüme düşmemesine dikkat et."
+            exts.any { it in TABULAR_EXTS } -> "Bu veri setine nasıl yaklaşılmalı: Önce df.shape, eksik değerler, sütun türleri ve hedef sütunun dağılımını çıkar.$colHint Tablo verisi için Gradient Boosting veya Random Forest taban çizgisi kur; hedefle aynı bilgiyi taşıyan sütunlarda sızıntı olup olmadığını kontrol et ve göreve uygun metrikle (sınıflandırmada Macro F1, regresyonda RMSE) değerlendir."
+            exts.any { it in TEXT_EXTS } -> "Bu veri setine nasıl yaklaşılmalı: Önce dosya ve sınıf dağılımını çıkar, metin temizliği ve kopya kayıt kontrolü yap.$colHint Metin sınıflandırma için TF-IDF + doğrusal model ile hızlı bir taban çizgisi kur, ardından dil modeli tabanlı bir yaklaşımla Macro F1 üzerinden karşılaştır."
+            else -> "Bu veri setine nasıl yaklaşılmalı: Önce indirilen gerçek dosya/klasör ve sütun listesini çıkar, eksik veya bozuk kayıtları ayıkla.$colHint Veri setinin gerçekten ölçtüğü hedefe uygun basit bir taban çizgisi kur, eğitim/doğrulama ayrımını sızıntısız yap ve sonucu sınıf/sütun dağılımıyla raporla."
+        }
+    }
+
+    /** Gerçek sütun/klasör adlarının yanında gösterilecek açıklamalar; metadata'da karşılığı olmayan ad atılır. */
+    fun sanitizeKeyColumns(raw: List<String>, ds: KaggleLiveDataset, preview: KaggleDatasetPreview? = null, max: Int = 8): List<String> {
+        val grounded = raw.map { it.trim() }.filter { it.isNotEmpty() && isColumnGrounded(it, ds, preview) }
+            .distinctBy { foldForMatch(it) }.take(max).toMutableList()
+        if (grounded.isEmpty()) {
+            knownColumns(ds, preview).filter { it.length >= 2 }.take(max.coerceAtMost(6)).forEach { col ->
+                if (grounded.none { foldForMatch(it) == foldForMatch(col) }) grounded.add(col)
+            }
+        }
+        return grounded
+    }
+
+    /** Sütun açıklamalarını doğrular: adı metadata'da gerçekten geçmeyen veya sayı uyduran notları atar; eksikleri dürüst notla tamamlar. */
+    fun groundedColumnNotes(
+        rawNotes: List<KaggleColumnNote>,
+        keyColumns: List<String>,
+        ds: KaggleLiveDataset,
+        preview: KaggleDatasetPreview? = null
+    ): List<KaggleColumnNote> {
+        val out = LinkedHashMap<String, KaggleColumnNote>()
+        for (note in rawNotes) {
+            val name = note.name.trim().take(80)
+            val desc = note.description.replace(Regex("\\s+"), " ").trim().take(280)
+            if (name.isEmpty() || desc.length < 8) continue
+            if (!isColumnGrounded(name, ds, preview)) continue
+            if (hasUngroundedCounts(desc, ds)) continue
+            val key = foldForMatch(name)
+            if (key !in out) out[key] = KaggleColumnNote(name, desc)
+        }
+        for (col in keyColumns) {
+            val key = foldForMatch(col)
+            if (key !in out) out[key] = KaggleColumnNote(col, fallbackColumnNote(col, preview))
+        }
+        return out.values.take(12).toList()
+    }
+
+    /** Model açıklama vermediğinde gösterilecek dürüst not: yalnızca örnek değer veya "tanım metadata'da yok". */
+    fun fallbackColumnNote(column: String, preview: KaggleDatasetPreview? = null): String {
+        val idx = preview?.columns?.indexOfFirst { it.equals(column, ignoreCase = true) } ?: -1
+        if (idx >= 0) {
+            val sample = preview?.rows?.asSequence()?.mapNotNull { row -> row.getOrNull(idx)?.trim()?.takeIf { it.isNotEmpty() } }?.firstOrNull()
+            if (!sample.isNullOrBlank()) {
+                return "Kaggle metadata'sında tanım yazmıyor. İlk satırdaki örnek değer: \"${sample.take(40)}\"."
+            }
+        }
+        return "Kaggle metadata'sında bu sütun/sınıf için tanım yazmıyor; indirince değer dağılımını (value_counts veya klasör sayımı) incele."
+    }
+
+    /** Metadata'da gerçekten görünen sütun/klasör adları: önizleme başlıkları, dosya özetindeki "sütunları" ve klasör yolları. */
+    fun knownColumns(ds: KaggleLiveDataset, preview: KaggleDatasetPreview? = null): List<String> {
+        val out = LinkedHashSet<String>()
+        preview?.columns?.forEach { c ->
+            val t = c.trim()
+            if (t.isNotEmpty() && t !in GENERIC_PREVIEW_COLUMNS) out.add(t)
+        }
+        Regex("([^|]+?)\\s+sütunları:\\s*([^|]+)").findAll(ds.fileSummary).forEach { m ->
+            m.groupValues[2].split(',').map { it.trim() }.filter { it.length in 1..60 }.forEach { out.add(it) }
+        }
+        val dirs = LinkedHashSet<String>()
+        ds.files.map { it.substringBeforeLast('/', "") }.filter { it.isNotBlank() }.forEach { dirs.add(it) }
+        Regex("([^\\s|]+)/\\s+—\\s+\\d+\\s+dosya").findAll(ds.fileSummary).forEach { m -> dirs.add(m.groupValues[1]) }
+        dirs.forEach { out.add(it) }
+        return out.toList()
+    }
+
+    /** Bir sütun/sınıf adının gerçekten veri seti metadata'sında geçip geçmediğini denetler (uydurma adları eler). */
+    fun isColumnGrounded(name: String, ds: KaggleLiveDataset, preview: KaggleDatasetPreview? = null): Boolean {
+        val n = name.trim()
+        if (n.length < 2 || n.length > 80) return false
+        val folded = foldForMatch(n)
+        if (preview?.columns?.any { foldForMatch(it.trim()) == folded } == true) return true
+        if (knownColumns(ds, preview).any { foldForMatch(it.trim()) == folded }) return true
+        val corpus = foldForMatch(
+            listOf(ds.title, ds.subtitle, ds.description, ds.fileSummary, ds.files.joinToString(" "), ds.tags.joinToString(" ")).joinToString(" ")
+        )
+        return Regex("(?<![a-z0-9])" + Regex.escape(folded) + "(?![a-z0-9])").containsMatchIn(corpus)
+    }
+
+    /** Veri setinin amacı modelden gelmediyse ya da doğrulanamayan sayı içeriyorsa Kaggle açıklamasından dürüst özet. */
+    fun fallbackPurpose(ds: KaggleLiveDataset): String {
+        val desc = ds.description.replace(Regex("\\s+"), " ").trim()
+        if (desc.isNotBlank()) {
+            val cut = desc.take(260).trimEnd()
+            return "Kaggle açıklamasına göre: \"$cut${if (desc.length > 260) "…" else ""}\""
+        }
+        val tags = ds.tags.take(5).joinToString(", ")
+        return if (tags.isNotBlank()) {
+            "Kaggle'da ayrı amaç açıklaması yok; başlık \"${ds.title}\", etiketler: $tags."
+        } else {
+            "Kaggle API'sinde bu veri setinin amacına dair açıklama yok."
+        }
     }
 
     fun normalizeVerdict(raw: String): String = buildString {
@@ -306,15 +446,6 @@ internal object KaggleGuideComposer {
             append("Satır sayısı: ${extractScaleNote(ds.description)} ")
             append("Bu bilgiler yalnızca canlı Kaggle metadata'sından alındı; satır sayısı, sütun veya skor uydurulmadı.")
         }.trim()
-    }
-
-    /** Yalnızca doğrulanmış benzer Kaggle çalışmaları varsa (canlı kernels listesi veya açıklamadaki gerçek bağlantılar) döndürür. */
-    fun similarApproachesNote(ds: KaggleLiveDataset): String = when {
-        ds.liveKernels.isNotEmpty() -> "Benzer yaklaşımlar: " + ds.liveKernels.take(3).joinToString("; ") {
-            "'${it.title}' (${it.ref}, ${it.totalVotes} oy)"
-        } + ". Bu doğrulanmış Kaggle notebook'larının çıktıları için ilgili ref'e bak; burada skor uydurulmadı."
-        ds.referencedKernelUrls.isNotEmpty() -> "Benzer yaklaşımlar: veri seti açıklamasında bağlanan ${ds.referencedKernelUrls.size} gerçek Kaggle projesi var: ${ds.referencedKernelUrls.take(2).joinToString(", ")}"
-        else -> ""
     }
 
     fun fallbackGoDeeper(ds: KaggleLiveDataset): String {
