@@ -4,6 +4,7 @@ import com.aslen.app.ai.KaggleGuideComposer
 import com.aslen.app.ai.KaggleGuideFields
 import com.aslen.app.data.KaggleEndpointStatus
 import com.aslen.app.data.KaggleLiveDataset
+import com.aslen.app.data.KaggleLiveKernel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -88,8 +89,19 @@ class KaggleGuideComposerTest {
         assertTrue(prompt.contains("Veri seti: (a)"))
         assertTrue(prompt.contains("Bu soru için al: (c)"))
         assertTrue(prompt.contains("Hedef: (d)"))
-        assertTrue(prompt.contains("Ne yapmalı: (e)"))
+        assertTrue(prompt.contains("Ne yapmalı: Önce ön işleme: (e1) Sonra uygunluk: (e2) Ardından: (e)"))
         assertTrue(prompt.contains("Sonuç ve geliştirme: (f) (g)"))
+        // Veri setinin genel özellikleri, ön işleme ve çoklu veri seti arama kuralları prompt'ta yer almalı.
+        assertTrue(prompt.contains("Veri setinin genel özellikleri şunlardır:"))
+        assertTrue(prompt.contains("Benzer yaklaşımlar:"))
+        assertTrue(prompt.contains("benzer çalışmalar doğrulanamadı"))
+        assertTrue(prompt.contains("satır sayısı API metadata'sında yok, indirince df.shape ile doğrula"))
+        assertTrue(prompt.contains("needMoreSearch"))
+        assertTrue(prompt.contains("ÇOKLU VERİ SETİ"))
+        assertTrue(prompt.contains("önce ön işleme"))
+        assertTrue(prompt.contains("\"preprocessing\""))
+        assertTrue(prompt.contains("\"suitability\""))
+        assertTrue(prompt.contains("\"needMoreSearch\""))
         // 5 zorunlu başlık JSON örneğinde de yer almalı.
         assertTrue(prompt.contains("\"datasetGeneral\""))
         assertTrue(prompt.contains("\"whatToTake\""))
@@ -143,11 +155,17 @@ class KaggleGuideComposerTest {
         )
         val guide = KaggleGuideComposer.compose(legacy, aloeDataset, question)
         assertEquals(5, guide.steps.size)
-        assertTrue(guide.steps[0].startsWith("Veri seti: Indian Medicinal Plant Disease Detection"))
+        assertTrue(guide.steps[0].startsWith("Veri seti: Veri setinin genel özellikleri şunlardır:"))
+        assertTrue(guide.steps[0].contains("Indian Medicinal Plant Disease Detection"))
         assertTrue(guide.steps[0].contains("Aloe Vera - Healthy, Rust, Basal Rot, Leaf Spot"))
+        assertTrue(guide.steps[0].contains("Temsil: görüntü (jpg)"))
+        assertTrue(guide.steps[0].contains("API metadata'sında yok"))
         assertTrue(guide.steps[1].startsWith("Bu soru için al: "))
         assertTrue(guide.steps[2].startsWith("Hedef: "))
-        assertTrue(guide.steps[3].startsWith("Ne yapmalı: "))
+        assertTrue(guide.steps[3].startsWith("Ne yapmalı: Önce ön işleme: "))
+        assertTrue(guide.steps[3].contains("Sonra uygunluk: "))
+        assertTrue(guide.steps[3].contains("Ardından: "))
+        assertTrue(guide.steps[3].contains("Tulsi/Diseased"))
         assertTrue(guide.steps[4].startsWith("Sonuç ve geliştirme: "))
         val joined = guide.steps.joinToString(" ") + " " + guide.expectedOutput
         assertFalse(joined.contains("ResNet"))
@@ -172,7 +190,8 @@ class KaggleGuideComposerTest {
             ref = "uom190346a/global-coffee-health-dataset",
             title = "Global Coffee Health Dataset",
             subtitle = "Synthetic coffee, sleep and health records",
-            files = listOf("synthetic_coffee_health_10000.csv")
+            files = listOf("synthetic_coffee_health_10000.csv"),
+            description = "Synthetic dataset with 10000 rows and columns Coffee_Intake, Caffeine_mg, Sleep_Hours, Sleep_Quality."
         )
         val guide = KaggleGuideComposer.compose(fields, coffee, "Kahve uykuyu bozar mı?")
         assertEquals(5, guide.steps.size)
@@ -229,6 +248,91 @@ class KaggleGuideComposerTest {
         assertTrue(summary.contains("Tulsi/Healthy/ — 2 dosya (jpg)"))
         assertTrue(summary.contains("kök dosyalar: README.md, labels.csv"))
         assertTrue(summary.contains("labels.csv sütunları: id, title, verdict"))
+        assertTrue(summary.contains("temsil: görüntü (jpg/jpeg), tablo (csv), metin/belge (md)"))
         assertEquals("", com.aslen.app.data.buildFileDigestSummary(emptyList()))
+    }
+
+    @Test
+    fun inventedRowOrColumnCountsAreReplacedByGroundedMetadata() {
+        val fields = KaggleGuideFields(
+            matchVerdict = "DOGRUDAN_YANITLAR",
+            datasetGeneral = "Veri setinin genel özellikleri şunlardır: 25.000 satır ve 14 sütun vardır; sütunlar age, bmi, outcome'dur.",
+            datasetFit = "Soruyla doğrudan örtüşüyor.",
+            whatToTake = "Aloe Vera klasörü.",
+            targetDefinition = "Aloe Vera sınıfı.",
+            preprocessing = "Aloe Vera klasörlerini etiket kabul et ve sınıf dengesini çıkar.",
+            suitability = "Yara izi bu veri setinde ölçülmüyor.",
+            whatElseToDo = "Veri seti dışı: klinik veri gerekir.",
+            expectedResult = "Yara karşılaştırması çıkmaz.",
+            howToImprove = "Sınıf dengesini incele."
+        )
+        assertTrue(KaggleGuideComposer.hasUngroundedCounts(fields.datasetGeneral, aloeDataset))
+        val guide = KaggleGuideComposer.compose(fields, aloeDataset, question)
+        assertTrue(guide.steps[0].startsWith("Veri seti: Veri setinin genel özellikleri şunlardır:"))
+        assertFalse(guide.steps[0].contains("25.000"))
+        assertFalse(guide.steps[0].contains("14 sütun"))
+        assertTrue(guide.steps[0].contains("Aloe Vera - Healthy, Rust, Basal Rot, Leaf Spot"))
+        // Prompt'taki sıra: önce ön işleme, sonra uygunluk, ardından kalan adımlar.
+        assertTrue(guide.steps[3].contains("Önce ön işleme: Aloe Vera klasörlerini etiket kabul et"))
+        assertTrue(guide.steps[3].contains("Sonra uygunluk: Yara izi bu veri setinde ölçülmüyor"))
+        assertTrue(guide.steps[3].contains("Ardından: Veri seti dışı: klinik veri gerekir."))
+        val order = listOf("Önce ön işleme", "Sonra uygunluk", "Ardından").map { guide.steps[3].indexOf(it) }
+        assertTrue(order == order.sorted() && order.all { it >= 0 })
+    }
+
+    @Test
+    fun groundedScaleNoteAndRepresentationAreDescribedFromMetadata() {
+        val withScale = aloeDataset.copy(
+            description = "A dataset of 1500 images of leaves from Tulsi, Neem and Aloe Vera."
+        )
+        assertTrue(KaggleGuideComposer.extractScaleNote(withScale.description).contains("1500 images"))
+        assertTrue(KaggleGuideComposer.extractScaleNote(aloeDescription).contains("metadata'sında yok"))
+        // Gerçek sayı metadata'da geçtiği için ceza uygulanmamalı.
+        assertFalse(KaggleGuideComposer.hasUngroundedCounts("Veri setinin genel özellikleri şunlardır: 1500 görüntü, Aloe Vera sınıfları Healthy ve Rust.", withScale))
+        val general = KaggleGuideComposer.fallbackGeneral(aloeDataset)
+        assertTrue(general.startsWith("Veri setinin genel özellikleri şunlardır: Indian Medicinal Plant Disease Detection"))
+        assertTrue(general.contains("Temsil: görüntü (jpg)"))
+        assertTrue(general.contains("Listelenen dosya sayısı: 40"))
+        assertTrue(general.contains("Satır sayısı: API metadata'sında yok"))
+        assertTrue(general.contains("Aloe Vera - Healthy, Rust, Basal Rot, Leaf Spot"))
+    }
+
+    @Test
+    fun similarApproachesOnlyComeFromVerifiedKernelsOrDescriptionLinks() {
+        // Doğrulanmış notebook/proje yoksa hiçbir "benzer çalışma" adı uydurulmadan eklenmez.
+        assertTrue(KaggleGuideComposer.similarApproachesNote(aloeDataset).isBlank())
+        val fields = KaggleGuideFields(
+            matchVerdict = "DOGRUDAN_YANITLAR",
+            datasetGeneral = "Veri setinin genel özellikleri şunlardır: Aloe Vera sınıfları Healthy, Rust, Basal Rot, Leaf Spot; temsil görüntü.",
+            datasetFit = "Yara izi sorusuyla doğrudan örtüşmüyor.",
+            whatToTake = "Aloe Vera klasörü.",
+            targetDefinition = "Aloe Vera sınıfı.",
+            preprocessing = "Aloe Vera klasörlerini etiket kabul et.",
+            suitability = "Yara izi ölçülmüyor.",
+            whatElseToDo = "Yaprak hastalığı sınıflandırıcısı kur.",
+            expectedResult = "Yaprak hastalığı karışıklık matrisi elde edilir.",
+            howToImprove = "Sınıf dengesini incele."
+        )
+        val withoutKernels = KaggleGuideComposer.compose(fields, aloeDataset, question)
+        assertFalse(withoutKernels.steps[4].contains("Benzer yaklaşımlar"))
+        assertFalse(withoutKernels.expectedOutput.contains("Benzer yaklaşımlar"))
+
+        val withKernel = aloeDataset.copy(
+            liveKernels = listOf(
+                KaggleLiveKernel(
+                    ref = "someone/aloe-leaf-baseline",
+                    title = "Aloe Leaf Disease Baseline",
+                    author = "someone",
+                    url = "https://www.kaggle.com/code/someone/aloe-leaf-baseline",
+                    totalVotes = 14
+                )
+            )
+        )
+        val note = KaggleGuideComposer.similarApproachesNote(withKernel)
+        assertTrue(note.contains("Aloe Leaf Disease Baseline"))
+        assertTrue(note.contains("someone/aloe-leaf-baseline"))
+        val withK = KaggleGuideComposer.compose(fields, withKernel, question)
+        assertTrue(withK.steps[4].contains("Benzer yaklaşımlar: 'Aloe Leaf Disease Baseline'"))
+        assertTrue(withK.expectedOutput.contains("Benzer yaklaşımlar:"))
     }
 }

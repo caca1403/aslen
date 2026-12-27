@@ -70,6 +70,8 @@ private data class GeminiKaggleSelectionItem(
     val datasetFit: String = "",
     val whatToTake: String = "",
     val targetDefinition: String = "",
+    val preprocessing: String = "",
+    val suitability: String = "",
     val whatElseToDo: String = "",
     val expectedResult: String = "",
     val howToImprove: String = "",
@@ -106,6 +108,7 @@ private data class GeminiKaggleSelectionPayload(
     val whatElseSummary: String = "",
     val approachSummary: String = "",
     val bestModelsSummary: String = "",
+    val needMoreSearch: List<String> = emptyList(),
     val roadmap: List<GeminiKaggleRoadmapStep> = emptyList(),
     val selections: List<GeminiKaggleSelectionItem> = emptyList()
 )
@@ -286,6 +289,7 @@ class GeminiFlashClient {
                 if (enrichedCandidates.isNotEmpty()) {
                     onProgress(3, "4/4 · AI veri bilimi rehberini ve en uygun veri setlerini hazırlıyor…")
                     selectAndBuildKaggleInsight(
+                        kaggleEngine = kaggleEngine,
                         workerUrl = effectiveWorker,
                         apiKey = effectiveKey,
                         preferredModel = usedModel,
@@ -408,6 +412,7 @@ class GeminiFlashClient {
         }
         try {
             selectAndBuildKaggleInsight(
+                kaggleEngine = kaggleEngine,
                 workerUrl = effectiveWorker,
                 apiKey = effectiveKey,
                 preferredModel = effectiveModel,
@@ -434,6 +439,7 @@ class GeminiFlashClient {
     }
 
     private suspend fun selectAndBuildKaggleInsight(
+        kaggleEngine: KaggleReferenceEngine,
         workerUrl: String,
         apiKey: String,
         preferredModel: String,
@@ -446,27 +452,25 @@ class GeminiFlashClient {
         searchQueries: List<String>,
         candidates: List<KaggleLiveDataset>
     ): KaggleInsight {
-        val candidateMap = candidates.associateBy { it.ref.lowercase(Locale.ROOT) }
-        val catalogText = candidates.mapIndexed { idx, ds ->
-            KaggleGuideComposer.buildCatalogEntry(idx, ds)
-        }.joinToString("\n")
-
         val questionsBlock = questions.mapIndexed { idx, q ->
             "Soru ${idx + 1}: ${q.question}"
         }.joinToString("\n")
+        val deepScience = profile == UserProfile.DEEP_SCIENCE
 
-        val prompt = KaggleGuideComposer.buildSelectionPrompt(
-            title = title,
-            domain = domain,
-            query = query,
-            visionLabels = vision.labels,
-            ocrText = vision.ocrText,
-            questionsBlock = questionsBlock,
-            deepScience = profile == UserProfile.DEEP_SCIENCE,
-            catalogText = catalogText
-        )
-
-        val selectionResult = try {
+        suspend fun requestSelection(list: List<KaggleLiveDataset>): Result<GeminiKaggleSelectionPayload?> {
+            val catalogText = list.mapIndexed { idx, ds ->
+                KaggleGuideComposer.buildCatalogEntry(idx, ds)
+            }.joinToString("\n")
+            val prompt = KaggleGuideComposer.buildSelectionPrompt(
+                title = title,
+                domain = domain,
+                query = query,
+                visionLabels = vision.labels,
+                ocrText = vision.ocrText,
+                questionsBlock = questionsBlock,
+                deepScience = deepScience,
+                catalogText = catalogText
+            )
             val (text, _, _) = callGeminiWithFallback(
                 workerUrl = workerUrl,
                 apiKey = apiKey,
@@ -474,27 +478,72 @@ class GeminiFlashClient {
                 prompt = prompt,
                 bitmaps = emptyList()
             )
-            Result.success(extractSelection(text))
+            return Result.success(extractSelection(text))
+        }
+
+        var pool = candidates
+        var selectionResult = try {
+            requestSelection(pool)
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
             Log.w(TAG, "Gemini live Kaggle selection failed (${describeError(t)})")
             Result.failure(t)
         }
+        var selectedPayload = selectionResult.getOrNull()
 
-        val selectedPayload = selectionResult.getOrNull()
+        // Çoklu veri seti: adaylar soruyu doğrudan yanıtlamıyorsa modelin istediği sorgularla Kaggle'da
+        // ikinci bir canlı arama yapılır, yeni adaylar zenginleştirilir ve seçim en geniş havuzda tekrarlanır.
+        if (selectedPayload != null && selectedPayload.needMoreSearch.isNotEmpty()) {
+            val extraQueries = (selectedPayload.needMoreSearch + searchQueries)
+                .map { it.trim().replace(Regex("\\s+"), " ").take(64) }
+                .filter { it.length >= 3 }
+                .distinctBy { it.lowercase(Locale.ROOT) }
+                .take(6)
+            val knownRefs = pool.map { it.ref.lowercase(Locale.ROOT) }.toSet()
+            val fresh = runCatching {
+                kaggleEngine.discoverLiveDatasets(searchQueries = extraQueries, maxResults = 12)
+            }.getOrDefault(emptyList()).filter { it.ref.lowercase(Locale.ROOT) !in knownRefs }
+            if (fresh.isNotEmpty()) {
+                val enrichedFresh = kaggleEngine.enrichCandidates(
+                    candidates = fresh.take(6),
+                    maxToEnrich = 6,
+                    includeKernels = false
+                )
+                val merged = (pool + enrichedFresh).distinctBy { it.ref.lowercase(Locale.ROOT) }.take(22)
+                if (merged.size > pool.size) {
+                    val retry = try {
+                        requestSelection(merged)
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (t: Throwable) {
+                        Log.w(TAG, "Gemini Kaggle selection retry failed (${describeError(t)})")
+                        Result.failure(t)
+                    }
+                    val secondPayload = retry.getOrNull()
+                    if (secondPayload != null) {
+                        pool = merged
+                        selectionResult = retry
+                        selectedPayload = secondPayload
+                    }
+                }
+            }
+        }
+
         if (selectedPayload == null) {
             val errNote = selectionResult.exceptionOrNull()?.let { classifyApiError(it).userDetail }
-            return buildLiveOnlyInsight(domain, searchQueries, candidates, questions, selectionErrorNote = errNote)
+            return buildLiveOnlyInsight(domain, searchQueries, pool, questions, selectionErrorNote = errNote)
         }
+        val payload = selectedPayload
+        val candidateMap = pool.associateBy { it.ref.lowercase(Locale.ROOT) }
 
         val defaultAngles = listOf("01 · MEKANİZMA", "02 · ETKİ & PRATİK", "03 · VERİ & MODEL")
         val resolvedSelectionMeta = mutableListOf<Triple<String, String, QuestionKaggleLink>>()
-        val resolvedLinks = selectedPayload.selections
+        val resolvedLinks = payload.selections
             .take(3)
             .mapIndexedNotNull { idx, item ->
                 val live = candidateMap[KaggleReferenceEngine.normalizeSlug(item.ref).lowercase(Locale.ROOT)]
-                    ?: candidates.getOrNull(idx)
+                    ?: pool.getOrNull(idx)
                     ?: return@mapIndexedNotNull null
                 val angleIdx = item.angleIndex.coerceIn(0, 2)
                 val questionText = questions.getOrNull(idx)?.question.orEmpty()
@@ -510,6 +559,8 @@ class GeminiFlashClient {
                         datasetFit = item.datasetFit,
                         whatToTake = item.whatToTake,
                         targetDefinition = item.targetDefinition,
+                        preprocessing = item.preprocessing,
+                        suitability = item.suitability,
                         whatElseToDo = item.whatElseToDo,
                         expectedResult = item.expectedResult,
                         howToImprove = item.howToImprove,
@@ -529,10 +580,10 @@ class GeminiFlashClient {
                 }.joinToString("\n\n").ifBlank { item.projectNarrative }
                 val structuredNarrative = buildStructuredNarrative(
                     baseNarrative = narrativeLead,
-                    whatUsersDo = item.whatUsersDo.ifBlank { selectedPayload.whatUsersDoSummary },
-                    whatElse = item.whatElseCanBeDone.ifBlank { selectedPayload.whatElseSummary },
-                    howToApproach = item.howToApproach.ifBlank { selectedPayload.approachSummary },
-                    bestApproaches = item.bestApproaches.ifBlank { selectedPayload.bestModelsSummary },
+                    whatUsersDo = item.whatUsersDo.ifBlank { payload.whatUsersDoSummary },
+                    whatElse = item.whatElseCanBeDone.ifBlank { payload.whatElseSummary },
+                    howToApproach = item.howToApproach.ifBlank { payload.approachSummary },
+                    bestApproaches = item.bestApproaches.ifBlank { payload.bestModelsSummary },
                     goDeeperAdvice = goDeeperLine,
                     live = live
                 )
@@ -540,7 +591,7 @@ class GeminiFlashClient {
                 val defaultModelForAngle = defaultModelForAngle(idx)
                 val defaultMetricForAngle = defaultMetricForAngle(idx)
                 val resolvedTask = item.taskType.trim().ifBlank { defaultTaskTypeForAngle(idx) }
-                val resolvedTarget = item.targetVariable.trim().ifBlank { selectedPayload.metricName.ifBlank { "target" } }
+                val resolvedTarget = item.targetVariable.trim().ifBlank { payload.metricName.ifBlank { "target" } }
                 val link = QuestionKaggleLink(
                     angleLabel = item.angleLabel.trim().ifBlank { defaultAngles.getOrElse(angleIdx) { defaultAngles[idx] } },
                     datasetTitle = live.title,
@@ -572,14 +623,14 @@ class GeminiFlashClient {
         val finalLinks = if (resolvedLinks.isNotEmpty()) {
             resolvedLinks
         } else {
-            buildLiveOnlyInsight(domain, searchQueries, candidates, questions).questionDatasets
+            buildLiveOnlyInsight(domain, searchQueries, pool, questions).questionDatasets
         }
 
-        val primaryLive = candidateMap[KaggleReferenceEngine.normalizeSlug(selectedPayload.primaryRef).lowercase(Locale.ROOT)]
+        val primaryLive = candidateMap[KaggleReferenceEngine.normalizeSlug(payload.primaryRef).lowercase(Locale.ROOT)]
             ?: candidateMap[finalLinks.firstOrNull()?.datasetSlug?.lowercase(Locale.ROOT)]
-            ?: candidates.first()
+            ?: pool.first()
 
-        val roadmapSteps = selectedPayload.roadmap
+        val roadmapSteps = payload.roadmap
             .map {
                 DataScienceStep(
                     phase = it.phase.trim(),
@@ -600,7 +651,7 @@ class GeminiFlashClient {
                 question = q?.question?.ifBlank { "${link.angleLabel} · ${link.datasetTitle}" }
                     ?: "${link.angleLabel} · ${link.datasetTitle}",
                 taskType = meta?.first ?: defaultTaskTypeForAngle(idx),
-                target = meta?.second ?: selectedPayload.metricName.ifBlank { "target" },
+                target = meta?.second ?: payload.metricName.ifBlank { "target" },
                 features = link.keyColumns,
                 suggestedModel = link.suggestedModel,
                 evaluationMetric = link.evaluationMetric
@@ -609,10 +660,10 @@ class GeminiFlashClient {
 
         val overviewText = buildEnrichedOverview(
             primary = primaryLive,
-            aiSummary = selectedPayload.interpretation
+            aiSummary = payload.interpretation
         )
         val interpretationWithKernelStatus = buildInterpretationWithKernelNote(
-            base = selectedPayload.interpretation.trim().ifBlank { primaryLive.subtitle },
+            base = payload.interpretation.trim().ifBlank { primaryLive.subtitle },
             primary = primaryLive
         )
 
@@ -621,10 +672,10 @@ class GeminiFlashClient {
             domain = domain,
             slug = primaryLive.ref,
             url = primaryLive.url,
-            metricName = selectedPayload.metricName.trim().ifBlank { primaryLive.title },
+            metricName = payload.metricName.trim().ifBlank { primaryLive.title },
             interpretation = interpretationWithKernelStatus,
             mlCards = mlCards,
-            projectTitle = selectedPayload.projectTitle.trim().ifBlank { "$domain — Kaggle Projesi" },
+            projectTitle = payload.projectTitle.trim().ifBlank { "$domain — Kaggle Projesi" },
             projectRoadmap = roadmapSteps,
             kaggleQueries = buildRealKaggleQueryExamples(primaryLive, finalLinks),
             datasetOverview = overviewText,

@@ -125,8 +125,32 @@ internal fun buildFileDigestSummary(files: List<String>, columnsByFile: Map<Stri
     columnsByFile.entries.take(3).forEach { (fileName, cols) ->
         parts.add("$fileName sütunları: ${cols.joinToString(", ")}")
     }
+    // Temsil türü: model "her satırda şu sütunlar / şu görüntüler" derken gerçek dosya uzantılarına dayansın.
+    val representations = describeRepresentations(files)
+    if (representations.isNotBlank()) {
+        parts.add("temsil: $representations")
+    }
     return parts.joinToString(" | ").take(1200)
 }
+
+/** Dosya uzantılarından gerçek temsil türlerini (görüntü / tablo / metin) çıkarır. */
+internal fun describeRepresentations(files: List<String>): String {
+    val allExts = files.mapNotNull { n ->
+        n.substringAfterLast('.', "").lowercase(Locale.ROOT).takeIf { it.isNotBlank() && it.length <= 5 }
+    }.distinct()
+    return buildList {
+        val images = allExts.filter { it in IMAGE_EXTENSIONS }
+        if (images.isNotEmpty()) add("görüntü (${images.joinToString("/")})")
+        val tables = allExts.filter { it in TABULAR_EXTENSIONS }
+        if (tables.isNotEmpty()) add("tablo (${tables.joinToString("/")})")
+        val texts = allExts.filter { it in TEXT_EXTENSIONS }
+        if (texts.isNotEmpty()) add("metin/belge (${texts.joinToString("/")})")
+    }.joinToString(", ")
+}
+
+private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "bmp", "gif", "tif", "tiff", "webp")
+private val TABULAR_EXTENSIONS = setOf("csv", "tsv", "xlsx", "xls", "parquet", "json", "jsonl")
+private val TEXT_EXTENSIONS = setOf("txt", "md", "pdf", "docx", "html")
 
 /**
  * Canlı Kaggle Veri Keşif & ZIP Dışa Aktarım Motoru.
