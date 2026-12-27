@@ -543,7 +543,7 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 isAnalyzing = true,
                 analyzeStepIndex = 0,
-                analyzeStepText = "1/4 · Resmin inceleniyor…",
+                analyzeStepText = if (bitmap != null) "1/4 · Fotoğraf inceleniyor…" else "1/4 · Sorun inceleniyor…",
                 currentBitmap = bitmap
             )
         }

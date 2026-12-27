@@ -146,6 +146,7 @@ object AslenStateJsonSerializer {
             put("domain", domain)
             put("inputQuery", result.inputQuery)
             put("profileUsed", result.profileUsed.name)
+            put("hasImage", result.vision.hasImage || imageDataUrl != null)
             putNullableString("imageDataUrl", imageDataUrl)
             put("summary", activeSummary)
             put("deepExplanation", deepExplanation)
@@ -319,11 +320,23 @@ object AslenStateJsonSerializer {
             "Önerilen Kaggle araştırma bağlantıları."
         }
 
+        val matchReason = buildString {
+            val overview = insight.interpretation.ifBlank { insight.datasetOverview }.trim()
+            if (overview.isNotBlank()) {
+                append(overview)
+            } else if (searchQueries.isNotEmpty()) {
+                append("Arama terimleri (${searchQueries.take(2).joinToString(", ")}) ile Kaggle API üzerinde en yüksek uyumluluk skoruna sahip veri seti eşleştirildi.")
+            } else {
+                append("Konu alanı (${insight.domain.ifBlank { "Genel Bilim" }}) üzerinden en yakın doğrulanmış Kaggle veri seti seçildi.")
+            }
+        }
+
         return buildJsonObject {
             put("domain", insight.domain)
             put("searchQueries", buildJsonArray { searchQueries.forEach { add(it) } })
             put("liveStatus", liveStatus)
             put("statusNote", statusNote)
+            put("matchReason", matchReason)
             put("datasets", buildJsonArray { datasetsList.forEach { add(it) } })
             put("datasetJourneys", buildJsonArray { datasetJourneys.forEach { add(it) } })
         }

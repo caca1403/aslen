@@ -1010,6 +1010,11 @@ class KaggleReferenceEngine(private val context: Context) {
         }
 
         private val TR_TO_EN_SEARCH_HINTS: List<Pair<String, String>> = listOf(
+            "sut icmek" to "milk nutrition sleep",
+            "gece sut" to "milk nutrition sleep",
+            "bardak sut" to "milk nutrition sleep",
+            "kafein" to "caffeine sleep",
+            "uykusuz" to "sleep disorder health",
             "zeytinyag" to "olive oil",
             "zeytin" to "olive oil",
             "espresso" to "espresso coffee",
