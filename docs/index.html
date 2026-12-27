@@ -1828,17 +1828,55 @@
       box-shadow: 0 0 10px rgba(124,196,232,0.68);
       pointer-events: none;
     }
-    .reveal {
-      opacity: 0;
-      transform: translateY(24px) scale(0.988);
-      transition:
-        opacity 0.68s cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0ms),
-        transform 0.68s cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0ms);
-      will-change: opacity, transform;
+    /* Scroll reveal: JS adds .reveal only to blocks still below the fold, then .reveal-done plays a one-shot entrance.
+       Keyframes use fill-mode "backwards" so after the entrance the element returns to its natural hover/transition transforms. */
+    @keyframes aslenRevealIn {
+      from { opacity: 0; transform: translateY(26px) scale(0.984); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
     }
+    @keyframes aslenRevealFade {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes aslenHeroRise {
+      from { opacity: 0; transform: translateY(24px) scale(0.985); }
+      to { opacity: 1; transform: none; }
+    }
+    .reveal { opacity: 0; }
     .reveal.reveal-done {
       opacity: 1;
-      transform: translateY(0) scale(1);
+      animation: aslenRevealIn 0.72s cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0ms) backwards;
+    }
+    .reveal.reveal-soft.reveal-done {
+      animation-name: aslenRevealFade;
+      animation-duration: 0.82s;
+    }
+    /* Hero entrance: staggered on first paint */
+    body.page-ready .hero-inner > * {
+      animation: aslenHeroRise 0.82s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    }
+    body.page-ready .hero-inner > *:nth-child(1) { animation-delay: 0.04s; }
+    body.page-ready .hero-inner > *:nth-child(2) { animation-delay: 0.12s; }
+    body.page-ready .hero-inner > *:nth-child(3) { animation-delay: 0.20s; }
+    body.page-ready .hero-inner > *:nth-child(4) { animation-delay: 0.28s; }
+    /* Mobile architecture layers: the active-layer panel and its four buttons cascade in after the stage arrives */
+    .layers-stage.reveal-done .layers-mobile-card {
+      animation: aslenRevealIn 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.14s backwards;
+    }
+    .layers-stage.reveal-done .lm-btn {
+      animation: aslenRevealIn 0.6s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    }
+    .layers-stage.reveal-done .lm-btn:nth-child(1) { animation-delay: 0.28s; }
+    .layers-stage.reveal-done .lm-btn:nth-child(2) { animation-delay: 0.36s; }
+    .layers-stage.reveal-done .lm-btn:nth-child(3) { animation-delay: 0.44s; }
+    .layers-stage.reveal-done .lm-btn:nth-child(4) { animation-delay: 0.52s; }
+    /* Touch screens: scroll-driven card spotlight and press feedback (desktop keeps its hover-only behaviour) */
+    @media (hover: none), (pointer: coarse), (max-width: 820px) {
+      .bento-card.in-view::before { opacity: 1; }
+      .bento-card.in-view { border-color: rgba(124, 196, 232, 0.34); }
+      .bento-card.tinted.in-view { border-color: rgba(200, 214, 203, 0.40); }
+      .dl-card.in-view { box-shadow: 0 18px 36px rgba(0, 0, 0, 0.34); }
+      .bento-card:active, .dl-card:active { transform: scale(0.985); }
     }
 
     /* Bento Features Grid — Interactive Visual Showcases */
@@ -3347,7 +3385,12 @@
       .layers-scroll-cue svg { animation: none !important; }
       .stage-fade, .tts-btn.playing .tts-waves i, .sc-scan-beam, .sc-flow-pulse, .spk-led.speaking, .flip-digit.flipping, .receipt-paper.feeding { animation: none !important; }
       .bento-card, .hero-app-tile, .deck-card, .dl-card, .reveal, .layer-callout, .iso-top { transition: none !important; }
-      .reveal { opacity: 1 !important; transform: none !important; }
+      .reveal, .reveal.reveal-done, body.page-ready .hero-inner > *,
+      .layers-stage.reveal-done .layers-mobile-card, .layers-stage.reveal-done .lm-btn {
+        animation: none !important;
+        opacity: 1 !important;
+        transform: none !important;
+      }
     }
   </style>
 </head>
@@ -5920,6 +5963,28 @@
         });
       }
 
+      let revealSweep = null;
+      const bentoCards = Array.from(document.querySelectorAll('.bento-card'));
+      const dlCards = Array.from(document.querySelectorAll('.dl-card'));
+      function updateCardSpotlights() {
+        if (reducedMotion) return;
+        const vh = window.innerHeight;
+        bentoCards.forEach(card => {
+          const r = card.getBoundingClientRect();
+          const visible = r.bottom > 0 && r.top < vh;
+          card.classList.toggle('in-view', visible);
+          if (!visible) return;
+          // As the card travels up the screen the glow slides diagonally across it.
+          const p = Math.max(0, Math.min(1, (vh - r.top) / (vh + r.height)));
+          card.style.setProperty('--mx', (20 + p * 60).toFixed(1) + '%');
+          card.style.setProperty('--my', (16 + p * 50).toFixed(1) + '%');
+        });
+        dlCards.forEach(card => {
+          const r = card.getBoundingClientRect();
+          card.classList.toggle('in-view', r.bottom > 0 && r.top < vh);
+        });
+      }
+
       let scrollTicking = false;
       function updateScrollEffects() {
         scrollTicking = false;
@@ -5949,6 +6014,8 @@
             labBandEl.style.transform = `scale(${sc.toFixed(4)})`;
           }
         }
+        updateCardSpotlights();
+        if (revealSweep) revealSweep();
       }
       const onScroll = () => {
         if (!scrollTicking) {
@@ -5958,33 +6025,59 @@
       };
       window.addEventListener('scroll', onScroll, { passive: true });
       updateScrollEffects();
+      document.body.classList.add('page-ready');
 
-      /* IntersectionObserver Stagger Reveal (never traps content hidden) */
-      const revealTargets = document.querySelectorAll('.sec-head, .hw-deck, .hw-console, .bento-card, #karsilastir, .teams-section > *, .pricing-card, .faq-item, .dl-card, .install-step');
-      revealTargets.forEach((el, idx) => {
-        if (!reducedMotion) {
-          el.classList.add('reveal');
-          el.style.setProperty('--d', ((idx % 4) * 55) + 'ms');
-        }
-      });
-      if (!reducedMotion && 'IntersectionObserver' in window) {
-        const io = new IntersectionObserver(entries => {
-          entries.forEach(entry => {
-            if (entry.isIntersecting) {
-              entry.target.classList.add('reveal-done');
-              io.unobserve(entry.target);
-            }
-          });
-        }, { threshold: 0.08, rootMargin: '0px 0px -36px 0px' });
+      /* Scroll-triggered Stagger Reveal: every block enters as the reader reaches it (mobile and desktop).
+         No global timer: blocks below the fold stay hidden until they are actually scrolled into view. */
+      const revealTargets = Array.from(document.querySelectorAll([
+        '.preview-outer', '.layers-stage', '.sec-head', '.hw-deck', '.hw-console',
+        '.lab-band', '.lab-band .editorial-split > *',
+        '.bento-card',
+        '#karsilastir .editorial-split', '#karsilastir .cmp-table-wrap', '#karsilastir .cmp-footnote',
+        '.pricing-card', '.teams-section > *', '.faq-aside', '.faq-item',
+        '.dl-card', '.inst-step', '.post-cta-inner', '.site-footer .footer-inner'
+      ].join(', ')));
+      const revealOne = el => {
+        if (el.classList.contains('reveal-done')) return;
+        el.classList.add('reveal-done');
+      };
+      if (!reducedMotion) {
         revealTargets.forEach(el => {
-          const rect = el.getBoundingClientRect();
-          if (rect.top < window.innerHeight * 0.96) el.classList.add('reveal-done');
-          else io.observe(el);
+          const siblings = el.parentElement ? Array.from(el.parentElement.children).filter(c => revealTargets.includes(c)) : [];
+          const i = Math.max(0, siblings.indexOf(el));
+          el.style.setProperty('--d', Math.min(i, 5) * 70 + 'ms');
+          el.classList.add('reveal');
+          if (el.matches('.lab-band')) el.classList.add('reveal-soft');
         });
-        // Safety fallback: ensure nothing stays hidden after 1.8s even on edge scroll states
-        setTimeout(() => revealTargets.forEach(el => el.classList.add('reveal-done')), 1800);
-      } else {
-        revealTargets.forEach(el => el.classList.add('reveal-done'));
+        // Blocks already inside the first screen reveal immediately; the rest wait for the reader to scroll.
+        const revealIfReached = () => {
+          const limit = window.innerHeight * 0.93;
+          revealTargets.forEach(el => {
+            if (el.classList.contains('reveal-done')) return;
+            const r = el.getBoundingClientRect();
+            if (r.top < limit && r.bottom > 0) revealOne(el);
+          });
+        };
+        if ('IntersectionObserver' in window) {
+          const io = new IntersectionObserver(entries => {
+            entries.forEach(entry => {
+              if (entry.isIntersecting) {
+                revealOne(entry.target);
+                io.unobserve(entry.target);
+              }
+            });
+          }, { threshold: 0.01, rootMargin: '0px 0px -7% 0px' });
+          revealTargets.forEach(el => {
+            const r = el.getBoundingClientRect();
+            if (r.top < window.innerHeight * 0.93 && r.bottom > 0) revealOne(el);
+            else io.observe(el);
+          });
+          // Fail-safe for throttled observers: runs inside the rAF scroll handler and only reveals what has reached the screen.
+          revealSweep = revealIfReached;
+        } else {
+          revealSweep = revealIfReached;
+          revealIfReached();
+        }
       }
 
       /* Optical Light Beam Canvas */
