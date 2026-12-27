@@ -78,6 +78,7 @@ private data class GeminiKaggleSelectionItem(
     val expectedResult: String = "",
     val howToImprove: String = "",
     val approachNotes: String = "",
+    val practicalTips: String = "",
     val whyThisDataset: String = "",
     val whatUsersDo: String = "",
     val whatElseCanBeDone: String = "",
@@ -575,6 +576,7 @@ class GeminiFlashClient {
                         expectedResult = item.expectedResult,
                         howToImprove = item.howToImprove,
                         approachNotes = item.approachNotes,
+                        practicalTips = item.practicalTips,
                         columnDescriptions = item.columnDescriptions,
                         rawSteps = item.stepByStepGuide.map { it.trim() }.filter { it.isNotBlank() }
                     ),
@@ -1488,7 +1490,7 @@ class GeminiFlashClient {
             """.trimIndent()
             UserProfile.QUICK_20S -> """
                 PROFİL DİLİ — HIZLI ÖZET:
-                - Önce doğrudan net cevap, ardından uygulanabilir 3 kısa adım ver.
+                - Önce doğrudan net cevap, ardından uygulanabilir 3 adım ver; her adım ne yapılacağını ve nasıl yapılacağını kısaca anlatsın.
             """.trimIndent()
             UserProfile.DEEP_SCIENCE -> """
                 PROFİL DİLİ — DERİN BİLİM:
@@ -1531,7 +1533,7 @@ class GeminiFlashClient {
           ],
           "solution": {
             "urgency": "Düşük | Normal | Dikkat",
-            "steps": ["1. somut adım", "2. somut adım", "3. somut adım"],
+            "steps": ["1. somut adım: ne yapılacak + nasıl yapılacak/pratik ipucu (1-2 kısa cümle)", "2. somut adım: ne + nasıl (1-2 kısa cümle)", "3. somut adım: ne + nasıl (1-2 kısa cümle)"],
             "avoidMistake": "En yaygın hata"
           },
           "mythCheck": {
@@ -1550,6 +1552,7 @@ class GeminiFlashClient {
           "kaggleCandidateSlugs": ["gerçekten bildiğin ve varlığından emin olduğun varsa 1-3 sahip/veri-seti slug'ı; emin değilsen boş bırak"]
         }
         - "questions" dizisinde birbirinden farklı 3 açıdan tam 3 özgün soru üret.
+        - "solution.steps": Tam 3 adım; her adım "1. ...", "2. ...", "3. ..." diye numaralı olsun ve 1-2 kısa cümleyle hem ne yapılacağını hem nasıl yapılacağını/pratik ipucunu söylesin. Tek kelimelik veya muğlak ("kontrol et", "dikkat et") adım yazma.
         - "kaggleSearchQueries" alanına sabit bir listeye bağlı kalmadan konunun GERÇEK Kaggle karşılığını bulacak 3-4 net İngilizce arama sorgusu yaz (tüm Kaggle kataloğunda canlı aranacak!).
         - Sorgular yalnızca ana malzeme/nesneyi değil sorunun asıl sonucunu da içersin (örnek: sadece "aloe vera" değil, "aloe vera wound healing"); böylece aynı kelimenin geçtiği alakasız veri setlerine düşülmez. Yine de doğrudan uygun veri seti yoksa katalogdan zorlama eşleşme seçme.
         """.trimIndent()

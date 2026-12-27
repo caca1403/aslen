@@ -944,6 +944,16 @@
       pointer-events: none;
       user-select: none;
     }
+    /* Wikimedia/Wikipedia'dan gelen gerçek konu fotoğrafı: yumuşak kenarlı, hafif doygun ve vitrin içinde */
+    .topic-3d-render.web-photo {
+      mix-blend-mode: normal;
+      filter: saturate(1.07) contrast(1.05) drop-shadow(0 18px 26px rgba(0, 0, 0, 0.62));
+      animation: webPhotoReveal 0.55s var(--ease-spring) both;
+    }
+    @keyframes webPhotoReveal {
+      0% { opacity: 0; transform: scale(0.9) rotate(-2deg); filter: saturate(0.75) brightness(0.8); }
+      100% { opacity: 1; transform: scale(1) rotate(0deg); filter: saturate(1.07) contrast(1.05) drop-shadow(0 18px 26px rgba(0, 0, 0, 0.62)); }
+    }
     .kaggle-model-slot {
       display: flex; flex-direction: column; align-items: center; gap: 6px; flex-shrink: 0;
       min-width: 118px;
@@ -3247,7 +3257,7 @@
       const meta = getTopicSceneMeta(key);
       const validCustom = typeof customSrc === 'string' && /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(customSrc);
       if (validCustom) {
-        return `<img class="topic-3d-render${extraClass ? ' ' + extraClass : ''}" src="${customSrc}" width="${s}" height="${s}" style="width:${s}px; height:${s}px; object-fit:cover;" alt="Konu görseli" decoding="async">`;
+        return `<img class="topic-3d-render web-photo${extraClass ? ' ' + extraClass : ''}" src="${customSrc}" width="${s}" height="${s}" style="width:${s}px; height:${s}px; object-fit:cover;" alt="Konu fotoğrafı" decoding="async">`;
       }
       const src = ASSETS[meta.srcKey] || ASSETS.modelDataPrism;
       const isTransparentPng = meta.srcKey === 'modelCamera' || meta.srcKey === 'modelMagnifier' || meta.srcKey === 'modelMicroscope';
@@ -4342,7 +4352,7 @@
     let nativeApiKeyTestText = '';
     // WebView tarafında yakalanan biçim hatasının kendi açıklayıcı mesajı (yerel, native'e gitmez).
     let localApiKeyMessage = '';
-    let nativeVersionName = '2.3.7';
+    let nativeVersionName = '2.3.8';
     let nativeUpdate = { status: 'IDLE', currentVersion: '', latestVersion: '', notes: '', releaseUrl: '', progress: 0, message: '', apkSize: 0, checkedAt: 0 };
     let lastOnboardingShownFlag = null;
 
@@ -4509,6 +4519,26 @@
       return String(n);
     }
 
+    function stepHintForTitle(title, idx) {
+      const t = String(title || '').toLowerCase();
+      if (t.startsWith('veri seti')) {
+        return { output: 'Veri setinin özeti: satır/örnek sayısı, sütun veya sınıf adları', check: 'Satır sayısını df.shape ya da klasör sayımıyla doğrula' };
+      }
+      if (t.startsWith('bu soru için al')) {
+        return { output: 'Bu soru için seçilen gerçek dosya, klasör veya sütun listesi', check: 'Seçilen adların veri setinde birebir var olduğunu kontrol et' };
+      }
+      if (t.startsWith('hedef')) {
+        return { output: 'Tahmin edilecek hedef değişken veya sınıfın net tanımı', check: 'Hedef sınıfların dağılımına bak (value_counts veya klasör sayımı)' };
+      }
+      if (t.startsWith('ne yapmal')) {
+        return { output: 'Temizlenmiş veri, eğitim/doğrulama ayrımı ve temel model sonuçları', check: 'Sızıntı, bozuk dosya, eksik değer ve sınıf dengesizliğini kontrol et' };
+      }
+      if (t.startsWith('sonuç')) {
+        return { output: 'Karışıklık matrisi, temel dağılım ve hata analizi', check: 'Sonuçları ayrı bir doğrulama kümesinde yeniden test et' };
+      }
+      return { output: 'Doğrulanmış ara çıktı / özet', check: 'Aykırı değer ve sızıntı kontrolü' };
+    }
+
     function parseStepText(raw, idx) {
       const s = String(raw || '').trim();
       const colon = s.indexOf(':');
@@ -4519,14 +4549,20 @@
         detail = s.slice(colon + 1).trim();
       }
       const words = title.split(/\s+/).slice(0, 2).join(' ');
+      const hint = stepHintForTitle(title, idx);
       return {
         phase: 'ADIM 0' + (idx + 1),
         short: words || ('Adım ' + (idx + 1)),
         title: title,
         detail: detail || s,
-        output: 'Doğrulanmış ara çıktı / özet',
-        check: 'Aykırı değer ve sızıntı kontrolü'
+        output: hint.output,
+        check: hint.check
       };
+    }
+
+    function formatSuggestionLines(raw, fallback) {
+      const txt = String(raw == null ? '' : raw).trim() || fallback;
+      return esc(txt).replace(/\r/g, '').replace(/\n+/g, '<br>');
     }
 
     function mapNativeResultToSample(r) {
@@ -4609,7 +4645,7 @@
           primaryModel: j.suggestedModel || 'Gradient Boosting / CNN',
           metric: j.evaluationMetric || 'F1 / RMSE',
           split: '—',
-          steps: rawSteps.slice(0, 5).map((raw, sidx) => Object.assign(parseStepText(raw, sidx), { output: '', check: '' })),
+          steps: rawSteps.slice(0, 5).map((raw, sidx) => parseStepText(raw, sidx)),
           goDeeper: [
             {
               key: 'data',
@@ -4646,9 +4682,9 @@
             },
             {
               key: 'next',
-              label: 'Sonraki Adım',
-              text: j.nextStepSuggestion || 'Sonuçları küçük bir doğrulama kümesinde yeniden test ederek hata dağılımını incele.',
-              meta: 'İleri araştırma notu'
+              label: 'Öneriler',
+              text: formatSuggestionLines(j.nextStepSuggestion, 'Sonuçları küçük bir doğrulama kümesinde yeniden test ederek hata dağılımını incele.'),
+              meta: 'Günlük, orta ve ileri düzey öneriler'
             }
           ]
         };

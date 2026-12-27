@@ -26,6 +26,7 @@ internal data class KaggleGuideFields(
     val approachNotes: String = "",
     val keyColumns: List<String> = emptyList(),
     val columnDescriptions: List<KaggleColumnNote> = emptyList(),
+    val practicalTips: String = "",
     val rawSteps: List<String> = emptyList()
 )
 
@@ -110,9 +111,9 @@ internal object KaggleGuideComposer {
         catalogText: String
     ): String {
         val depthDirective = if (deepScience) {
-            "DERİN BİLİM MODU: Veri bilimi rehberini teknik ama anlaşılır biçimde zengin tut (özellik mühendisliği, validasyon stratejisi, sınıf dengesizliği/veri sızıntısı uyarısı dahil)."
+            "DERİN BİLİM MODU: Veri bilimi rehberini teknik ama anlaşılır biçimde zengin tut (özellik mühendisliği, validasyon stratejisi, sınıf dengesizliği/veri sızıntısı uyarısı dahil). Adımlar dahil her bölüm ne yapılacağını, nasıl yapılacağını ve sonunda ne elde edileceğini anlatsın."
         } else {
-            "HIZLI ÖZET MODU: Her rehber bölümünü 1-2 net, doğrudan uygulanabilir cümleyle öz ve pratik tut."
+            "HIZLI ÖZET MODU: Her rehber bölümünü öz ve pratik tut; yine de adımlar en az 2 kısa cümleyle ne yapılacağını ve nasıl yapılacağını anlatsın."
         }
         return """
             Sen Aslen'in veri bilimi uzmanısın. Aşağıda Kaggle canlı API'sinden AZ ÖNCE çekilmiş, GERÇEK ve varlığı doğrulanmış aday veri setleri; açıklamaları, dosya özetleri ve etiketleri var. Bu metinlerde YAZMAYAN hiçbir dosya, klasör, sütun, sınıf, ölçüm, kayıt sayısı veya skoru bilmiyorsun; UYDURMA. Kullanıcının sorusu tek bir veri setine bağlı değildir: adaylar arasından soruyu GERÇEKTEN yanıtlayanı seç; hiçbiri yanıtlamıyorsa uydurma, needMoreSearch ile daha uygununu arat.
@@ -151,14 +152,16 @@ internal object KaggleGuideComposer {
                (g) howToImprove: Bu veri setiyle nasıl geliştirilir? Yalnızca mevcut veri setiyle yapılabilecek somut sonraki deney (örnek: sınıf dengesi, hata analizi, farklı bölme, karışıklık matrisi incelemesi).
             6. stepByStepGuide: 5 adım; TAM OLARAK şu başlıklarla ve her adım "Başlık: detay" biçiminde:
                ["Veri seti: (a)", "Bu soru için al: (c)", "Hedef: (d)", "Ne yapmalı: Önce ön işleme: (e1) Sonra uygunluk: (e2) Ardından: (e)", "Sonuç ve geliştirme: (f) (g)"]
-            7. goDeeperAdvice: "Bu sorunun üstüne gitmek istersen ..." diye başlasın; bu veri setiyle yapılabilecek somut bir sonraki deneyi anlatsın. Veri setinde olmayan veri toplama/ölçüm önermesin.
+               Her adımın detayı 2-4 net cümle olsun: (i) ne yapılacak, (ii) nasıl ve nereye bakılacak (gerçek dosya/klasör/sınıf/sütun adıyla), (iii) sonunda ne elde edilir veya nelere dikkat edilir. Tek cümlelik yüzeysel geçiştirme ve kalıp laf yazma.
+            7. goDeeperAdvice: "Bu sorunun üstüne gitmek istersen ..." diye başlasın; bu veri setiyle yapılabilecek 2-3 somut öneri sıralasın. Önerilerin en az biri günlük ve kolay olsun (örnek: veri seti sayfasını açıp ilk 5-10 görsele/satıra göz atmak, tabloyu Excel veya Google Sheets'e alıp basit özet çıkarmak); biri orta (hızlı bir taban çizgi denemesi), biri ileri düzey (ek doğrulama veya hata analizi) olabilir. Veri setinde olmayan veri toplama/ölçüm önermesin, uydurma skor yazmasın.
             8. suggestedModel ve evaluationMetric: Yalnızca veri setinin gerçekten yapabildiği göreve uygun model/metrik olsun. Soru bu veri setiyle yanıtlanamıyorsa yara/uyku vb. için uydurma model yazma; veri setinin gerçekten yapabildiği en yakın görevin modelini/metriğini yaz ve bunu whyThisDataset'te belirt.
             9. keyColumns ve columnDescriptions: keyColumns yalnızca metadata'da (desc, fileDigest, files veya API columns/önizleme başlıkları) açıkça görünen gerçek sütun/klasör adları olsun; görünmüyorsa [] bırak ve uydurma. columnDescriptions listesinde bu gerçek adların HER BİRİ için {"name": "birebir gerçek ad", "description": "..."} ver (en fazla 12): açıklama, o sütunun/sınıfın ne anlama geldiğini, varsa birimini veya hangi değerleri aldığını söyler. Birim/değer aralığı yalnızca metadata veya örnek satırda görünüyorsa yaz; görünmüyorsa "tanım Kaggle metadata'sında yok, örnek değerlerden çıkarım: ..." de ve uydurma. Görüntü veri setlerinde sütunlar sınıf klasörleridir; örnek: "Tulsi/Diseased: Tulsi yapraklarının hastalıklı görüntülerini içeren sınıf klasörü". Listede olmayan ad ekleme.
             10. pythonSnippet: 10-18 satırlık çalıştırılabilir başlangıç kodu; gerçek "ref" ile kagglehub.dataset_download kullanır, indirilen klasörün gerçek yapısını (dosya/klasör listesi veya gerçek sütunlar) yazdırır. Soruyla ilgisiz hazır "ResNet50 eğit" kalıbı koyma; gerçek bir model adımı gerekiyorsa veri setinin gerçek klasör/sınıf adlarını kullanır.
             11. NASIL YAKLAŞILMALI (approachNotes): "Bu veri setine nasıl yaklaşılmalı" sorusunu TÜRKÇE, 2-4 net cümleyle yanıtla; bu veri setinin gerçek yapısına özel olsun: (i) ilk olarak neye bakılmalı (gerçek sınıf/klasör veya sütunlar), (ii) bu veri türüne (görüntü / tablo / metin) uygun model veya yöntem ailesi ve neden, (iii) hangi değerlendirme metriği kullanılmalı, (iv) bu veri setine özgü dikkat edilecek tuzak (sınıf dengesizliği, sızıntı, küçük veri, kopya görüntü vb). Kalıp/genel geçer laf, uydurma doğruluk/skor veya başka bir veri setine ait öneri yazma. "Benzer yaklaşımlar" diye ayrı bölüm açma; doğrulanmamış notebook/çalışma adı, yazarı veya çıktısı anma.
             12. whyThisDataset: Veri setinin bu soruya neden uygun olduğunu ya da olmadığını 2 net Türkçe cümleyle söyle.
             13. expectedOutput: "Beklenen çıktı: ..." ve "Geliştirme: ..." satırlarından oluşsun; kesin/uydurma skor yazma.
-            14. Sadece geçerli JSON döndür:
+            14. practicalTips: Bu soruyu ilerletmek için 2-4 kısa, somut öneri yaz; normal ve günlük hayatta yapılabilecek kolay başlangıçlar da olsun (örnek: veri seti sayfasında ilk 5-10 görsele/satıra bakmak, tabloyu Excel veya Google Sheets'te açıp satır-sütun özeti çıkarmak, tek bir sınıfın/sütunun dağılımına göz atmak). Ağır model veya GPU şart değil; veri setinde olmayan veri toplama/ölçüm önerme, uydurma skor yazma.
+            15. Sadece geçerli JSON döndür:
             {
               "primaryRef": "listeden en iyi tek ref",
               "projectTitle": "Konuya özel veri bilimi proje başlığı (Türkçe)",
@@ -191,6 +194,7 @@ internal object KaggleGuideComposer {
                   "expectedResult": "(f) Beklenen çıktı/karşılaştırma (uydurma skor yok)",
                   "howToImprove": "(g) Bu veri setiyle somut geliştirme",
                   "approachNotes": "Bu veri setine nasıl yaklaşılmalı: ... (Türkçe, 2-4 cümle; bu veri setinin gerçek sınıf/sütun yapısına özel ilk bakış, uygun model/yöntem ve nedeni, değerlendirme metriği, dikkat edilecek tuzak)",
+                  "practicalTips": "Bu soruyu ilerletmek için 2-4 kısa pratik öneri; en az biri günlük/kolay başlangıç (ör. veri seti sayfasında ilk 5-10 örneğe bakmak, tabloyu Excel/Sheets'te açmak), biri orta, biri ileri düzey olabilir; ağır model/GPU şart değil",
                   "whyThisDataset": "Bu veri setinin bu soruyla neden uygun olduğu/olmadığı (2 cümle)",
                   "whatUsersDo": "Kullanıcıların bu veriyle neler yaptığı (1-2 cümle; doğrulanmış notebook yoksa bunu belirt)",
                   "whatElseCanBeDone": "Bu veriyle başka neler yapılabileceği (1-2 cümle)",
@@ -202,7 +206,7 @@ internal object KaggleGuideComposer {
                   "keyColumns": ["yalnızca metadata'da görünen gerçek sütun/klasör adları; yoksa []"],
                   "columnDescriptions": [{"name": "keyColumns'taki birebir gerçek ad", "description": "Bu sütun/sınıf ne anlama geliyor; birim/değer yalnızca metadata veya örnek satırda görünüyorsa yaz, görünmüyorsa tanım olmadığını söyle"}],
                   "projectNarrative": "Kısa özet (2 cümle, uydurma skor yok)",
-                  "stepByStepGuide": ["Veri seti: ...", "Bu soru için al: ...", "Hedef: ...", "Ne yapmalı: Önce ön işleme: ... Sonra uygunluk: ... Ardından: ...", "Sonuç ve geliştirme: ..."],
+                  "stepByStepGuide": ["Veri seti: ... (2-4 cümle: ne, nasıl bakılır, sonuç)", "Bu soru için al: ... (2-4 cümle)", "Hedef: ... (2-4 cümle)", "Ne yapmalı: Önce ön işleme: ... Sonra uygunluk: ... Ardından: ... (2-4 cümle)", "Sonuç ve geliştirme: ... (2-4 cümle: beklenen çıktı, geliştirme, dikkat)"],
                   "pythonSnippet": "10-18 satırlık kagglehub.dataset_download('<ref>') Python kodu (\\n ile kaçışlı)",
                   "expectedOutput": "Beklenen çıktı: ...\nGeliştirme: ..."
                 }
@@ -247,7 +251,7 @@ internal object KaggleGuideComposer {
         val overview = listOf(groundedGeneral, fields.datasetFit.trim())
             .filter { it.isNotBlank() }
             .joinToString(" ")
-        val expected = when {
+        val baseExpected = when {
             fields.expectedResult.isNotBlank() || fields.howToImprove.isNotBlank() -> buildString {
                 append("Beklenen çıktı: ")
                 append(fields.expectedResult.trim().ifBlank { metadataExpectedResult(ds, questionText) })
@@ -258,6 +262,8 @@ internal object KaggleGuideComposer {
                 fields.rawSteps.getOrNull(4)?.substringAfter("Sonuç ve geliştirme:", "")?.trim().orEmpty().ifBlank { metadataExpectedResult(ds, questionText) }
             else -> "Beklenen çıktı: ${metadataExpectedResult(ds, questionText)}\nGeliştirme: ${metadataHowToImprove(ds)}"
         }
+        val practical = practicalTipsFor(fields.practicalTips, ds)
+        val expected = if (practical.isNotBlank()) "$baseExpected\nPratik öneriler: $practical" else baseExpected
         val rawPurpose = fields.datasetPurpose.replace(Regex("\\s+"), " ").trim()
         val purpose = if (rawPurpose.length >= 12 && !hasUngroundedCounts(rawPurpose, ds)) rawPurpose.take(400) else fallbackPurpose(ds)
         val keyCols = sanitizeKeyColumns(fields.keyColumns, ds, preview)
@@ -291,6 +297,30 @@ internal object KaggleGuideComposer {
             exts.any { it in TABULAR_EXTS } -> "Bu veri setine nasıl yaklaşılmalı: Önce df.shape, eksik değerler, sütun türleri ve hedef sütunun dağılımını çıkar.$colHint Tablo verisi için Gradient Boosting veya Random Forest taban çizgisi kur; hedefle aynı bilgiyi taşıyan sütunlarda sızıntı olup olmadığını kontrol et ve göreve uygun metrikle (sınıflandırmada Macro F1, regresyonda RMSE) değerlendir."
             exts.any { it in TEXT_EXTS } -> "Bu veri setine nasıl yaklaşılmalı: Önce dosya ve sınıf dağılımını çıkar, metin temizliği ve kopya kayıt kontrolü yap.$colHint Metin sınıflandırma için TF-IDF + doğrusal model ile hızlı bir taban çizgisi kur, ardından dil modeli tabanlı bir yaklaşımla Macro F1 üzerinden karşılaştır."
             else -> "Bu veri setine nasıl yaklaşılmalı: Önce indirilen gerçek dosya/klasör ve sütun listesini çıkar, eksik veya bozuk kayıtları ayıkla.$colHint Veri setinin gerçekten ölçtüğü hedefe uygun basit bir taban çizgisi kur, eğitim/doğrulama ayrımını sızıntısız yap ve sonucu sınıf/sütun dağılımıyla raporla."
+        }
+    }
+
+    /** Modelin pratik önerilerini doğrular; yoksa veya uydurma sayı içeriyorsa veri türüne göre günlük öneriler döner. */
+    fun practicalTipsFor(rawTips: String, ds: KaggleLiveDataset): String {
+        val clean = rawTips.replace(Regex("\\s+"), " ").trim().trim('"', '\'', '“', '”')
+        if (clean.length >= 24 && !hasUngroundedCounts(clean, ds)) return clean.take(560)
+        return metadataPracticalTips(ds)
+    }
+
+    /** Veri setinin gerçek türüne göre günlük ve kolay başlangıç önerileri (modele ihtiyaç duymadan). */
+    fun metadataPracticalTips(ds: KaggleLiveDataset): String {
+        val exts = ds.files.mapNotNull { n ->
+            n.substringAfterLast('.', "").lowercase(Locale.ROOT).takeIf { it.isNotBlank() && it.length <= 5 }
+        }.distinct()
+        return when {
+            exts.any { it in IMAGE_EXTS } ->
+                "Veri seti sayfasını açıp ilk 5-10 görsele göz at ve sınıflar arasındaki farkı not et; birkaç örneğe bakmak bile hangi sınıfın zor ayırt edildiğini gösterir. Ücretsiz bir not defterinde küçük bir örnekle basit bir taban çizgi denemesi yap, sonuçları karışıklık matrisiyle kontrol et."
+            exts.any { it in TABULAR_EXTS } ->
+                "Dosyayı Excel veya Google Sheets'te açıp ilk 10 satıra ve sütun dağılımlarına göz at; boş hücreleri işaretle. Küçük bir örnek üzerinde basit bir taban çizgi (ör. ortalama veya en sık sınıf) deneyip sonucu asıl modelle karşılaştır."
+            exts.any { it in TEXT_EXTS } ->
+                "Örnek dosyaları açıp ilk birkaç metni oku ve sık geçen kelimeleri not et; kopya kayıt var mı diye birkaç dosyayı yan yana karşılaştır. Küçük bir örnekle basit bir kelime sayımı taban çizgisi denemesi yap."
+            else ->
+                "Veri seti sayfasını açıp dosya/klasör yapısına ve ilk birkaç örneğe göz at; satır ve sütun sayısını not et. Küçük bir örnekle basit bir taban çizgi denemesi yapıp sonucu asıl modelle karşılaştır."
         }
     }
 

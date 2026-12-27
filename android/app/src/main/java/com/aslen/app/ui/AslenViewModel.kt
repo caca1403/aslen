@@ -726,8 +726,9 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 settings
             }
-            val canGenerateTopic3d = !settings.offlineOnly &&
-                GeminiApiKey.resolve(settings.geminiApiKey, BuildConfig.GEMINI_API_KEY).isValid
+            // Konu fotoğrafı artık API anahtarı gerektirmez: serbest lisanslı web görseli denenir,
+            // bulunamazsa arayüz mevcut yerel stüdyo görsellerine düşer.
+            val canGenerateTopic3d = !settings.offlineOnly
             val initialRenderTopic = query
                 .takeIf { it.isNotBlank() && !it.contains("Devam sorusu:", ignoreCase = true) }
             val cachedInitialRenderPath = initialRenderTopic?.let { topic3dEngine.getCachedRenderPath(it) }

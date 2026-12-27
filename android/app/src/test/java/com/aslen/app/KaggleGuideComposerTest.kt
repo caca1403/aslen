@@ -436,4 +436,58 @@ class KaggleGuideComposerTest {
         assertEquals(listOf("labels.csv", "—", "CSV"), p.rows[2])
         assertTrue(p.note.contains("klasör adından"))
     }
+
+    @Test
+    fun promptAsksForDetailedStepsAndEverydayPracticalSuggestions() {
+        val prompt = KaggleGuideComposer.buildSelectionPrompt(
+            title = "Aloe Vera Yaprak Hastalığı",
+            domain = "Bitki Sağlığı",
+            query = question,
+            visionLabels = emptyList(),
+            ocrText = "",
+            questionsBlock = "Soru 1: $question",
+            deepScience = false,
+            catalogText = KaggleGuideComposer.buildCatalogEntry(0, aloeDataset)
+        )
+        // Adımlar artık tek cümlelik yüzeysel geçiştirme değil; ne + nasıl + beklenen çıktı istiyor.
+        assertTrue(prompt.contains("Her adımın detayı 2-4 net cümle olsun"))
+        assertTrue(prompt.contains("(i) ne yapılacak, (ii) nasıl ve nereye bakılacak"))
+        assertTrue(prompt.contains("(iii) sonunda ne elde edilir"))
+        // Kaggle önerileri yalnızca ileri düzey değil, günlük ve kolay başlangıçları da içermeli.
+        assertTrue(prompt.contains("practicalTips"))
+        assertTrue(prompt.contains("günlük ve kolay"))
+        assertTrue(prompt.contains("Excel veya Google Sheets"))
+        assertTrue(prompt.contains("ilk 5-10 görsele/satıra"))
+        assertTrue(prompt.contains("\"practicalTips\": \"Bu soruyu ilerletmek için 2-4 kısa pratik öneri"))
+    }
+
+    @Test
+    fun practicalSuggestionsAreAppendedToExpectedOutputWithHonestFallback() {
+        val fields = KaggleGuideFields(
+            matchVerdict = "DOGRUDAN_YANITLAR",
+            datasetGeneral = "Veri setinin genel özellikleri şunlardır: Aloe Vera sınıfları Healthy, Rust, Basal Rot, Leaf Spot; temsil görüntü.",
+            datasetFit = "Yaprak hastalığı sorusuyla örtüşüyor.",
+            whatToTake = "Aloe Vera klasörü.",
+            targetDefinition = "Aloe Vera sınıfı.",
+            preprocessing = "Aloe Vera klasörlerini etiket kabul et.",
+            suitability = "Uygun.",
+            whatElseToDo = "Sınıflandırıcı kur.",
+            expectedResult = "Karışıklık matrisi elde edilir.",
+            howToImprove = "Sınıf dengesini incele.",
+            practicalTips = "Veri seti sayfasını açıp ilk 5-10 görsele bak; tabloyu Excel'de açıp sütun özetini çıkar."
+        )
+        val guide = KaggleGuideComposer.compose(fields, aloeDataset, question)
+        assertTrue(guide.expectedOutput.contains("Pratik öneriler: Veri seti sayfasını açıp ilk 5-10 görsele bak"))
+        assertTrue(guide.expectedOutput.contains("Geliştirme: Sınıf dengesini incele."))
+
+        // Model pratik öneri yazmadıysa görüntü veri setine uygun günlük bir öneri eklenir.
+        val fallback = KaggleGuideComposer.compose(fields.copy(practicalTips = ""), aloeDataset, question)
+        assertTrue(fallback.expectedOutput.contains("Pratik öneriler: Veri seti sayfasını açıp ilk 5-10 görsele göz at"))
+        assertTrue(fallback.expectedOutput.contains("Ücretsiz bir not defterinde küçük bir örnekle"))
+
+        // Uydurma sayı içeren öneri olduğu gibi gösterilmez, dürüst yedeğe düşer.
+        val invented = KaggleGuideComposer.compose(fields.copy(practicalTips = "Veri seti 25.000 görüntü içeriyor, hepsini tek tek incele."), aloeDataset, question)
+        assertFalse(invented.expectedOutput.contains("25.000 görüntü"))
+        assertTrue(invented.expectedOutput.contains("Pratik öneriler: Veri seti sayfasını açıp ilk 5-10 görsele göz at"))
+    }
 }

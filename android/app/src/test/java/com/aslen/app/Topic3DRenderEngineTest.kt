@@ -11,8 +11,8 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -31,45 +31,99 @@ class Topic3DRenderEngineTest {
     }
 
     @Test
-    fun buildPromptAndGeminiPayloadFollowRestContract() {
-        val prompt = Topic3DRenderEngine.buildPrompt("Bal neden şekerlenir?")
-        assertTrue(prompt.contains("Photorealistic 3D studio product render of bal neden şekerlenir?"))
-        assertTrue(prompt.contains("#08090C"))
-        assertTrue(prompt.contains("zero text, zero labels, zero cartoon or emoji look."))
+    fun extractsKeywordsByDroppingQuestionAndFillerWords() {
+        val keywords = Topic3DRenderEngine.extractKeywords(
+            "Aloe vera yapraklarındaki hastalık lekeleri görüntüden nasıl ayırt edilir ve hangi veri seti kullanılmalı?"
+        )
+        assertTrue(keywords.contains("aloe"))
+        assertTrue(keywords.contains("vera"))
+        assertTrue(keywords.contains("hastalık"))
+        assertTrue(keywords.contains("yapraklarındaki"))
+        assertTrue(keywords.contains("lekeleri"))
+        assertTrue(keywords.size <= 8)
+        assertFalse(keywords.contains("nasıl"))
+        assertFalse(keywords.contains("hangi"))
+        assertFalse(keywords.contains("veri"))
+        assertFalse(keywords.contains("seti"))
+        assertFalse(keywords.contains("kullanılmalı"))
+        assertFalse(keywords.contains("ayırt"))
 
-        val bodyWithConfig = Json.parseToJsonElement(
-            Topic3DRenderEngine.buildGeminiImageBody(prompt, includeImageConfig = true)
-        ).jsonObject
-        val genCfg = bodyWithConfig["generationConfig"]!!.jsonObject
-        val mods = genCfg["responseModalities"]!!.jsonArray.map { it.jsonPrimitive.content }
-        assertEquals(listOf("TEXT", "IMAGE"), mods)
-        assertEquals("1:1", genCfg["imageConfig"]!!.jsonObject["aspectRatio"]!!.jsonPrimitive.content)
+        val queries = Topic3DRenderEngine.buildKeywordQueries(keywords)
+        assertEquals("aloe vera yapraklarındaki", queries[0])
+        assertEquals("aloe vera", queries[1])
+        assertEquals("aloe", queries[2])
 
-        val bodyWithoutConfig = Json.parseToJsonElement(
-            Topic3DRenderEngine.buildGeminiImageBody(prompt, includeImageConfig = false)
-        ).jsonObject
-        assertNull(bodyWithoutConfig["generationConfig"]!!.jsonObject["imageConfig"])
+        assertEquals(listOf("aloe", "vera", "yaprak", "hastalığı"), Topic3DRenderEngine.extractKeywords("Aloe Vera Yaprak Hastalığı Tespiti"))
+        val titles = Topic3DRenderEngine.buildWikipediaTitleCandidates(listOf("zeytinyağı", "asitlik"))
+        assertTrue(titles.contains("Zeytinyağı asitlik"))
+        assertTrue(titles.contains("Zeytinyağı"))
+        assertTrue(titles.contains("Asitlik"))
+        assertTrue(Topic3DRenderEngine.buildWikipediaTitleLookupUrl(titles).contains("titles=Zeytinya%C4%9F%C4%B1+asitlik%7CZeytinya%C4%9F%C4%B1%7CAsitlik"))
     }
 
     @Test
-    fun parsesBothGeminiInlineDataFormatsAndImagenFallback() {
-        val camelJson = """
-            {"candidates":[{"content":{"parts":[{"text":"ok"},{"inlineData":{"mimeType":"image/png","data":"QUJDRA=="}}]}}]}
-        """.trimIndent()
-        assertEquals("QUJDRA==", Topic3DRenderEngine.extractGeminiInlineImageBase64(camelJson))
+    fun searchUrlsTargetCommonsAndTurkishWikipediaWithKeywordQueries() {
+        val commons = Topic3DRenderEngine.buildCommonsSearchUrl("aloe vera")
+        assertTrue(commons.startsWith("https://commons.wikimedia.org/w/api.php?"))
+        assertTrue(commons.contains("gsrnamespace=6"))
+        assertTrue(commons.contains("filetype%3Abitmap"))
+        assertTrue(commons.contains("iiurlwidth=800"))
+        assertTrue(commons.contains("aloe+vera"))
 
-        val snakeJson = """
-            {"candidates":[{"content":{"parts":[{"inline_data":{"mime_type":"image/jpeg","data":"WFlabw=="}}]}}]}
-        """.trimIndent()
-        assertEquals("WFlabw==", Topic3DRenderEngine.extractGeminiInlineImageBase64(snakeJson))
+        val wiki = Topic3DRenderEngine.buildWikipediaSearchUrl("aloe vera")
+        assertTrue(wiki.startsWith("https://tr.wikipedia.org/w/api.php?"))
+        assertTrue(wiki.contains("piprop=thumbnail"))
+        assertTrue(wiki.contains("pithumbsize=800"))
+    }
 
-        val imagenJson = """
-            {"predictions":[{"mimeType":"image/jpeg","bytesBase64Encoded":"SU1BR0VO"}]}
+    @Test
+    fun commonsCandidatesAreFilteredAndRankedByWordBagScore() {
+        val body = """
+            {"query":{"pages":[
+              {"title":"File:Aloe vera leaf with brown spots.jpg","imageinfo":[{"mime":"image/jpeg","width":1200,"height":900,
+                "thumburl":"https://thumb.wikimedia.org/wikipedia/commons/thumb/a/aloe.jpg/800px-aloe.jpg",
+                "descriptionurl":"https://commons.wikimedia.org/wiki/File:Aloe_vera_leaf_with_brown_spots.jpg",
+                "extmetadata":{"LicenseShortName":{"value":"CC BY-SA 4.0"},"ImageDescription":{"value":"Brown spots on an aloe vera leaf"}}}]},
+              {"title":"File:Flag of Turkey.svg","imageinfo":[{"mime":"image/svg+xml","width":1200,"height":800,
+                "thumburl":"https://upload.wikimedia.org/wikipedia/commons/thumb/flag.svg","descriptionurl":"https://commons.wikimedia.org/wiki/File:Flag.svg"}]},
+              {"title":"File:Aloe vera shop logo.png","imageinfo":[{"mime":"image/png","width":600,"height":600,
+                "thumburl":"https://upload.wikimedia.org/wikipedia/commons/thumb/logo.png","descriptionurl":"https://commons.wikimedia.org/wiki/File:Logo.png"}]},
+              {"title":"File:Aloe vera tiny icon.jpg","imageinfo":[{"mime":"image/jpeg","width":80,"height":80,
+                "thumburl":"https://upload.wikimedia.org/wikipedia/commons/thumb/tiny.jpg","descriptionurl":"https://commons.wikimedia.org/wiki/File:Tiny.jpg"}]},
+              {"title":"File:Red sports car.jpg","imageinfo":[{"mime":"image/jpeg","width":1200,"height":900,
+                "thumburl":"https://upload.wikimedia.org/wikipedia/commons/thumb/car.jpg","descriptionurl":"https://commons.wikimedia.org/wiki/File:Car.jpg"}]}
+            ]}}
         """.trimIndent()
-        assertEquals("SU1BR0VO", Topic3DRenderEngine.extractImagenBase64(imagenJson))
+        val keywords = Topic3DRenderEngine.extractKeywords("Aloe vera yaprak hastalığı")
+        val ranked = Topic3DRenderEngine.rankCommonsCandidates(body, keywords)
+        assertEquals(1, ranked.size)
+        val best = ranked.first()
+        assertEquals("Aloe vera leaf with brown spots.jpg", best.title)
+        assertTrue(best.imageUrl.startsWith("https://thumb.wikimedia.org/"))
+        assertEquals("CC BY-SA 4.0", best.license)
+        assertTrue(best.sourcePage.contains("commons.wikimedia.org"))
+        assertTrue(best.score > 0)
+    }
 
-        assertNull(Topic3DRenderEngine.extractGeminiInlineImageBase64("""{"candidates":[]}"""))
-        assertNull(Topic3DRenderEngine.extractImagenBase64("""{"predictions":[]}"""))
+    @Test
+    fun wikipediaCandidatesAreRankedAndImageHostsAreRestricted() {
+        val body = """
+            {"query":{"pages":[
+              {"title":"Otomobil","description":"motorlu taşıt","thumbnail":{"source":"https://upload.wikimedia.org/wikipedia/commons/thumb/car.jpg"}},
+              {"title":"Aloe vera","description":"tıbbi bitki","thumbnail":{"source":"https://upload.wikimedia.org/wikipedia/commons/thumb/aloe.jpg"}}
+            ]}}
+        """.trimIndent()
+        val ranked = Topic3DRenderEngine.rankWikipediaCandidates(body, listOf("aloe", "vera"))
+        assertEquals(1, ranked.size)
+        assertEquals("Aloe vera", ranked.first().title)
+        assertEquals("https://upload.wikimedia.org/wikipedia/commons/thumb/aloe.jpg", ranked.first().imageUrl)
+
+        assertTrue(Topic3DRenderEngine.isAllowedImageUrl("https://thumb.wikimedia.org/wikipedia/commons/thumb/a/aloe.jpg"))
+        assertTrue(Topic3DRenderEngine.isAllowedImageUrl("https://upload.wikimedia.org/wikipedia/commons/a/aloe.jpg"))
+        assertTrue(Topic3DRenderEngine.isAllowedImageUrl("https://upload.wikimedia.org/wikipedia/tr/aloe.jpg"))
+        assertFalse(Topic3DRenderEngine.isAllowedImageUrl("https://evil.example.com/aloe.jpg"))
+        assertFalse(Topic3DRenderEngine.isAllowedImageUrl("http://upload.wikimedia.org/aloe.jpg"))
+        assertFalse(Topic3DRenderEngine.isAllowedImageUrl("not a url"))
     }
 
     @Test
@@ -109,7 +163,7 @@ class Topic3DRenderEngineTest {
             compareError = null,
             settings = AppSettings(),
             hasApiKey = false,
-            versionName = "2.3.1",
+            versionName = "2.3.8",
             resolveTopic3dDataUrl = { path -> if (path != null) fakeDataUrl else null }
         )
         val root = Json.parseToJsonElement(raw).jsonObject
