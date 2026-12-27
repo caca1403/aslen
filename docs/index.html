@@ -1484,7 +1484,7 @@
     .patch-bay-svg.dragging, .patch-bay-svg.dragging * { cursor: grabbing !important; }
     .patch-jack { cursor: grab; transition: filter 0.16s ease; }
     .patch-jack:hover { filter: drop-shadow(0 0 4px rgba(124, 196, 232, 0.75)) brightness(1.12); }
-    .patch-cable { transition: opacity 0.2s ease; }
+    .patch-cable { transition: opacity 0.2s ease; pointer-events: none; }
     .patch-cable.lifted { filter: drop-shadow(0 6px 5px rgba(0, 0, 0, 0.35)); }
     .patch-ring { transform-origin: center; animation: patchRing 0.72s cubic-bezier(0.2, 0.7, 0.3, 1) forwards; pointer-events: none; }
     @keyframes patchRing { from { r: 13px; opacity: 0.95; } to { r: 28px; opacity: 0; } }
@@ -1895,6 +1895,10 @@
       .bento-card.tinted.in-view { border-color: rgba(200, 214, 203, 0.40); }
       .dl-card.in-view { box-shadow: 0 18px 36px rgba(0, 0, 0, 0.34); }
       .bento-card:active, .dl-card:active { transform: scale(0.985); }
+      /* Desktop hover feedback mirrored as press feedback on touch screens */
+      .hero-app-tile:active { transform: translateY(-2px) rotate(-3deg) scale(0.97); box-shadow: 0 28px 60px rgba(0,0,0,0.65), 0 0 56px rgba(124,196,232,0.34), inset 0 1px 0 rgba(255,255,255,0.3); }
+      .sc-pin:active { transform: translate(-50%, -50%) scale(1.12); }
+      .dl-btn:active, .layer-pill:active, .lm-btn:active, .hw-topic-chip:active, .team-step-btn:active, .mech-key:active { transform: scale(0.96); }
     }
 
     /* Bento Features Grid — Interactive Visual Showcases */
@@ -5169,6 +5173,7 @@
           const h = hot.find(q => Math.abs(q.x - j.x) < 1 && Math.abs(q.y - j.y) < 1);
           return `
           <g class="patch-jack" data-route="${j.r}" data-x="${j.x}" data-y="${j.y}" transform="translate(${j.x},${j.y})">
+            <circle r="24" fill="transparent" pointer-events="all"/>
             <circle r="15.5" fill="rgba(0,0,0,0.22)" cy="1.8"/>
             <circle r="14.5" fill="url(#jack-bezel)"/>
             <circle r="10.2" fill="#2A2926"/>
@@ -5743,6 +5748,7 @@
         renderMachine();
       });
       knobEl.addEventListener('pointerup', () => { draggingKnob = false; });
+      knobEl.addEventListener('pointercancel', () => { draggingKnob = false; });
       knobEl.addEventListener('dblclick', () => speakHardwareText());
       knobEl.addEventListener('wheel', e => {
         e.preventDefault();
