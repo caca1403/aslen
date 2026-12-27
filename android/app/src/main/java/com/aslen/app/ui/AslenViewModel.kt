@@ -10,6 +10,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.aslen.app.BuildConfig
 import com.aslen.app.ai.GeminiFlashClient
+import com.aslen.app.ai.Topic3DRenderEngine
 import com.aslen.app.audio.TurkishTtsManager
 import com.aslen.app.data.AslenSeedExamples
 import com.aslen.app.data.KaggleReferenceEngine
@@ -18,8 +19,10 @@ import com.aslen.app.export.PosterGenerator
 import com.aslen.app.model.*
 import com.aslen.app.vision.OnDeviceVisionEngine
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -59,6 +62,7 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
     private val visionEngine = OnDeviceVisionEngine()
     private val kaggleEngine = KaggleReferenceEngine(context)
     private val geminiClient = GeminiFlashClient()
+    private val topic3dEngine = Topic3DRenderEngine(context)
     private val historyStore = LocalHistoryStore(context)
     private val posterGenerator = PosterGenerator(context)
     val ttsManager = TurkishTtsManager(context)
@@ -69,6 +73,7 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
     private var analysisJob: Job? = null
     private var compareJob: Job? = null
     private var kaggleScanJob: Job? = null
+    private var topic3dJob: Job? = null
     private var analysisGeneration = 0L
     private var compareGeneration = 0L
 
@@ -377,6 +382,8 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
         analysisJob = null
         kaggleScanJob?.cancel()
         kaggleScanJob = null
+        topic3dJob?.cancel()
+        topic3dJob = null
         ttsManager.stop()
         viewModelScope.launch {
             val cleared = withContext(Dispatchers.IO) {
@@ -573,37 +580,77 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 settings
             }
-            val result = geminiClient.analyze(
-                obsId = obsId,
-                bitmap = bitmap,
-                query = query,
-                profile = profile,
-                vision = vision,
-                kaggleEngine = kaggleEngine,
-                settings = effectiveSettings,
-                imagePath = savedImgPath,
-                onProgress = { stepIdx, stepText ->
-                    if (gen == analysisGeneration) {
-                        _uiState.update {
-                            it.copy(
-                                analyzeStepIndex = stepIdx,
-                                analyzeStepText = stepText
-                            )
+            val canGenerateTopic3d = !settings.offlineOnly && (
+                settings.geminiApiKey.trim().isNotBlank() ||
+                    BuildConfig.GEMINI_API_KEY.trim().isNotBlank()
+                )
+            val initialRenderTopic = query
+                .takeIf { it.isNotBlank() && !it.contains("Devam sorusu:", ignoreCase = true) }
+            val cachedInitialRenderPath = initialRenderTopic?.let { topic3dEngine.getCachedRenderPath(it) }
+            val preflightRenderDeferred: Deferred<String?>? = if (
+                cachedInitialRenderPath == null &&
+                !initialRenderTopic.isNullOrBlank() &&
+                canGenerateTopic3d
+            ) {
+                viewModelScope.async(Dispatchers.IO) {
+                    topic3dEngine.getOrGenerateRenderPath(initialRenderTopic, effectiveSettings)
+                }
+            } else {
+                null
+            }
+
+            val result = try {
+                geminiClient.analyze(
+                    obsId = obsId,
+                    bitmap = bitmap,
+                    query = query,
+                    profile = profile,
+                    vision = vision,
+                    kaggleEngine = kaggleEngine,
+                    settings = effectiveSettings,
+                    imagePath = savedImgPath,
+                    onProgress = { stepIdx, stepText ->
+                        if (gen == analysisGeneration) {
+                            _uiState.update {
+                                it.copy(
+                                    analyzeStepIndex = stepIdx,
+                                    analyzeStepText = stepText
+                                )
+                            }
                         }
                     }
-                }
-            )
-            if (gen != analysisGeneration) return
+                )
+            } catch (t: Throwable) {
+                preflightRenderDeferred?.cancel()
+                throw t
+            }
+            if (gen != analysisGeneration) {
+                preflightRenderDeferred?.cancel()
+                return@runAnalysisPipeline
+            }
+
+            val renderTopic = chooseRenderTopic(query, result.title)
+            val immediateRenderPath = cachedInitialRenderPath
+                ?: (if (preflightRenderDeferred?.isCompleted == true) runCatching { preflightRenderDeferred.await() }.getOrNull() else null)
+                ?: topic3dEngine.getCachedRenderPath(renderTopic)
+            val resultWithRender = if (immediateRenderPath != null) {
+                result.copy(topic3dImagePath = immediateRenderPath)
+            } else {
+                result
+            }
 
             val savedHistory = withContext(Dispatchers.IO) {
-                runCatching { historyStore.saveObservation(result) }.getOrNull()
+                runCatching { historyStore.saveObservation(resultWithRender) }.getOrNull()
             }
-            if (gen != analysisGeneration) return
+            if (gen != analysisGeneration) {
+                preflightRenderDeferred?.cancel()
+                return@runAnalysisPipeline
+            }
 
             _uiState.update {
                 it.copy(
                     isAnalyzing = false,
-                    currentResult = result,
+                    currentResult = resultWithRender,
                     history = savedHistory ?: it.history,
                     snackbarMessage = if (savedHistory == null) {
                         "Sonuç hazır ancak yerel geçmişe kaydedilemedi."
@@ -611,6 +658,40 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
                         it.snackbarMessage
                     }
                 )
+            }
+
+            if (immediateRenderPath == null && canGenerateTopic3d && renderTopic.isNotBlank()) {
+                val targetId = resultWithRender.id
+                topic3dJob?.cancel()
+                topic3dJob = viewModelScope.launch(Dispatchers.IO) {
+                    val generatedPath = when {
+                        preflightRenderDeferred != null -> preflightRenderDeferred.await()
+                        else -> topic3dEngine.getOrGenerateRenderPath(renderTopic, effectiveSettings)
+                    } ?: return@launch
+
+                    val currentState = _uiState.value
+                    val stillCurrent = currentState.currentResult?.id == targetId
+                    val existingInHistory = currentState.history.firstOrNull { it.id == targetId }
+                    if (!stillCurrent && existingInHistory == null) return@launch
+
+                    val baseItem = if (stillCurrent) currentState.currentResult!! else existingInHistory!!
+                    val updatedItem = baseItem.copy(topic3dImagePath = generatedPath)
+                    val updatedHistory = if (existingInHistory != null) {
+                        runCatching { historyStore.saveObservation(updatedItem) }.getOrNull()
+                    } else {
+                        null
+                    }
+                    _uiState.update { state ->
+                        state.copy(
+                            currentResult = if (state.currentResult?.id == targetId) updatedItem else state.currentResult,
+                            history = updatedHistory ?: state.history.map {
+                                if (it.id == targetId) updatedItem else it
+                            }
+                        )
+                    }
+                }
+            } else {
+                preflightRenderDeferred?.cancel()
             }
 
             if (profile == UserProfile.ELDER_60 && settings.autoSpeakElder) {
@@ -909,13 +990,29 @@ class AslenViewModel(application: Application) : AndroidViewModel(application) {
         return transformed
     }
 
+    private fun chooseRenderTopic(query: String, title: String): String {
+        val cleanQuery = query
+            .takeIf { it.isNotBlank() && !it.contains("Devam sorusu:", ignoreCase = true) }
+            ?.trim()
+            .orEmpty()
+        val cleanTitle = title.trim()
+        val genericTitles = setOf("Görsel & Bilimsel Analiz", "Görsel Analiz", "Analiz", "Çevrimdışı İnceleme")
+        return when {
+            cleanTitle.isNotBlank() && cleanTitle !in genericTitles -> cleanTitle
+            cleanQuery.isNotBlank() -> cleanQuery
+            else -> cleanTitle
+        }
+    }
+
     override fun onCleared() {
         analysisJob?.cancel()
         compareJob?.cancel()
         kaggleScanJob?.cancel()
+        topic3dJob?.cancel()
         ttsManager.shutdown()
         visionEngine.close()
         kaggleEngine.close()
+        topic3dEngine.close()
         super.onCleared()
     }
 }

@@ -35,7 +35,8 @@ object AslenStateJsonSerializer {
         settings: AppSettings,
         hasApiKey: Boolean,
         versionName: String,
-        resolveImageDataUrl: (String?) -> String? = { null }
+        resolveImageDataUrl: (String?) -> String? = { null },
+        resolveTopic3dDataUrl: (String?) -> String? = { null }
     ): String {
         val root = buildJsonObject {
             put("activeProfile", activeProfile.name)
@@ -47,7 +48,15 @@ object AslenStateJsonSerializer {
             put("isSpeaking", isSpeaking)
             put("isSynthesizing", isSynthesizing)
             if (currentResult != null) {
-                put("currentResult", encodeAnalysisResult(currentResult, activeProfile, resolveImageDataUrl(currentResult.imagePath)))
+                put(
+                    "currentResult",
+                    encodeAnalysisResult(
+                        currentResult,
+                        activeProfile,
+                        resolveImageDataUrl(currentResult.imagePath),
+                        resolveTopic3dDataUrl(currentResult.topic3dImagePath)
+                    )
+                )
             } else {
                 put("currentResult", JsonNull)
             }
@@ -55,7 +64,14 @@ object AslenStateJsonSerializer {
                 "history",
                 buildJsonArray {
                     history.forEach { item ->
-                        add(encodeAnalysisResult(item, activeProfile, resolveImageDataUrl(item.imagePath)))
+                        add(
+                            encodeAnalysisResult(
+                                item,
+                                activeProfile,
+                                resolveImageDataUrl(item.imagePath),
+                                resolveTopic3dDataUrl(item.topic3dImagePath)
+                            )
+                        )
                     }
                 }
             )
@@ -107,7 +123,8 @@ object AslenStateJsonSerializer {
     fun encodeAnalysisResult(
         result: AnalysisResult,
         activeProfile: UserProfile,
-        imageDataUrl: String?
+        imageDataUrl: String?,
+        topic3dImageDataUrl: String? = null
     ): JsonObject {
         val domain = result.kaggleInsight?.domain?.takeIf { it.isNotBlank() }
             ?: inferDomain(result.title, result.vision.labels)
@@ -148,6 +165,7 @@ object AslenStateJsonSerializer {
             put("profileUsed", result.profileUsed.name)
             put("hasImage", result.vision.hasImage || imageDataUrl != null)
             putNullableString("imageDataUrl", imageDataUrl)
+            putNullableString("topic3dImageDataUrl", topic3dImageDataUrl)
             put("summary", activeSummary)
             put("deepExplanation", deepExplanation)
             put("childSummary", childSummary)

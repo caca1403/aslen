@@ -188,6 +188,7 @@ data class AnalysisResult(
     val profileAdaptiveSummary: Map<String, String> = emptyMap(),
     val inputQuery: String = "",
     val imagePath: String? = null,
+    val topic3dImagePath: String? = null,
     val vision: VisionSummary = VisionSummary(),
     val questions: List<QuestionItem> = emptyList(),
     val solution: SolutionBlock = SolutionBlock(),

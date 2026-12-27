@@ -7,13 +7,6 @@
 
     <!-- Deep matte obsidian background -->
     <path
-        android:fillColor="#0E0F11"
+        android:fillColor="#08090C"
         android:pathData="M0,0 H108 V108 H0 Z" />
-
-    <!-- Subtle optical halo ring for depth -->
-    <path
-        android:strokeColor="#1D2026"
-        android:strokeWidth="1.2"
-        android:fillColor="#00000000"
-        android:pathData="M54,14 A40,40 0 1,0 54,94 A40,40 0 1,0 54,14 Z" />
 </vector>

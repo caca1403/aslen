@@ -59,6 +59,9 @@ private const val ASLEN_ASSET_PREFIX = "file:///android_asset/"
 private const val THUMB_MAX_PX = 480
 private const val THUMB_JPEG_QUALITY = 75
 private const val MAX_THUMB_CACHE_ENTRIES = 24
+private const val MAX_TOPIC_3D_CACHE_ENTRIES = 16
+private const val TOPIC_3D_MAX_PX = 512
+private const val TOPIC_3D_JPEG_QUALITY = 84
 private const val MAX_BASE64_BYTES = 220_000
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -85,6 +88,13 @@ fun AslenWebViewScreen(
         object : LinkedHashMap<String, String>(16, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean {
                 return size > MAX_THUMB_CACHE_ENTRIES
+            }
+        }
+    }
+    val topic3dCache = remember {
+        object : LinkedHashMap<String, String>(12, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean {
+                return size > MAX_TOPIC_3D_CACHE_ENTRIES
             }
         }
     }
@@ -234,7 +244,10 @@ fun AslenWebViewScreen(
                 settings = state.settings,
                 hasApiKey = hasApiKey,
                 versionName = BuildConfig.VERSION_NAME,
-                resolveImageDataUrl = { path -> resolveCachedFileThumbnail(path, thumbCache) }
+                resolveImageDataUrl = { path -> resolveCachedFileThumbnail(path, thumbCache) },
+                resolveTopic3dDataUrl = { path ->
+                    resolveCachedFileThumbnail(path, topic3dCache, TOPIC_3D_MAX_PX, TOPIC_3D_JPEG_QUALITY)
+                }
             )
         }
         val quoted = AslenStateJsonSerializer.quoteForJs(jsonPayload)
@@ -356,7 +369,9 @@ fun AslenWebViewScreen(
 
 private fun resolveCachedFileThumbnail(
     imagePath: String?,
-    cache: MutableMap<String, String>
+    cache: MutableMap<String, String>,
+    maxDimPx: Int = THUMB_MAX_PX,
+    jpegQuality: Int = THUMB_JPEG_QUALITY
 ): String? {
     if (imagePath.isNullOrBlank()) return null
     val file = File(imagePath)
@@ -365,9 +380,9 @@ private fun resolveCachedFileThumbnail(
     synchronized(cache) {
         cache[cacheKey]?.let { return it }
     }
-    val decoded = decodeThumbnailBitmap(file, THUMB_MAX_PX) ?: return null
+    val decoded = decodeThumbnailBitmap(file, maxDimPx) ?: return null
     val dataUrl = try {
-        encodeBitmapToDataUrl(decoded)
+        encodeBitmapToDataUrl(decoded, maxDimPx, jpegQuality)
     } finally {
         decoded.recycle()
     }
@@ -390,13 +405,17 @@ private fun decodeThumbnailBitmap(file: File, maxDimTarget: Int): Bitmap? = runC
     BitmapFactory.decodeFile(file.absolutePath, opts)
 }.getOrNull()
 
-private fun encodeBitmapToDataUrl(bitmap: Bitmap): String? = runCatching {
+private fun encodeBitmapToDataUrl(
+    bitmap: Bitmap,
+    maxDimPx: Int = THUMB_MAX_PX,
+    jpegQuality: Int = THUMB_JPEG_QUALITY
+): String? = runCatching {
     if (bitmap.isRecycled) return@runCatching null
-    val scaled = scaleDownIfNeeded(bitmap, THUMB_MAX_PX)
+    val scaled = scaleDownIfNeeded(bitmap, maxDimPx)
     val shouldRecycleScaled = scaled !== bitmap
     try {
         val baos = ByteArrayOutputStream()
-        scaled.compress(Bitmap.CompressFormat.JPEG, THUMB_JPEG_QUALITY, baos)
+        scaled.compress(Bitmap.CompressFormat.JPEG, jpegQuality, baos)
         val bytes = baos.toByteArray()
         if (bytes.isEmpty() || bytes.size > MAX_BASE64_BYTES) {
             val lowerBaos = ByteArrayOutputStream()
