@@ -1474,6 +1474,18 @@
       background: radial-gradient(circle at 35% 32%, #FFF7DC 0%, #F2C96B 65%, #9B6E12 100%);
       box-shadow: 0 0 8px rgba(242,201,107,0.9);
     }
+    .patch-bay-svg { touch-action: none; user-select: none; -webkit-user-select: none; }
+    .patch-bay-svg.dragging, .patch-bay-svg.dragging * { cursor: grabbing !important; }
+    .patch-jack { cursor: grab; transition: filter 0.16s ease; }
+    .patch-jack:hover { filter: drop-shadow(0 0 4px rgba(124, 196, 232, 0.75)) brightness(1.12); }
+    .patch-cable { transition: opacity 0.2s ease; }
+    .patch-cable.lifted { filter: drop-shadow(0 6px 5px rgba(0, 0, 0, 0.35)); }
+    .patch-ring { transform-origin: center; animation: patchRing 0.72s cubic-bezier(0.2, 0.7, 0.3, 1) forwards; pointer-events: none; }
+    @keyframes patchRing { from { r: 13px; opacity: 0.95; } to { r: 28px; opacity: 0; } }
+    .patch-led { transition: background 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease; }
+    .patch-led.active { animation: patchLedPop 0.5s ease-out; }
+    @keyframes patchLedPop { 0% { transform: scale(1.9); } 100% { transform: scale(1); } }
+    @media (prefers-reduced-motion: reduce) { .patch-ring, .patch-led.active { animation: none; } }
     .patch-bay-svg {
       width: 100%;
       height: auto;
@@ -2395,33 +2407,40 @@
         radial-gradient(65% 85% at 50% 110%, rgba(124,196,232,0.34) 0%, rgba(200,214,203,0.28) 34%, rgba(242,201,107,0.22) 60%, rgba(124,196,232,0.08) 80%, transparent 94%);
       filter: blur(28px);
     }
+    /* ============================================================
+       Footer: 3C Optik Diyafram & Odak Halkalari (#site-footer)
+       Optical-bench signature derived from the approved 3C mark:
+       six-blade iris, rotating focus graduations, sage horizon line
+       and a warm amber core over obsidian.
+       ============================================================ */
     footer.site-footer {
       position: relative;
       z-index: 2;
       overflow: hidden;
-      min-height: clamp(390px, 44vw, 500px);
+      isolation: isolate;
+      min-height: clamp(450px, 43vw, 540px);
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
+      justify-content: flex-start;
       border-top: 1px solid rgba(200, 214, 203, 0.14);
       background:
-        radial-gradient(ellipse 64% 48% at 50% 106%, rgba(124, 196, 232, 0.14) 0%, rgba(200, 214, 203, 0.08) 44%, transparent 72%),
+        radial-gradient(ellipse 46% 42% at 50% 74%, rgba(242, 201, 107, 0.07) 0%, rgba(124, 196, 232, 0.10) 36%, rgba(200, 214, 203, 0.05) 60%, transparent 80%),
         linear-gradient(180deg, #0D1014 0%, #090B0E 48%, #060709 100%);
       padding: 42px 24px 0;
     }
-    #footer-wave {
+    #footer-optic {
       position: absolute;
       inset: 0;
       width: 100%;
       height: 100%;
       pointer-events: none;
-      z-index: 3;
+      z-index: 4;
       mix-blend-mode: screen;
-      opacity: 0.94;
+      opacity: calc(0.28 + 0.72 * var(--footer-focus, 1));
     }
     .footer-inner {
       position: relative;
-      z-index: 5;
+      z-index: 6;
       max-width: 1320px;
       width: 100%;
       margin: 0 auto;
@@ -2430,13 +2449,14 @@
       align-items: start;
       gap: 20px;
       font-size: 13px;
-      color: #94A3B8;
+      color: var(--text-dim);
     }
     .footer-copy {
       margin: 0;
-      color: #8E9BAE;
+      color: var(--text-dim);
       font-size: 12.5px;
-      letter-spacing: -0.01em;
+      letter-spacing: 0.005em;
+      opacity: 0.88;
     }
     .footer-center {
       display: flex;
@@ -2452,12 +2472,12 @@
       flex-wrap: wrap;
       font-size: 13px;
       font-weight: 500;
-      color: #CBD5E1;
+      color: var(--sage);
     }
     .footer-links a {
       transition: color 0.18s ease;
     }
-    .footer-links a:hover { color: #FFFFFF; }
+    .footer-links a:hover { color: var(--sky); }
     .footer-socials {
       display: flex;
       align-items: center;
@@ -2468,27 +2488,45 @@
       width: 36px;
       height: 36px;
       border-radius: 50%;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      background: rgba(255, 255, 255, 0.03);
-      color: #CBD5E1;
+      border: 1px solid rgba(200, 214, 203, 0.18);
+      background: rgba(200, 214, 203, 0.04);
+      color: var(--sage);
       display: inline-flex;
       align-items: center;
       justify-content: center;
       transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease, transform 0.2s var(--ease);
     }
     .footer-icon-btn:hover {
-      border-color: rgba(124, 196, 232, 0.65);
+      border-color: rgba(124, 196, 232, 0.7);
       background: rgba(124, 196, 232, 0.12);
-      color: #FFFFFF;
+      color: var(--text);
       transform: translateY(-2px);
     }
     .footer-right {
       justify-self: end;
       font-size: 12.5px;
-      color: #8E9BAE;
-      transition: color 0.18s ease;
+      color: var(--text-dim);
+      opacity: 0.88;
+      transition: color 0.18s ease, opacity 0.18s ease;
     }
-    .footer-right:hover { color: #FFFFFF; }
+    .footer-right:hover { color: var(--sky); opacity: 1; }
+
+    .footer-logo-silhouette {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: clamp(220px, 34vw, 460px);
+      aspect-ratio: 1;
+      transform: translate(-50%, -50%);
+      z-index: 1;
+      pointer-events: none;
+      opacity: 0.11;
+      filter: drop-shadow(0 0 40px rgba(124, 196, 232, 0.18));
+    }
+    .footer-logo-silhouette svg { width: 100%; height: 100%; display: block; }
+    .footer-logo-silhouette svg * { fill: #C8D6CB; }
+
+    /* Giant 3C-palette wordmark: rack-focus from soft blur to crisp edge */
     .footer-wordmark-wrap {
       position: relative;
       z-index: 2;
@@ -2496,7 +2534,8 @@
       display: flex;
       justify-content: center;
       align-items: flex-end;
-      margin-top: clamp(72px, 12vw, 138px);
+      margin-top: auto;
+      padding-top: clamp(30px, 3.6vw, 52px);
       overflow: hidden;
       pointer-events: none;
       user-select: none;
@@ -2506,35 +2545,49 @@
       width: 100%;
       text-align: center;
       font-family: var(--font-sans);
-      font-size: clamp(92px, 24.5vw, 370px);
+      font-size: clamp(96px, 24.5vw, 356px);
       font-weight: 700;
-      letter-spacing: 0.03em;
-      line-height: 0.72;
-      margin-bottom: -0.04em;
+      letter-spacing: 0.035em;
+      line-height: 0.74;
+      margin-bottom: -0.05em;
       text-transform: uppercase;
-      background: linear-gradient(180deg, #F4F4F6 0%, #C8D6CB 36%, #7CC4E8 72%, #19242C 100%);
+      background: linear-gradient(180deg, #F4F4F6 0%, #C8D6CB 22%, #7CC4E8 56%, #7CC4E8 68%, #F2C96B 100%);
       -webkit-background-clip: text;
       background-clip: text;
       color: transparent;
-      filter: drop-shadow(0 18px 46px rgba(124, 196, 232, 0.14));
+      filter:
+        blur(calc((1 - var(--footer-focus, 1)) * 14px))
+        drop-shadow(0 16px 44px rgba(124, 196, 232, 0.16));
+      transform: scale(calc(1 + (1 - var(--footer-focus, 1)) * 0.03));
+      transform-origin: 50% 100%;
+      will-change: filter, transform;
     }
     @media (max-width: 820px) {
       footer.site-footer {
-        min-height: 310px;
-        padding: 34px 16px 0;
+        min-height: 390px;
+        padding: 32px 16px 0;
       }
       .footer-inner {
         grid-template-columns: 1fr;
         justify-items: center;
         text-align: center;
-        gap: 14px;
+        gap: 13px;
       }
       .footer-right { justify-self: center; }
-      .footer-links { gap: 10px 14px; font-size: 12.2px; }
-      .footer-wordmark-wrap { margin-top: 66px; }
+      .footer-links { gap: 9px 14px; font-size: 12.2px; }
+      .footer-logo-silhouette { width: min(72vw, 300px); }
+      .footer-wordmark-wrap { padding-top: 26px; }
       .footer-wordmark {
-        font-size: clamp(72px, 25vw, 148px);
+        font-size: clamp(78px, 25vw, 148px);
         line-height: 0.76;
+        letter-spacing: 0.03em;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #footer-optic { opacity: 0.94; }
+      .footer-wordmark {
+        filter: drop-shadow(0 16px 44px rgba(124, 196, 232, 0.16));
+        transform: none;
       }
     }
 
@@ -4409,7 +4462,7 @@
   </main>
 
   <footer class="site-footer" id="site-footer">
-    <canvas id="footer-wave" aria-hidden="true"></canvas>
+    <canvas id="footer-optic" aria-hidden="true"></canvas>
     <div class="footer-inner">
       <p class="footer-copy">© 2026 Aslen. Açık kaynak &amp; cihaz içi.</p>
       <div class="footer-center">
@@ -4430,6 +4483,19 @@
         </div>
       </div>
       <a class="footer-right" href="#sss">Gizlilik &amp; Çevrimdışı</a>
+    </div>
+    <div class="footer-logo-silhouette" aria-hidden="true">
+      <svg viewBox="18 18 72 72" xmlns="http://www.w3.org/2000/svg" focusable="false">
+        <path d="M 28.00,78.50 L 28.00,52.50 A 26.00,26.00 0 0 1 80.00,52.50 L 80.00,78.50 L 70.00,78.50 L 70.00,52.50 A 16.00,16.00 0 0 0 38.00,52.50 L 38.00,78.50 Z"/>
+        <path d="M 59.71,53.24 L 65.44,58.97 A 13.00,13.00 0 0 1 56.40,65.58 Z"/>
+        <path d="M 56.47,57.96 L 54.38,65.79 A 13.00,13.00 0 0 1 44.14,61.27 Z"/>
+        <path d="M 50.77,57.52 L 42.93,59.62 A 13.00,13.00 0 0 1 41.73,48.49 Z"/>
+        <path d="M 48.29,52.36 L 42.56,46.63 A 13.00,13.00 0 0 1 51.60,40.02 Z"/>
+        <path d="M 51.53,47.64 L 53.62,39.81 A 13.00,13.00 0 0 1 63.86,44.33 Z"/>
+        <path d="M 57.23,48.08 L 65.07,45.98 A 13.00,13.00 0 0 1 66.27,57.11 Z"/>
+        <circle cx="54.00" cy="52.80" r="3.00"/>
+        <rect x="38.0" y="69.2" width="32.0" height="4.8"/>
+      </svg>
     </div>
     <div class="footer-wordmark-wrap" aria-hidden="true">
       <span class="footer-wordmark">ASLEN</span>
@@ -4962,48 +5028,75 @@
         ]
       };
 
-      function renderPatchBay(route) {
+      const PATCH_JACKS = [
+        { x: 46, y: 30, r: 'normal' }, { x: 140, y: 30, r: 'kaggle' }, { x: 234, y: 30, r: 'compare' },
+        { x: 46, y: 92, r: 'normal' }, { x: 140, y: 92, r: 'kaggle' }, { x: 234, y: 92, r: 'compare' }
+      ];
+      const PATCH_DRAG_COLOR = { normal: '#5CB0DC', kaggle: '#7EA588', compare: '#E4B84D' };
+      let patchShown = null, patchLastRoute = null, patchRaf = 0, patchDrag = null, patchSuppressClick = 0;
+      const pLerp = (a, b, t) => a + (b - a) * t;
+      const pClamp = (v) => Math.min(1, Math.max(0, v));
+      const pBack = (t) => { const k = 1.25; const u = t - 1; return 1 + (k + 1) * u * u * u + k * u * u; };
+      const pHex = (a, b, t) => {
+        const h = (x) => [1, 3, 5].map(i => parseInt(x.substr(i, 2), 16));
+        const A = h(a), B = h(b);
+        return '#' + A.map((v, i) => Math.round(pLerp(v, B[i], t)).toString(16).padStart(2, '0')).join('');
+      };
+
+      function patchCableSvg(c, lifted) {
+        const d = `M ${c.from[0]} ${c.from[1]} C ${c.c1[0]} ${c.c1[1]}, ${c.c2[0]} ${c.c2[1]}, ${c.to[0]} ${c.to[1]}`;
+        const collar = (pt, dir) => {
+          const tx = pt[0] + (dir > 0 ? 11 : -11);
+          return `
+            <g>
+              <line x1="${pt[0]}" y1="${pt[1] + 2}" x2="${tx}" y2="${pt[1] + 2}" stroke="rgba(0,0,0,0.34)" stroke-width="14" stroke-linecap="round"/>
+              <line x1="${pt[0]}" y1="${pt[1]}" x2="${tx}" y2="${pt[1]}" stroke="${c.dark}" stroke-width="13.5" stroke-linecap="round"/>
+              <line x1="${pt[0]}" y1="${pt[1]}" x2="${tx}" y2="${pt[1]}" stroke="${c.base}" stroke-width="11" stroke-linecap="round"/>
+              <line x1="${pt[0]}" y1="${pt[1] - 2.6}" x2="${tx}" y2="${pt[1] - 2.6}" stroke="${c.spec}" stroke-width="2.4" stroke-linecap="round" opacity="0.72"/>
+            </g>`;
+        };
+        const dirA = c.c1[0] >= c.from[0] ? 1 : -1;
+        const dirB = c.c2[0] <= c.to[0] ? -1 : 1;
+        const lift = lifted ? 12 : 7;
+        return `
+          <g class="patch-cable${lifted ? ' lifted' : ''}">
+            <path d="${d}" fill="none" stroke="rgba(16,14,20,${lifted ? 0.42 : 0.34})" stroke-width="13" stroke-linecap="round" transform="translate(0, ${lift})" filter="url(#cable-shadow)"/>
+            <path d="${d}" fill="none" stroke="${c.dark}" stroke-width="11.6" stroke-linecap="round"/>
+            <path d="${d}" fill="none" stroke="${c.base}" stroke-width="9.4" stroke-linecap="round"/>
+            <path d="${d}" fill="none" stroke="${c.spec}" stroke-width="2.8" stroke-linecap="round" opacity="0.62" transform="translate(0, -2.3)"/>
+            ${collar(c.from, dirA)}
+            ${collar(c.to, dirB)}
+          </g>`;
+      }
+
+      function paintPatch(cables, o) {
         const svg = document.getElementById('patch-bay-svg');
         if (!svg) return;
-        const jacks = [
-          { x: 46, y: 30, r: 'normal' }, { x: 140, y: 30, r: 'kaggle' }, { x: 234, y: 30, r: 'compare' },
-          { x: 46, y: 92, r: 'normal' }, { x: 140, y: 92, r: 'kaggle' }, { x: 234, y: 92, r: 'compare' }
-        ];
-        const jackMarkup = jacks.map(j => `
-          <g class="patch-jack" data-route="${j.r}" transform="translate(${j.x},${j.y})">
+        o = o || {};
+        const hot = o.hot || [];
+        const jackMarkup = PATCH_JACKS.map(j => {
+          const h = hot.find(q => Math.abs(q.x - j.x) < 1 && Math.abs(q.y - j.y) < 1);
+          return `
+          <g class="patch-jack" data-route="${j.r}" data-x="${j.x}" data-y="${j.y}" transform="translate(${j.x},${j.y})">
             <circle r="15.5" fill="rgba(0,0,0,0.22)" cy="1.8"/>
             <circle r="14.5" fill="url(#jack-bezel)"/>
             <circle r="10.2" fill="#2A2926"/>
             <circle r="8.2" fill="url(#jack-inner)"/>
             <circle r="5.6" fill="#0B0B0D"/>
-          </g>`).join('');
-
-        const cables = PATCH_ROUTES[route] || PATCH_ROUTES.normal;
-        const cableMarkup = cables.map(c => {
-          const d = `M ${c.from[0]} ${c.from[1]} C ${c.c1[0]} ${c.c1[1]}, ${c.c2[0]} ${c.c2[1]}, ${c.to[0]} ${c.to[1]}`;
-          const collar = (pt, dir) => {
-            const tx = pt[0] + (dir > 0 ? 11 : -11);
-            return `
-              <g>
-                <line x1="${pt[0]}" y1="${pt[1] + 2}" x2="${tx}" y2="${pt[1] + 2}" stroke="rgba(0,0,0,0.34)" stroke-width="14" stroke-linecap="round"/>
-                <line x1="${pt[0]}" y1="${pt[1]}" x2="${tx}" y2="${pt[1]}" stroke="${c.dark}" stroke-width="13.5" stroke-linecap="round"/>
-                <line x1="${pt[0]}" y1="${pt[1]}" x2="${tx}" y2="${pt[1]}" stroke="${c.base}" stroke-width="11" stroke-linecap="round"/>
-                <line x1="${pt[0]}" y1="${pt[1] - 2.6}" x2="${tx}" y2="${pt[1] - 2.6}" stroke="${c.spec}" stroke-width="2.4" stroke-linecap="round" opacity="0.72"/>
-              </g>`;
-          };
-          const dirA = c.c1[0] >= c.from[0] ? 1 : -1;
-          const dirB = c.c2[0] <= c.to[0] ? -1 : 1;
-          return `
-            <g class="patch-cable">
-              <path d="${d}" fill="none" stroke="rgba(16,14,20,0.34)" stroke-width="13" stroke-linecap="round" transform="translate(0, 7)" filter="url(#cable-shadow)"/>
-              <path d="${d}" fill="none" stroke="${c.dark}" stroke-width="11.6" stroke-linecap="round"/>
-              <path d="${d}" fill="none" stroke="${c.base}" stroke-width="9.4" stroke-linecap="round"/>
-              <path d="${d}" fill="none" stroke="${c.spec}" stroke-width="2.8" stroke-linecap="round" opacity="0.62" transform="translate(0, -2.3)"/>
-              ${collar(c.from, dirA)}
-              ${collar(c.to, dirB)}
-            </g>`;
+            ${h ? `<circle r="17.5" fill="none" stroke="${h.c}" stroke-width="2.4" opacity="${h.a == null ? 0.8 : h.a}"/>` : ''}
+          </g>`;
         }).join('');
-
+        const rings = (o.rings || []).map(q => `<circle class="patch-ring" cx="${q.x}" cy="${q.y}" r="13" fill="none" stroke="${q.c}" stroke-width="2.2"/>`).join('');
+        const cableMarkup = cables.map(c => patchCableSvg(c, false)).join('');
+        let dragMarkup = '';
+        if (o.drag) {
+          const g = o.drag, sag = 26;
+          dragMarkup = patchCableSvg({
+            from: g.from, to: g.to,
+            c1: [g.from[0], g.from[1] + sag], c2: [g.to[0], g.to[1] + sag],
+            base: g.color, dark: pHex(g.color, '#101012', 0.55), spec: pHex(g.color, '#FFFFFF', 0.7)
+          }, true);
+        }
         svg.innerHTML = `
           <defs>
             <filter id="cable-shadow" x="-15%" y="-25%" width="130%" height="160%">
@@ -5020,8 +5113,110 @@
             </linearGradient>
           </defs>
           ${jackMarkup}
-          ${cableMarkup}`;
+          <g opacity="${o.drag ? 0.5 : 1}">${cableMarkup}</g>
+          ${dragMarkup}
+          ${rings}`;
       }
+
+      function renderPatchBay(route) {
+        const svg = document.getElementById('patch-bay-svg');
+        if (!svg) return;
+        const target = PATCH_ROUTES[route] || PATCH_ROUTES.normal;
+        cancelAnimationFrame(patchRaf);
+        const ends = target.flatMap(c => [{ x: c.from[0], y: c.from[1], c: c.base }, { x: c.to[0], y: c.to[1], c: c.base }]);
+        if (!patchShown || patchLastRoute === route || matrixReduced) {
+          patchShown = target; patchLastRoute = route;
+          paintPatch(target);
+          return;
+        }
+        const from = patchShown;
+        patchLastRoute = route;
+        const t0 = performance.now(), DUR = 820;
+        const step = (now) => {
+          const raw = pClamp((now - t0) / DUR);
+          const cur = target.map((c, i) => {
+            const s = from.find(x => x.id === c.id) || from[i] || c;
+            const lt = pClamp((raw - i * 0.09) / 0.82);
+            const e = pBack(lt);
+            const sag = Math.sin(Math.PI * lt) * 20;
+            const m = (p, q, dy) => [pLerp(p[0], q[0], e), pLerp(p[1], q[1], e) + (dy || 0)];
+            return {
+              id: c.id, from: m(s.from, c.from), to: m(s.to, c.to),
+              c1: m(s.c1, c.c1, sag), c2: m(s.c2, c.c2, sag),
+              base: pHex(s.base, c.base, lt), dark: pHex(s.dark, c.dark, lt), spec: pHex(s.spec, c.spec, lt)
+            };
+          });
+          patchShown = cur;
+          if (raw < 1) {
+            const a = Math.sin(Math.PI * raw) * 0.75;
+            paintPatch(cur, { hot: ends.map(q => ({ x: q.x, y: q.y, c: q.c, a })) });
+            patchRaf = requestAnimationFrame(step);
+          } else {
+            patchShown = target;
+            paintPatch(target, { rings: ends });
+          }
+        };
+        patchRaf = requestAnimationFrame(step);
+      }
+
+      function applyPatchRoute(next) {
+        stopHardwareSpeech();
+        hwCableMode = next;
+        renderMachine();
+        if (hwCableMode === 'kaggle') syncFrameScreen('kaggle', 'DEEP_SCIENCE');
+        else if (hwCableMode === 'compare') syncFrameScreen('compare', null);
+      }
+
+      (function initPatchDrag() {
+        const svg = document.getElementById('patch-bay-svg');
+        if (!svg) return;
+        const pt = (e) => {
+          const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
+          return p.matrixTransform(svg.getScreenCTM().inverse());
+        };
+        const nearest = (p, skip) => {
+          let best = null, bd = 22;
+          PATCH_JACKS.forEach(j => {
+            if (skip && j.x === skip.x && j.y === skip.y) return;
+            const d = Math.hypot(j.x - p.x, j.y - p.y);
+            if (d < bd) { bd = d; best = j; }
+          });
+          return best;
+        };
+        svg.addEventListener('pointerdown', e => {
+          const jack = e.target.closest('.patch-jack');
+          if (!jack || e.button > 0) return;
+          cancelAnimationFrame(patchRaf);
+          patchShown = PATCH_ROUTES[hwCableMode] || PATCH_ROUTES.normal;
+          patchDrag = { r: jack.dataset.route, x: +jack.dataset.x, y: +jack.dataset.y, moved: false, hover: null, pid: e.pointerId };
+          try { svg.setPointerCapture(e.pointerId); } catch (_) {}
+        });
+        svg.addEventListener('pointermove', e => {
+          if (!patchDrag) return;
+          const p = pt(e);
+          if (!patchDrag.moved && Math.hypot(p.x - patchDrag.x, p.y - patchDrag.y) < 6) return;
+          patchDrag.moved = true;
+          svg.classList.add('dragging');
+          const color = PATCH_DRAG_COLOR[patchDrag.r];
+          patchDrag.hover = nearest(p, patchDrag);
+          const hot = patchDrag.hover ? [{ x: patchDrag.hover.x, y: patchDrag.hover.y, c: PATCH_DRAG_COLOR[patchDrag.hover.r], a: 0.95 }] : [];
+          hot.push({ x: patchDrag.x, y: patchDrag.y, c: color, a: 0.6 });
+          paintPatch(patchShown, { hot, drag: { from: [patchDrag.x, patchDrag.y], to: [p.x, p.y], color } });
+        });
+        const end = (e) => {
+          if (!patchDrag) return;
+          const d = patchDrag; patchDrag = null;
+          svg.classList.remove('dragging');
+          try { svg.releasePointerCapture(d.pid); } catch (_) {}
+          if (!d.moved) return;
+          patchSuppressClick = performance.now() + 400;
+          const next = e.type === 'pointerup' && d.hover ? d.hover.r : null;
+          if (next && next !== hwCableMode) applyPatchRoute(next);
+          else paintPatch(patchShown, { rings: [{ x: d.x, y: d.y, c: PATCH_DRAG_COLOR[d.r] }] });
+        };
+        svg.addEventListener('pointerup', end);
+        svg.addEventListener('pointercancel', end);
+      })();
 
       /* ---------------- High-DPI LED Dot-Matrix Canvas Engine ---------------- */
       const matrixCanvas = document.getElementById('hw-matrix-canvas');
@@ -5480,6 +5675,7 @@
 
       /* Global Click Delegation */
       document.addEventListener('click', e => {
+        if (performance.now() < patchSuppressClick) return;
         const navTrig = e.target.closest('.nav-item .nav-trigger');
         if (navTrig) {
           const item = navTrig.closest('.nav-item');
@@ -6054,95 +6250,398 @@
         computeLayersFromScroll();
       }
 
-      /* ---------------- Cinematic Footer 3D Perspective Dot-Matrix Wave ---------------- */
+      /* ---------------- 3C Optic Iris & Focus-Ring Footer ---------------- */
       const footerEl = document.getElementById('site-footer');
-      const waveCanvas = document.getElementById('footer-wave');
-      const waveCtx = waveCanvas ? waveCanvas.getContext('2d') : null;
-      let waveRaf = 0;
-      let waveVisible = true;
+      const opticCanvas = document.getElementById('footer-optic');
+      const opticCtx = opticCanvas ? opticCanvas.getContext('2d') : null;
+      const fstopEl = document.getElementById('footer-fstop');
+      const TAU = Math.PI * 2;
+      const C_SAGE = [200, 214, 203];
+      const C_SKY = [124, 196, 232];
+      const C_WARM = [242, 201, 107];
+      const C_LIGHT = [244, 244, 246];
+      const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${Math.max(0, Math.min(1, a)).toFixed(3)})`;
 
-      function drawFooterWave(timeMs) {
-        if (!waveCtx || !waveCanvas) return;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const w = waveCanvas.clientWidth;
-        const h = waveCanvas.clientHeight;
-        if (!w || !h) return;
-        if (waveCanvas.width !== Math.round(w * dpr) || waveCanvas.height !== Math.round(h * dpr)) {
-          waveCanvas.width = Math.round(w * dpr);
-          waveCanvas.height = Math.round(h * dpr);
+      let opticRaf = 0;
+      let opticVisible = false;
+      let opticFocus = reducedMotion ? 1 : 0;
+      let opticLayout = null;
+      let opticLastFstop = '';
+      const optic = { rot: 0, rotTarget: 0, open: 0.55, openTarget: 0.55 };
+
+      function measureOptic() {
+        if (!opticCanvas || !footerEl) return null;
+        const w = opticCanvas.clientWidth;
+        const h = opticCanvas.clientHeight;
+        if (!w || !h) return null;
+        const compact = w < 700;
+        const fRect = footerEl.getBoundingClientRect();
+        const wrap = footerEl.querySelector('.footer-wordmark-wrap');
+        const innerEl = footerEl.querySelector('.footer-inner');
+        let cy = h * (compact ? 0.80 : 0.74);
+        if (wrap) {
+          const wr = wrap.getBoundingClientRect();
+          cy = (wr.top - fRect.top) + wr.height * (compact ? 0.46 : 0.56);
         }
-        waveCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        waveCtx.clearRect(0, 0, w, h);
+        let maskTop = h * 0.22;
+        if (innerEl) maskTop = (innerEl.getBoundingClientRect().bottom - fRect.top) + 16;
+        const R = Math.max(84, Math.min(w * (compact ? 0.50 : 0.33), h * (compact ? 0.56 : 0.56)));
+        opticLayout = { w, h, compact, cx: w * 0.5, cy, R, maskTop };
+        return opticLayout;
+      }
 
-        const t = reducedMotion ? 0.65 : timeMs * 0.001;
-        const isMobile = w < 640;
-        const cols = isMobile ? 38 : 74;
-        const rows = isMobile ? 16 : 24;
-        const fov = isMobile ? 320 : 480;
-        const spacingX = isMobile ? 28 : 34;
-        const spacingZ = isMobile ? 30 : 34;
-        const horizonY = isMobile ? h * 0.48 : h * 0.34;
-        const cameraY = isMobile ? 118 : 152;
-        const halfW = (cols - 1) * spacingX * 0.5;
-
-        for (let rz = rows - 1; rz >= 0; rz--) {
-          const z = 80 + rz * spacingZ;
-          const depthRatio = 1 - rz / (rows - 1);
-          const scale = fov / (fov + z);
-
-          for (let cx = 0; cx < cols; cx++) {
-            const xWorld = cx * spacingX - halfW;
-            const wave =
-              Math.sin(cx * 0.21 + t * 0.85) * 18 +
-              Math.cos(rz * 0.32 - t * 0.62) * 14 +
-              Math.sin((cx * 0.14) - (rz * 0.22) + t * 0.45) * 8;
-            const yWorld = cameraY + wave;
-            const sx = w * 0.5 + xWorld * scale * 1.18;
-            if (sx < -8 || sx > w + 8) continue;
-            const sy = horizonY + yWorld * scale;
-            if (sy < h * 0.14 || sy > h + 6) continue;
-
-            const size = (isMobile ? 1.4 : 1.55) + depthRatio * (isMobile ? 1.5 : 2.15);
-            const crest = Math.max(0, Math.min(1, (wave + 40) / 80));
-            const alpha = (0.06 + depthRatio * 0.62) * (0.55 + crest * 0.45);
-            // Blend between Aslen ice-blue (#7CC4E8) and sage (#C8D6CB)
-            const r = Math.round(124 + (200 - 124) * (1 - crest) * 0.55);
-            const g = Math.round(196 + (214 - 196) * (1 - crest) * 0.55);
-            const b = Math.round(232 + (203 - 232) * (1 - crest) * 0.65);
-
-            waveCtx.fillStyle = `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
-            waveCtx.fillRect(sx - size * 0.5, sy - size * 0.5, size, size);
-          }
+      function setFstop(openVal) {
+        if (!fstopEl) return;
+        const f = 2.8 + (1 - Math.max(0, Math.min(1, openVal))) * 8.4;
+        const label = 'f/' + f.toFixed(1);
+        if (label !== opticLastFstop) {
+          opticLastFstop = label;
+          fstopEl.textContent = label;
         }
       }
 
-      function waveLoop(now) {
-        if (!waveVisible || reducedMotion) {
-          waveRaf = 0;
+      function drawOptic(timeMs, staticMode) {
+        if (!opticCtx || !opticCanvas) return;
+        if (!opticLayout || opticLayout.w !== opticCanvas.clientWidth || opticLayout.h !== opticCanvas.clientHeight) measureOptic();
+        const L = opticLayout;
+        if (!L) return;
+        const w = L.w, h = L.h, cx = L.cx, cy = L.cy, R = L.R, compact = L.compact;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+        if (opticCanvas.width !== pw || opticCanvas.height !== ph) {
+          opticCanvas.width = pw;
+          opticCanvas.height = ph;
+        }
+        const ctx = opticCtx;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+
+        const still = !!(staticMode || reducedMotion);
+        const t = still ? 2.6 : timeMs * 0.001;
+        const intro = still ? 1 : (0.22 + 0.78 * opticFocus);
+        const breath = still ? 0 : Math.sin(t * 0.55) * 0.028;
+        const openN = Math.max(0, Math.min(1, optic.open + breath));
+        const phi = (still ? -0.42 : t * 0.08) + optic.rot;
+        const rho = R * (0.30 + 0.26 * openN);
+        const d = R - rho;
+        const coreR = Math.max(3.1, R * 0.04);
+        const sCorner = Math.sqrt(R * R - (d * d) * 0.25) - d * Math.sqrt(3) * 0.5;
+        const gamma = Math.atan2(sCorner * 0.5, sCorner * Math.sqrt(3) * 0.5 + d);
+
+        /* 1) Lens barrel rings */
+        const ringDefs = [
+          { r: R * 1.07, a: 0.20, lw: 1 },
+          { r: R * 1.30, a: 0.13, lw: 1, dash: [1.5, 11], rot: t * 0.03 },
+          { r: R * 1.47, a: 0.07, lw: 1, dash: [1, 17], rot: -t * 0.02 }
+        ];
+        for (let i = 0; i < ringDefs.length; i++) {
+          const rg = ringDefs[i];
+          ctx.beginPath();
+          ctx.arc(cx, cy, rg.r, 0, TAU);
+          ctx.setLineDash(rg.dash || []);
+          ctx.lineDashOffset = rg.rot || 0;
+          ctx.strokeStyle = rgba(C_SAGE, rg.a * intro);
+          ctx.lineWidth = rg.lw;
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+        ctx.lineDashOffset = 0;
+
+        /* 2) Rotating focus graduations, like a manual lens barrel */
+        const tickRot = t * 0.045;
+        const tickR0 = R * 1.085;
+        const tickCount = compact ? 48 : 72;
+        for (let i = 0; i < tickCount; i++) {
+          const ang = tickRot + (i / tickCount) * TAU;
+          const major = i % 6 === 0;
+          const len = major ? R * 0.034 : R * 0.016;
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(ang) * tickR0, cy + Math.sin(ang) * tickR0);
+          ctx.lineTo(cx + Math.cos(ang) * (tickR0 + len), cy + Math.sin(ang) * (tickR0 + len));
+          ctx.strokeStyle = rgba(major ? C_SKY : C_SAGE, (major ? 0.34 : 0.16) * intro);
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+
+        /* 3) Iris chamber: glassy housing disk cut open by the six-blade aperture */
+        const openingPts = [];
+        for (let k = 0; k < 6; k++) {
+          const a = phi + k * TAU / 6;
+          const bk = a + Math.PI;
+          const ox = cx + Math.cos(a) * d;
+          const oy = cy + Math.sin(a) * d;
+          for (let sIdx = 0; sIdx <= 8; sIdx++) {
+            const u = -gamma + (2 * gamma) * (sIdx / 8);
+            openingPts.push([ox + Math.cos(bk + u) * R, oy + Math.sin(bk + u) * R]);
+          }
+        }
+
+        ctx.save();
+        const glass = ctx.createRadialGradient(cx, cy, rho * 0.55, cx, cy, R);
+        glass.addColorStop(0, rgba(C_SKY, 0.025 * intro));
+        glass.addColorStop(0.5, rgba(C_SAGE, 0.085 * intro));
+        glass.addColorStop(0.84, rgba(C_SKY, 0.055 * intro));
+        glass.addColorStop(1, rgba(C_SAGE, 0.018 * intro));
+        ctx.beginPath();
+        ctx.arc(cx, cy, R, 0, TAU);
+        ctx.fillStyle = glass;
+        ctx.fill();
+
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.beginPath();
+        for (let i = 0; i < openingPts.length; i++) {
+          const p = openingPts[i];
+          if (i === 0) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]);
+        }
+        ctx.closePath();
+        ctx.fillStyle = '#000';
+        ctx.fill();
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.restore();
+
+        /* 4) Six blade edges (two ice-blue accent blades echo the 3C mark) */
+        ctx.lineCap = 'round';
+        for (let k = 0; k < 6; k++) {
+          const a = phi + k * TAU / 6;
+          const bk = a + Math.PI;
+          const ox = cx + Math.cos(a) * d;
+          const oy = cy + Math.sin(a) * d;
+          const accent = k % 3 === 1;
+          const col = accent ? C_SKY : (k % 3 === 2 ? C_SAGE : C_LIGHT);
+          const x0 = ox + Math.cos(bk - gamma) * R;
+          const y0 = oy + Math.sin(bk - gamma) * R;
+          const x1 = ox + Math.cos(bk + gamma) * R;
+          const y1 = oy + Math.sin(bk + gamma) * R;
+          const g = ctx.createLinearGradient(x0, y0, x1, y1);
+          g.addColorStop(0, rgba(col, 0));
+          g.addColorStop(0.24, rgba(col, 0.46 * intro));
+          g.addColorStop(0.5, rgba(col, (accent ? 0.94 : 0.68) * intro));
+          g.addColorStop(0.76, rgba(col, 0.46 * intro));
+          g.addColorStop(1, rgba(col, 0));
+          ctx.beginPath();
+          ctx.arc(ox, oy, R, bk - gamma, bk + gamma, false);
+          ctx.strokeStyle = g;
+          ctx.lineWidth = accent ? 2.1 : 1.4;
+          ctx.stroke();
+        }
+        ctx.lineCap = 'butt';
+
+        /* 5) Housing bezel + rotating refraction glints */
+        ctx.beginPath();
+        ctx.arc(cx, cy, R, 0, TAU);
+        ctx.strokeStyle = rgba(C_SAGE, 0.36 * intro);
+        ctx.lineWidth = 1.25;
+        ctx.stroke();
+
+        const glintStart = phi * 0.6 + t * 0.22 - 0.42;
+        const glintEnd = glintStart + 0.84;
+        const gg = ctx.createLinearGradient(
+          cx + Math.cos(glintStart) * R, cy + Math.sin(glintStart) * R,
+          cx + Math.cos(glintEnd) * R, cy + Math.sin(glintEnd) * R
+        );
+        gg.addColorStop(0, rgba(C_SKY, 0));
+        gg.addColorStop(0.5, rgba(C_SKY, 0.9 * intro));
+        gg.addColorStop(1, rgba(C_SKY, 0));
+        ctx.beginPath();
+        ctx.arc(cx, cy, R, glintStart, glintEnd, false);
+        ctx.strokeStyle = gg;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        const glint2Start = glintStart + Math.PI * 0.82 - 0.16;
+        const glint2End = glint2Start + 0.36;
+        const gg2 = ctx.createLinearGradient(
+          cx + Math.cos(glint2Start) * R, cy + Math.sin(glint2Start) * R,
+          cx + Math.cos(glint2End) * R, cy + Math.sin(glint2End) * R
+        );
+        gg2.addColorStop(0, rgba(C_WARM, 0));
+        gg2.addColorStop(0.5, rgba(C_WARM, 0.75 * intro));
+        gg2.addColorStop(1, rgba(C_WARM, 0));
+        ctx.beginPath();
+        ctx.arc(cx, cy, R, glint2Start, glint2End, false);
+        ctx.strokeStyle = gg2;
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+
+        /* 6) Six blade pivot pins seated on the bezel */
+        for (let k = 0; k < 6; k++) {
+          const pa = phi + k * TAU / 6 + Math.PI + Math.PI / 6;
+          const px = cx + Math.cos(pa) * R;
+          const py = cy + Math.sin(pa) * R;
+          ctx.beginPath();
+          ctx.arc(px, py, compact ? 2 : 2.3, 0, TAU);
+          ctx.fillStyle = rgba(k % 3 === 1 ? C_SKY : C_SAGE, 0.82 * intro);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(px, py, compact ? 4.4 : 5.4, 0, TAU);
+          ctx.strokeStyle = rgba(C_SAGE, 0.18 * intro);
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+
+        /* 7) Dashed autofocus ring around the warm amber core */
+        const focusRingR = Math.max(20, R * 0.115);
+        ctx.save();
+        ctx.setLineDash([compact ? 4 : 5, compact ? 6 : 8]);
+        ctx.lineDashOffset = -t * 9;
+        ctx.beginPath();
+        ctx.arc(cx, cy, focusRingR, 0, TAU);
+        ctx.strokeStyle = rgba(C_SKY, 0.44 * intro);
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+        ctx.restore();
+
+        /* 8) Warm amber core, the heart of the 3C mark */
+        const pulse = still ? 0.86 : 0.78 + 0.22 * Math.sin(t * 1.2);
+        const glowR = Math.max(54, R * 0.34);
+        const core = ctx.createRadialGradient(cx, cy, 0, cx, cy, glowR);
+        core.addColorStop(0, rgba(C_WARM, 0.36 * intro * pulse));
+        core.addColorStop(0.16, rgba(C_WARM, 0.16 * intro * pulse));
+        core.addColorStop(0.5, rgba(C_WARM, 0.045 * intro));
+        core.addColorStop(1, rgba(C_WARM, 0));
+        ctx.beginPath();
+        ctx.arc(cx, cy, glowR, 0, TAU);
+        ctx.fillStyle = core;
+        ctx.fill();
+
+        const discPulse = still ? 1 : 0.94 + 0.06 * Math.sin(t * 1.2 + 0.6);
+        ctx.save();
+        ctx.shadowColor = rgba(C_WARM, 0.85);
+        ctx.shadowBlur = 20;
+        ctx.beginPath();
+        ctx.arc(cx, cy, coreR * discPulse, 0, TAU);
+        ctx.fillStyle = rgba(C_WARM, 0.97 * intro);
+        ctx.fill();
+        ctx.restore();
+
+        /* 9) Sage horizon line (the base bar of the 3C mark) + scale ticks */
+        const gap = Math.max(44, glowR * 0.62);
+        const hLine = ctx.createLinearGradient(0, 0, w, 0);
+        hLine.addColorStop(0, rgba(C_SAGE, 0));
+        hLine.addColorStop(0.14, rgba(C_SAGE, 0.16 * intro));
+        hLine.addColorStop(0.5, rgba(C_SAGE, 0.34 * intro));
+        hLine.addColorStop(0.86, rgba(C_SAGE, 0.16 * intro));
+        hLine.addColorStop(1, rgba(C_SAGE, 0));
+        ctx.strokeStyle = hLine;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, cy + 0.5);
+        ctx.lineTo(cx - gap, cy + 0.5);
+        ctx.moveTo(cx + gap, cy + 0.5);
+        ctx.lineTo(w, cy + 0.5);
+        ctx.stroke();
+
+        const stepX = compact ? 30 : 46;
+        const firstX = cx - Math.floor((cx - gap) / stepX) * stepX;
+        ctx.strokeStyle = rgba(C_SAGE, 0.26 * intro);
+        ctx.beginPath();
+        for (let x = firstX; x < w; x += stepX) {
+          if (Math.abs(x - cx) < gap + 6) continue;
+          const edge = Math.min(x, w - x) / (w * 0.16);
+          if (edge < 0.18) continue;
+          const isMajor = Math.round((x - firstX) / stepX) % 4 === 0;
+          const len = isMajor ? 7 : 3.5;
+          ctx.moveTo(x + 0.5, cy - len);
+          ctx.lineTo(x + 0.5, cy + len);
+        }
+        ctx.stroke();
+
+        ctx.strokeStyle = rgba(C_SKY, 0.55 * intro);
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(cx - gap, cy - 6); ctx.lineTo(cx - gap, cy + 6);
+        ctx.moveTo(cx + gap, cy - 6); ctx.lineTo(cx + gap, cy + 6);
+        ctx.stroke();
+
+        /* 10) Soft top fade so barrel rings never cross the colophon links */
+        const fadeTop = L.maskTop - 28;
+        const fadeBottom = L.maskTop + 28;
+        if (fadeBottom > 0 && fadeTop < h) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'destination-out';
+          const maskGrad = ctx.createLinearGradient(0, fadeTop, 0, fadeBottom);
+          maskGrad.addColorStop(0, 'rgba(0,0,0,1)');
+          maskGrad.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = maskGrad;
+          ctx.fillRect(0, 0, w, Math.min(h, fadeBottom));
+          ctx.restore();
+        }
+      }
+
+      function opticTick(now) {
+        if (!opticVisible || reducedMotion) {
+          opticRaf = 0;
           return;
         }
-        drawFooterWave(now);
-        waveRaf = requestAnimationFrame(waveLoop);
+        optic.rot += (optic.rotTarget - optic.rot) * 0.075;
+        optic.open += (optic.openTarget - optic.open) * 0.07;
+
+        const rect = footerEl.getBoundingClientRect();
+        const vh = window.innerHeight || 1;
+        const raw = Math.max(0, Math.min(1, (vh * 0.95 - rect.top) / (vh * 0.42)));
+        const targetFocus = raw * raw * (3 - 2 * raw);
+        opticFocus += (targetFocus - opticFocus) * 0.14;
+        if (Math.abs(targetFocus - opticFocus) < 0.002) opticFocus = targetFocus;
+        footerEl.style.setProperty('--footer-focus', opticFocus.toFixed(3));
+
+        setFstop(optic.open);
+        drawOptic(now);
+        opticRaf = requestAnimationFrame(opticTick);
       }
 
-      if (waveCtx) {
-        drawFooterWave(0);
-        if (!reducedMotion) {
-          if (footerEl && 'IntersectionObserver' in window) {
-            const fio = new IntersectionObserver(entries => {
-              waveVisible = entries[0].isIntersecting;
-              if (waveVisible && !waveRaf) {
-                waveRaf = requestAnimationFrame(waveLoop);
-              }
-            }, { rootMargin: '120px 0px' });
-            fio.observe(footerEl);
-          } else {
-            waveRaf = requestAnimationFrame(waveLoop);
-          }
+      function startFooterOptic() {
+        if (!opticCtx || !footerEl) return;
+        measureOptic();
+        if (reducedMotion) {
+          opticFocus = 1;
+          footerEl.style.setProperty('--footer-focus', '1');
+          setFstop(optic.open);
+          drawOptic(0, true);
+          return;
         }
-        window.addEventListener('resize', () => {
-          if (reducedMotion || !waveVisible) drawFooterWave(0);
+        drawOptic(0, false);
+        if ('IntersectionObserver' in window) {
+          const oio = new IntersectionObserver(entries => {
+            opticVisible = !!(entries[0] && entries[0].isIntersecting);
+            if (opticVisible && !opticRaf) {
+              opticRaf = requestAnimationFrame(opticTick);
+            } else if (!opticVisible && opticRaf) {
+              cancelAnimationFrame(opticRaf);
+              opticRaf = 0;
+            }
+          }, { rootMargin: '160px 0px' });
+          oio.observe(footerEl);
+        } else {
+          opticVisible = true;
+          opticRaf = requestAnimationFrame(opticTick);
+        }
+      }
+
+      if (opticCtx && footerEl) {
+        footerEl.addEventListener('pointermove', e => {
+          if (reducedMotion || e.pointerType === 'touch') return;
+          const r = footerEl.getBoundingClientRect();
+          const nx = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width) * 2 - 1));
+          const ny = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height) * 2 - 1));
+          optic.rotTarget = nx * 0.62;
+          optic.openTarget = Math.max(0.14, Math.min(0.92, 0.55 - ny * 0.34));
         }, { passive: true });
+        footerEl.addEventListener('pointerleave', () => {
+          optic.rotTarget = 0;
+          optic.openTarget = 0.55;
+        }, { passive: true });
+
+        window.addEventListener('resize', () => {
+          measureOptic();
+          if (reducedMotion || !opticVisible) drawOptic(0, reducedMotion);
+        }, { passive: true });
+        if (document.fonts && document.fonts.ready) {
+          document.fonts.ready.then(() => {
+            measureOptic();
+            if (reducedMotion || !opticVisible) drawOptic(0, reducedMotion);
+          });
+        }
+        startFooterOptic();
       }
 
       renderStage();
